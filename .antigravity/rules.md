@@ -13,11 +13,11 @@
 3. **KIỂM TRA ĐƯỜNG DẪN TRƯỚC MỌI LỆNH TERMINAL:**
    - Mọi lệnh thao tác tệp trong Terminal phải dùng đường dẫn tương đối (`./...`) xuất phát từ thư mục gốc repo, không dùng `cd ..` thoát ra khỏi thư mục dự án.
 
-# TOMORROW (PROTO-JARVIS) — ARCHITECTURAL RULES & GUARDRAILS (MASTER PLAN 90 NGÀY / v4.13.1 — TEXT SELECTION & SMART QUOTE CITATION)
+# TOMORROW (PROTO-JARVIS) — ARCHITECTURAL RULES & GUARDRAILS (MASTER PLAN 90 NGÀY / v4.14 — LIVE MARKET TICKER)
 
 ## 1. MÔI TRƯỜNG, NỀN TẢNG CỐT LÕI & CÁC KHÓA LƯU TRỮ
 - **Hệ điều hành phát triển & vận hành:** macOS (Ứng dụng đích chạy tại `/Applications/Tomorrow.app` kết nối Vercel Production). Mọi script/shell dùng chuẩn Unix/macOS, không dùng cú pháp Windows.
-- **Tech Stack:** React Native (Expo, TypeScript strict mode), lưu trữ cục bộ `AsyncStorage`, Backend Serverless Edge Proxy Hub tại `/api/proxy.js`, `/api/search.js`, `/api/news.js` và thư viện dùng chung `api/_lib/` trên Vercel.
+- **Tech Stack:** React Native (Expo, TypeScript strict mode), lưu trữ cục bộ `AsyncStorage`, Backend Serverless Edge Proxy Hub tại `/api/proxy.js`, `/api/search.js`, `/api/news.js`, `/api/market.js` và thư viện dùng chung `api/_lib/` trên Vercel (4/12 slot Vercel Hobby).
 - **Đầy đủ 5 khóa `AsyncStorage` cố định (CẤM ĐỔI TÊN làm mất dữ liệu người dùng):**
   1. `CHAT_SESSIONS_V2`: Danh sách lịch sử các phiên trò chuyện (kèm cơ chế tự động migrate từ `CHAT_HISTORY_V1`).
   2. `USER_MEMORY_PROFILE_V1`: Hồ sơ trí nhớ đa chiều (`StructuredMemoryVault` schema v2 - studySubjects, financeGoals, moodHistory, favorites, activeProjects, habits, recentContext).
@@ -39,6 +39,7 @@
   - `components/BackupRestoreModal.tsx`: Modal khôi phục JSON chuẩn Ember Monochrome Dark/Light (`maxWidth: 560`), chọn/kéo-thả `.json`, xem trước thống kê & checksum, tích hợp qua `Cmd + K` (`CommandPalette.tsx`).
   - `api/_lib/*` (`cors.js`, `security.js`, `cache.js`, `fetcher.js`, `rssParser.js`), `api/proxy.js`, `api/search.js`, `api/news.js`, `services/edgeProxyService.ts` & `services/newsRadarService.ts` (Ngày 16–17 `v4.12` -> `v4.13`): Hạ tầng Vercel Edge Proxy Hub chống SSRF/CORS, phân tầng Edge Cache + L2 warm cache + L1 client cache/dedup, và Trạm tổng hợp Tin tức Thế giới, Công nghệ, Tài chính & Việt Nam `/api/news` (BBC, Reuters, Hacker News, VnExpress, CafeF, Tuổi Trẻ) + lệnh nhanh `Cmd + K`.
   - Bổ sung `v4.13.1` (Text Selection `"✦ Hỏi Tomorrow"` + Smart Quote Citation): `components/TextSelectionPopover.tsx` (chỉ hiện khi bôi đen trong `[data-tomorrow-bubble="true"]`), Quote Chip theo pane trong `PromptBox.tsx`, `matchQuotedTextToSource` (`services/webSearchService.ts`) & thẻ `[QUOTED_SELECTION]` (`services/aiService.ts`).
+  - `api/_lib/marketParser.js`, `api/market.js` & `services/marketTickerService.ts` (Ngày 18 `v4.14`): Trạm dữ liệu thị trường thời gian thực miễn phí `/api/market` (Chứng khoán VN `.VN` & Mỹ Yahoo Finance v8, Crypto CoinGecko + Binance fallback, Tỷ giá ExchangeRate-API + quy đổi chéo chính xác `convertCurrencyExact`, Vàng thế giới `GC=F` + SJC XML `parseSjcGoldXml`), L1 RAM cache 60s + dedup, lệnh nhanh `📈 Quét Thị trường Thực (Live Market Ticker)` trong `Cmd + K`, tổng 4/12 Vercel Serverless Functions.
 
 ## 2. LUẬT BẢO TOÀN GIAO DIỆN DESKTOP & MOBILE (`DESIGN.md`, `App.tsx`, `SidebarDrawer.tsx`, `ChatBubble.tsx`, `RichMarkdownView.tsx`, `TypingIndicator.tsx`)
 - **LUẬT THIẾT KẾ CỨNG (`DESIGN.md`):** Trước mọi thay đổi liên quan đến giao diện, bố cục, nút bấm, phím tắt hay hoạt ảnh, BẮT BUỘC đọc và tuân thủ nghiêm ngặt `DESIGN.md`. Cấm tự ý thêm lại các nút/thẻ đã loại bỏ (nhãn sổ trên Header, nút Split Screen, nút Mặt trăng Sáng/Tối, icon Emote/Ngôn ngữ, Footer `Cmd+K`, thẻ gợi ý màn hình trống).
@@ -64,7 +65,7 @@
   + Công thức Toán học LaTeX Unicode (`$$...$$` hộp căn giữa viền Indigo `#6366F1`, `$...$` nội dòng).
   + Nút Quick Copy phản hồi ở góc dưới bên phải cho tin nhắn >120 ký tự hoặc có rich block.
 - **Thanh Nhập Liệu Prompt Box Lucian #452 1 Hàng Ngang (`components/PromptBox.tsx` — `v4.9.4`):** Thiết kế 1 hàng ngang thẳng tâm tuyệt đối bo góc `28px` (`[+]` — `Ô nhập chữ 34px` — `[↑]`), textarea tự giãn từ `34px` đến `106px` (tối đa 4 dòng); hiệu ứng chữ bay mờ `flyTextAnimation` khi gửi; viền `conic-gradient` xoay sáng khi đang sinh phản hồi; triệt tiêu hoàn toàn độ khựng nút `+` nhờ GPU SVG rotation, keep-mounted popover `📎 Tệp` và `pointerdown` dismiss; nút tròn Gửi / Dừng biến hình; đo đạc nhịp gõ ẩn `KeystrokeTelemetry` bằng `useRef` (zero re-render); TUYỆT ĐỐI CẤM nút chọn model, emote, icon quả cầu.
-- **Dấu hiệu kiểm chứng Cache trên Header:** Mọi bản cập nhật giao diện hoặc logic phải tăng số phiên bản trên Header (Hiện tại: `Online • v4.13.1`) để xác nhận cửa sổ `Tomorrow.app` đã nạp bản build mới.
+- **Dấu hiệu kiểm chứng Cache trên Header:** Mọi bản cập nhật giao diện hoặc logic phải tăng số phiên bản trên Header (Hiện tại: `Online • v4.14`) để xác nhận cửa sổ `Tomorrow.app` đã nạp bản build mới.
 - **Quy chuẩn Sidebar Desktop Lock & Instant Click (`v4.10.3`):**
   + Trên Desktop (`width >= 768`), TUYỆT ĐỐI KHÔNG đóng Sidebar khi chọn đoạn chat/sổ; chỉ đóng khi ở Mobile (`< 768`) hoặc người dùng bấm `☰` / `PanelLeftClose` / `Cmd + B`.
   + Dùng CSS `:hover` thuần (`.tmr-sidebar-row`, `.tmr-folder-row`) và `React.memo` cho từng dòng chat (0 re-render khi di chuột, `keyboardShouldPersistTaps="always"` trên `ScrollView`, debounce `saveNotebookWorkspace` 150ms).
@@ -165,5 +166,5 @@
 - Mọi bản cập nhật phải vượt qua:
   1. `npm run typecheck`
   2. `npx expo export -p web` (đảm bảo 0 lỗi biên dịch web)
-  3. `node train_simulator.js` (đảm bảo 86/86 kịch bản PASS tuyệt đối 860/860 điểm)
+  3. `node train_simulator.js` (đảm bảo 91/91 kịch bản PASS tuyệt đối 910/910 điểm)
 - Chỉ chạy `npx vercel --prod --yes` sau khi đã kiểm tra đầy đủ và được người dùng phê duyệt.

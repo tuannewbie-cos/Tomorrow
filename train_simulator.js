@@ -94,6 +94,7 @@ const personaRouter = loadTsModule(path.resolve(__dirname, 'services/personaRout
 const fewShotBank = loadTsModule(path.resolve(__dirname, 'services/fewShotBank.ts'));
 const edgeProxyService = loadTsModule(path.resolve(__dirname, 'services/edgeProxyService.ts'));
 const newsRadarService = loadTsModule(path.resolve(__dirname, 'services/newsRadarService.ts'));
+const marketTickerService = loadTsModule(path.resolve(__dirname, 'services/marketTickerService.ts'));
 
 // 1. BỘ LỌC TIÊU ĐỀ RÁC (Đồng bộ storage/chatStorage.ts)
 function isPlaceholderOrNoiseTitle(title) {
@@ -4893,8 +4894,302 @@ async function runAllTests() {
     });
   }
 
+  // ==================== BỘ KIỂM THỬ NGÀY 18: LIVE MARKET TICKER /api/market (V4.14) ====================
+  const marketParserLib = await import('./api/_lib/marketParser.js');
+  const marketHandlerModule = await import('./api/market.js');
+  const marketCacheLib = await import('./api/_lib/cache.js');
+
+  // TEST 87: Test_Day18_Symbol_And_Query_Detection
+  {
+    const stockQ = marketTickerService.detectMarketQuery('giá cổ phiếu FPT và NVDA');
+    const cryptoQ = marketTickerService.detectMarketQuery('BTC, ETH, SOL hôm nay');
+    const fxQ = marketTickerService.detectMarketQuery('250 USD sang VND');
+    const goldQ = marketTickerService.detectMarketQuery('giá vàng hôm nay');
+    const overviewQ = marketTickerService.detectMarketQuery('thị trường hôm nay thế nào');
+    const theoryQ = marketTickerService.detectMarketQuery('cổ phiếu là gì?');
+
+    const symNormOk =
+      marketParserLib.normalizeStockSymbol('FPT') === 'FPT.VN' &&
+      marketParserLib.normalizeStockSymbol('VN-Index') === '^VNINDEX.VN' &&
+      marketParserLib.normalizeStockSymbol('S&P 500') === '^GSPC' &&
+      marketParserLib.normalizeCryptoSymbol('btc')?.binance === 'BTCUSDT';
+
+    const passed =
+      stockQ?.category === 'stocks' &&
+      Array.isArray(stockQ.symbols) &&
+      stockQ.symbols.includes('FPT.VN') &&
+      stockQ.symbols.includes('NVDA') &&
+      cryptoQ?.category === 'crypto' &&
+      Array.isArray(cryptoQ.symbols) &&
+      cryptoQ.symbols.includes('BTC') &&
+      cryptoQ.symbols.includes('ETH') &&
+      cryptoQ.symbols.includes('SOL') &&
+      fxQ?.category === 'fx' &&
+      fxQ.fxConversion?.amount === 250 &&
+      fxQ.fxConversion?.fromCurrency === 'USD' &&
+      fxQ.fxConversion?.toCurrency === 'VND' &&
+      goldQ?.category === 'gold' &&
+      overviewQ?.category === 'overview' &&
+      theoryQ === null &&
+      symNormOk;
+
+    results.push({
+      name: 'Test_Day18_Symbol_And_Query_Detection',
+      input: 'detectMarketQuery + normalizeStockSymbol (stocks VN/US, crypto, fx 250 USD->VND, gold, overview, theory=null)',
+      mode: 'DAY18_SYMBOL_QUERY_DETECT',
+      output: [
+        `stockQ=${JSON.stringify(stockQ)}`,
+        `cryptoQ=${JSON.stringify(cryptoQ)}`,
+        `fxQ=${JSON.stringify(fxQ)}`,
+        `gold=${goldQ?.category}, overview=${overviewQ?.category}, theory=${theoryQ}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Nhận diện chuẩn 5 nhóm (stocks VN/US, crypto, fx, gold, overview) và bỏ qua chính xác câu hỏi lý thuyết ("cổ phiếu là gì?")'
+        : 'Thất bại: Nhận diện sai nhánh thị trường, mã chứng khoán hoặc bắt nhầm câu hỏi lý thuyết',
+    });
+  }
+
+  // TEST 88: Test_Day18_Yahoo_Chart_Parser_And_Sources
+  {
+    const mockFptChart = {
+      chart: {
+        result: [
+          {
+            meta: {
+              symbol: 'FPT.VN',
+              currency: 'VND',
+              exchangeName: 'VNM',
+              regularMarketPrice: 134000,
+              chartPreviousClose: 132000,
+              regularMarketDayHigh: 135000,
+              regularMarketDayLow: 131500,
+              regularMarketVolume: 3450000,
+              regularMarketTime: 1732860000,
+            },
+          },
+        ],
+      },
+    };
+    const mockNvdaChart = {
+      chart: {
+        result: [
+          {
+            meta: {
+              symbol: 'NVDA',
+              currency: 'USD',
+              exchangeName: 'NMS',
+              regularMarketPrice: 138.5,
+              chartPreviousClose: 135.0,
+              regularMarketDayHigh: 139.2,
+              regularMarketDayLow: 134.8,
+              regularMarketVolume: 48200000,
+              regularMarketTime: 1732860000,
+            },
+          },
+        ],
+      },
+    };
+
+    const fptItem = marketParserLib.parseYahooChartQuote(mockFptChart, 'FPT.VN');
+    const nvdaItem = marketParserLib.parseYahooChartQuote(mockNvdaChart, 'NVDA');
+
+    const passed =
+      Boolean(fptItem && nvdaItem) &&
+      fptItem.assetType === 'stock_vn' &&
+      fptItem.currency === 'VND' &&
+      fptItem.price === 134000 &&
+      fptItem.change === 2000 &&
+      Math.abs(fptItem.changePercent - 1.52) < 0.02 &&
+      fptItem.sourceUrl === 'https://finance.yahoo.com/quote/FPT.VN' &&
+      nvdaItem.assetType === 'stock_us' &&
+      nvdaItem.currency === 'USD' &&
+      nvdaItem.price === 138.5 &&
+      nvdaItem.change === 3.5 &&
+      Math.abs(nvdaItem.changePercent - 2.59) < 0.02 &&
+      nvdaItem.sourceUrl === 'https://finance.yahoo.com/quote/NVDA';
+
+    results.push({
+      name: 'Test_Day18_Yahoo_Chart_Parser_And_Sources',
+      input: 'parseYahooChartQuote(FPT.VN & NVDA mock Yahoo Finance v8 JSON)',
+      mode: 'DAY18_YAHOO_PARSER',
+      output: [
+        `FPT: price=${fptItem?.price} ${fptItem?.currency}, chg=${fptItem?.change} (${fptItem?.changePercent}%), url=${fptItem?.sourceUrl}`,
+        `NVDA: price=${nvdaItem?.price} ${nvdaItem?.currency}, chg=${nvdaItem?.change} (${nvdaItem?.changePercent}%), url=${nvdaItem?.sourceUrl}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Bóc tách chuẩn xác giá, change, changePercent, currency (VND/USD) và sourceUrl sạch cho FPT.VN & NVDA'
+        : 'Thất bại: Sai phép tính change/changePercent, currency hoặc sourceUrl Yahoo Finance',
+    });
+  }
+
+  // TEST 89: Test_Day18_FX_Exact_Conversion_Math
+  {
+    const ratesFromUsd = { USD: 1, VND: 25400, JPY: 152 };
+    const usdToVnd = marketParserLib.convertCurrencyExact(100, 'USD', 'VND', ratesFromUsd);
+    const jpyToVnd = marketParserLib.convertCurrencyExact(10000, 'JPY', 'VND', ratesFromUsd);
+    const expectedJpyToVnd = Math.round((10000 / 152) * 25400);
+    const tsCross = marketTickerService.convertCurrencyExact(10000, 'JPY', 'VND', ratesFromUsd);
+
+    const passed =
+      usdToVnd === 2540000 &&
+      jpyToVnd === expectedJpyToVnd &&
+      tsCross === expectedJpyToVnd;
+
+    results.push({
+      name: 'Test_Day18_FX_Exact_Conversion_Math',
+      input: 'ratesFromUsd={USD:1,VND:25400,JPY:152} -> 100 USD->VND & 10000 JPY->VND',
+      mode: 'DAY18_FX_CONVERTER',
+      output: [
+        `100 USD -> VND = ${usdToVnd}`,
+        `10000 JPY -> VND = ${jpyToVnd} (expected ${expectedJpyToVnd})`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Quy đổi chính xác 100 USD = 2,540,000 VND và quy đổi chéo 10,000 JPY = ${jpyToVnd.toLocaleString('en-US')} VND`
+        : 'Thất bại: Sai công thức quy đổi chéo tỷ giá qua USD',
+    });
+  }
+
+  // TEST 90: Test_Day18_Gold_Honest_Fallback_And_NoErrorCache
+  {
+    const estVnd = marketParserLib.computeGoldVndEstimate(2650, 25400);
+    const expectedEst = Math.round(2650 * 1.20565 * 25400);
+
+    const sampleSjcXml = `<?xml version="1.0" encoding="utf-8"?>
+      <root><ratelist updated="02:30:00 PM 29/11/2026">
+        <city name="Hồ Chí Minh">
+          <item buy="82,800" sell="85,300" type="Vàng SJC 1L, 10L, 1KG"/>
+          <item buy="82,700" sell="84,400" type="Vàng nhẫn SJC 99,99%"/>
+        </city>
+      </ratelist></root>`;
+    const validSjc = marketParserLib.parseSjcGoldXml(sampleSjcXml);
+    const emptySjc = marketParserLib.parseSjcGoldXml('');
+    const badSjc = marketParserLib.parseSjcGoldXml('<html><body>503 Blocked</body></html>');
+
+    // Test /api/market total upstream failure returns Cache-Control: no-store
+    marketCacheLib.clearWarmCache();
+    const origFetch = globalThis.fetch;
+    let errorHeaders = {};
+    let errorStatus = 0;
+    let errorBody = null;
+    try {
+      globalThis.fetch = async () => {
+        throw new Error('Simulated upstream outage');
+      };
+      const mockReq = {
+        method: 'GET',
+        query: { category: 'gold' },
+        headers: { 'x-forwarded-for': '127.0.0.10' },
+      };
+      const mockRes = {
+        headers: {},
+        statusCode: 200,
+        setHeader(k, v) {
+          this.headers[String(k).toLowerCase()] = v;
+        },
+        status(code) {
+          this.statusCode = code;
+          return this;
+        },
+        json(payload) {
+          errorHeaders = this.headers;
+          errorStatus = this.statusCode;
+          errorBody = payload;
+          return this;
+        },
+        end() {
+          return this;
+        },
+      };
+      await marketHandlerModule.default(mockReq, mockRes);
+    } finally {
+      globalThis.fetch = origFetch;
+      marketCacheLib.clearWarmCache();
+    }
+
+    const noErrorCacheOk =
+      errorBody &&
+      errorBody.ok === false &&
+      errorBody.error === 'MARKET_UPSTREAM_UNAVAILABLE' &&
+      Array.isArray(errorBody.items) &&
+      errorBody.items.length === 0 &&
+      errorHeaders['cache-control'] === 'no-store';
+
+    const passed =
+      estVnd === expectedEst &&
+      Boolean(validSjc && validSjc.items.length === 2 && validSjc.items[0].buyVnd === 82800000) &&
+      emptySjc === null &&
+      badSjc === null &&
+      noErrorCacheOk;
+
+    results.push({
+      name: 'Test_Day18_Gold_Honest_Fallback_And_NoErrorCache',
+      input: 'computeGoldVndEstimate(2650,25400) + parseSjcGoldXml(valid/empty/bad) + /api/market error Cache-Control: no-store',
+      mode: 'DAY18_GOLD_AND_NO_ERROR_CACHE',
+      output: [
+        `goldEstVnd=${estVnd} (expected ${expectedEst})`,
+        `sjcItems=${validSjc?.items?.length}, empty=${emptySjc}, bad=${badSjc}`,
+        `errorStatus=${errorStatus}, cacheControl=${errorHeaders['cache-control']}, error=${errorBody?.error}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Quy đổi vàng 1.20565 oz/lượng chuẩn, parser SJC XML an toàn với XML rỗng/lỗi, và nhánh lỗi tổng trả Cache-Control: no-store'
+        : 'Thất bại: Sai công thức vàng, crash khi XML lỗi, hoặc để lọt cache khi upstream lỗi',
+    });
+  }
+
+  // TEST 91: Test_Day18_PromptBudget_FunctionCount_And_Regression
+  {
+    const prevAllPassed = results.every((r) => r.passed);
+    const words = (aiService.SYSTEM_INSTRUCTION || '').trim().split(/\s+/).filter(Boolean);
+    const wordCount = words.length;
+    const budgetOk = wordCount > 0 && wordCount < 450;
+
+    const expectedKeys = [
+      'CHAT_SESSIONS_V2',
+      'USER_MEMORY_PROFILE_V1',
+      'TOMORROW_THEME_MODE',
+      'TOMORROW_QUOTA_STATS_V1',
+      'TOMORROW_NOTEBOOKS_V1',
+    ];
+    const actualKeys = Array.isArray(backupService.IMMUTABLE_STORAGE_KEYS)
+      ? backupService.IMMUTABLE_STORAGE_KEYS
+      : [];
+    const keysMatch =
+      expectedKeys.length === actualKeys.length &&
+      expectedKeys.every((k, idx) => actualKeys[idx] === k);
+
+    const apiFiles = fs
+      .readdirSync(path.join(__dirname, 'api'))
+      .filter((f) => f.endsWith('.js') && !f.startsWith('_'));
+    const functionCountOk = apiFiles.length <= 4;
+
+    const passed = prevAllPassed && budgetOk && keysMatch && functionCountOk;
+    results.push({
+      name: 'Test_Day18_PromptBudget_FunctionCount_And_Regression',
+      input: 'Regression Day 8-17.1 + SYSTEM_INSTRUCTION < 450 từ + 5 khóa AsyncStorage + <= 4 Vercel Functions',
+      mode: 'DAY18_BUDGET_FUNCTIONS_REGRESSION',
+      output: [
+        `prevAllPassed=${prevAllPassed} (${results.length}/90)`,
+        `SYSTEM_INSTRUCTION=${wordCount} words (< 450)`,
+        `apiFunctions=${JSON.stringify(apiFiles)} (count=${apiFiles.length})`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Hồi quy 90/90 test PASS, SYSTEM_INSTRUCTION ${wordCount} từ (< 450), bảo toàn 5 khóa AsyncStorage, tổng ${apiFiles.length}/12 Serverless Functions (${apiFiles.join(', ')})`
+        : 'Thất bại: Hồi quy lỗi, vượt 450 từ, sai khóa AsyncStorage hoặc vượt quá 4 serverless functions',
+    });
+  }
+
 // ==================== BÁO CÁO BẢNG TỔNG KẾT VÀ GHI FILE JSON ====================
-console.log('\n📊 BẢNG ĐIỂM KIỂM THỬ 86 SCENARIOS (TOMORROW V4.13.1 — ONLINE • V4.13.1 — TEXT SELECTION & QUOTE CITATION):');
+console.log('\n📊 BẢNG ĐIỂM KIỂM THỬ 91 SCENARIOS (TOMORROW V4.14 — ONLINE • V4.14 — LIVE MARKET TICKER):');
 console.log('-'.repeat(75));
 results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
@@ -4957,10 +5252,20 @@ console.log('='.repeat(75));
 
 console.log('\n📊 BẢNG ĐIỂM 4 KỊCH BẢN NGÀY 17.1 (TEXT SELECTION & QUOTE CITATION — V4.13.1):');
 console.log('='.repeat(75));
-const day17_1Results = results.slice(82);
+const day17_1Results = results.slice(82, 86);
 day17_1Results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
   console.log(`${icon} [DAY17.1 ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
+  console.log(`   Chi tiết: ${r.details}`);
+});
+console.log('='.repeat(75));
+
+console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 18 (LIVE MARKET TICKER /api/market — V4.14):');
+console.log('='.repeat(75));
+const day18Results = results.slice(86);
+day18Results.forEach((r, idx) => {
+  const icon = r.passed ? '✅' : '❌';
+  console.log(`${icon} [DAY18  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
   console.log(`   Chi tiết: ${r.details}`);
 });
 console.log('='.repeat(75));
@@ -4974,9 +5279,9 @@ console.log('='.repeat(75));
 
 // Ghi file training_results.json
 const reportData = {
-  version: 'v4.13.1',
+  version: 'v4.14',
   timestamp: new Date().toISOString(),
-  architecture: 'Tomorrow v4.13.1 — Day 17.1 (Text Selection Popover + Quote Chip + Exact Source Link Matcher) on top of World News Radar v4.13',
+  architecture: 'Tomorrow v4.14 — Day 18 (Live Market Ticker /api/market + Yahoo VN/US Stocks + CoinGecko/Binance Crypto + Exact FX Converter + Gold)',
   totalScore,
   maxScore,
   allPassed,
@@ -4987,6 +5292,7 @@ const reportData = {
   day16Scenarios: day16Results,
   day17Scenarios: day17Results,
   day17_1Scenarios: day17_1Results,
+  day18Scenarios: day18Results,
   liveEvaluations: liveEvaluations.length > 0 ? liveEvaluations : undefined,
 };
 

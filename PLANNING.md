@@ -1,5 +1,5 @@
 # TOMORROW (PROTO-JARVIS) — 90-DAY EXECUTION ROADMAP & STATUS TRACKER
-> **File quy chuẩn:** `PLANNING.md` | **Phiên bản hiện tại:** `v4.13.1` | **Trạng thái:** ĐANG TRIỂN KHAI GIAI ĐOẠN 2 (Ngày 17.1 — Text Selection `"✦ Hỏi Tomorrow"` & Smart Quote Citation `Online • v4.13.1`) — Hoạt động ổn định trên macOS & Vercel Web
+> **File quy chuẩn:** `PLANNING.md` | **Phiên bản hiện tại:** `v4.14` | **Trạng thái:** ĐANG TRIỂN KHAI GIAI ĐOẠN 2 (Ngày 18 — Live Market Ticker `/api/market` `Online • v4.14`) — Hoạt động ổn định trên macOS & Vercel Web
 
 Tài liệu này theo dõi toàn bộ tiến trình phát triển 90 ngày của dự án **Tomorrow (Proto-Jarvis)**, bảo đảm mọi phiên làm việc duy trì tính nhất quán kiến trúc, không suy giảm hiệu năng và bám sát lộ trình từ Core Chatbot đến Trợ lý Cá nhân AI Đa phương tiện thế hệ mới.
 
@@ -18,7 +18,7 @@ Tài liệu này theo dõi toàn bộ tiến trình phát triển 90 ngày của
 | Giai đoạn | Nội dung trọng tâm | Thời gian | Trạng thái |
 | :--- | :--- | :--- | :--- |
 | **Phase 1** | **Core Foundation, 3-Layer Reflex, Quota Shield & Vision Lab** | Ngày 1 – 15 | ✅ HOÀN THÀNH 100% (Mốc `Online • v4.11`) |
-| **Phase 2** | **Tri thức Chuyên sâu, Khoa học & Thị trường** | Ngày 16 – 30 | 🟡 Đang triển khai (Ngày 17.1: World News Radar + Text Selection Quote Citation `Online • v4.13.1`) |
+| **Phase 2** | **Tri thức Chuyên sâu, Khoa học & Thị trường** | Ngày 16 – 30 | 🟡 Đang triển khai (Ngày 18: Live Market Ticker `/api/market` `Online • v4.14`) |
 | **Phase 3** | **Voice HUD, Realtime Waveform & Voiceprint** | Ngày 31 – 45 | ⚪ Chưa bắt đầu |
 | **Phase 4** | **Camera MediaPipe Nội bộ (100% Private RAM)** | Ngày 46 – 60 | ⚪ Chưa bắt đầu |
 | **Phase 5** | **Autonomous Local Memory & Knowledge Synthesis** | Ngày 61 – 75 | ⚪ Chưa bắt đầu |
@@ -503,8 +503,12 @@ Tài liệu này theo dõi toàn bộ tiến trình phát triển 90 ngày của
   - **Dịch vụ Radar Client & Nối Web Intel (`services/newsRadarService.ts`, `services/webSearchService.ts`, `services/aiService.ts`):** `detectNewsRadarIntent` phân loại 5 nhánh (`all`, `world`, `vietnam`, `tech`, `finance`), `fetchNewsRadar` dùng L1 RAM cache 5 phút + in-flight dedup, `formatNewsContextForAI` khóa ngữ cảnh `<= 1400` ký tự không raw URL và đồng bộ `sources` cho trích dẫn nối tiếp `resolveReferenceFromHistory`; `aiService.ts` khóa `JARVIS_LAB` + `NEWS_BRIEF` (1 bong bóng duy nhất, `temperature <= 0.35`, `dynamicMaxTokens = 1800`).
   - **Lệnh nhanh `Cmd + K` & Kiểm thử (`CommandPalette.tsx`, `App.tsx`, `train_simulator.js`):** Thêm tác vụ `📡 Quét Tin tức Thế giới & VN (News Radar)` trong `Cmd + K`, giữ nguyên khóa giao diện tối giản `DESIGN.md`, bổ sung +5 test Ngày 17 đạt **82/82 PASS (820/820 điểm)**, cập nhật Header **`Online • v4.13`**.
   - **Bổ sung `v4.13.1` (Text Selection `"✦ Hỏi Tomorrow"` + Smart Quote Citation):** Thanh nổi `TextSelectionPopover` khi bôi đen văn bản trong bubble (`✦ Hỏi Tomorrow` / `Giải thích kỹ`), Quote Chip theo từng pane trong `PromptBox`, khớp bài gốc từ `sources` qua `matchQuotedTextToSource`, giữ nguyên Markdown citation link khi user xin link, +4 test mới đạt **86/86 PASS (860/860 điểm)**, Header **`Online • v4.13.1`**.
+- [x] **Ngày 18 (`finance/live-market-ticker` — Phiên bản `Online • v4.14`): Trạm Dữ liệu Thị trường Thời gian Thực `/api/market`**
+  - **Lõi chuẩn hóa & Endpoint `/api/market.js` (`api/_lib/marketParser.js`, `api/_lib/security.js`, `api/market.js`):** Bổ sung `api.binance.com` và `sjc.com.vn` vào `ALLOWED_PROXY_DOMAINS.finance` giữ nguyên luật chống SSRF; xây dựng `marketParser.js` 0-dependency (ánh xạ mã CK VN `.VN` / Mỹ / chỉ số / crypto CoinGecko+Binance, `parseYahooChartQuote`, `parseSjcGoldXml` an toàn, `computeGoldVndEstimate` `1.20565 oz/lượng`, `convertCurrencyExact` chéo qua USD); triển khai `api/market.js` hỗ trợ `overview|stocks|crypto|fx|gold` với `CACHE_PROFILES.MARKET_LIVE` (`s-maxage=60, stale-while-revalidate=120`) và `Cache-Control: no-store` khi lỗi tổng (tổng **4/12 Vercel Serverless Functions**: `search.js`, `proxy.js`, `news.js`, `market.js`).
+  - **Client Service & Tích hợp Web/AI (`services/marketTickerService.ts`, `services/webSearchService.ts`, `services/aiService.ts`):** `detectMarketQuery` (< 1ms) nhận diện 5 nhóm và né câu hỏi lý thuyết thuần túy; `fetchLiveMarketIntel` dùng L1 cache 60s + dedup qua `edgeProxyService`, tính trước quy đổi FX chính xác 100%, nối vào `MARKET_FINANCE` (hỗ trợ chạy song song `/api/search` khi hỏi nguyên nhân biến động, fallback mượt khi lỗi); `aiService.ts` khóa `JARVIS_LAB`, `dynamicMaxTokens = 1600`, bơm thẻ `[LIVE_MARKET_DATA: ...]` cục bộ theo lượt giữ `SYSTEM_INSTRUCTION` < 450 từ.
+  - **Lệnh nhanh `Cmd + K` & Kiểm thử (`components/CommandPalette.tsx`, `App.tsx`, `train_simulator.js`):** Thêm duy nhất lệnh nhanh `📈 Quét Thị trường Thực (Live Market Ticker)` trong `Cmd + K` (giữ nguyên khóa giao diện `DESIGN.md`), bổ sung +5 test Ngày 18 đạt **91/91 PASS (910/910 điểm)**, cập nhật Header **`Online • v4.14`**.
 - [ ] **Deep Research Mode:** Khả năng tự động tổng hợp tài liệu nhiều bước (multi-hop web queries).
-- [ ] **Market & Financial Intel:** Tích hợp dữ liệu thời gian thực cho tỷ giá, mã cổ phiếu, xu hướng công nghệ qua Serverless API caching.
+- [x] **Market & Financial Intel:** Tích hợp dữ liệu thời gian thực cho tỷ giá, mã cổ phiếu, crypto, giá vàng qua Serverless API caching (`/api/market` — Ngày 18 `Online • v4.14`).
 - [ ] **Code Sandbox & Visual Artifacts:** Hỗ trợ render trực tiếp sơ đồ Mermaid, biểu đồ dữ liệu và khối mã có syntax highlighting chuẩn macOS.
 
 ---

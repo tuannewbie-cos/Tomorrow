@@ -9,9 +9,11 @@ export const ALLOWED_PROXY_DOMAINS = Object.freeze({
   ]),
   finance: Object.freeze([
     'api.coingecko.com',
+    'api.binance.com',
     'open.er-api.com',
     'query1.finance.yahoo.com',
     'query2.finance.yahoo.com',
+    'sjc.com.vn',
     's.cafef.vn',
     'cafef.vn',
     'vietstock.vn',

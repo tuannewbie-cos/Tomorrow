@@ -28,6 +28,7 @@ import {
   Upload,
   CheckCircle2,
   Radio,
+  TrendingUp,
 } from 'lucide-react-native';
 import { ChatSession, UserMemoryProfile } from '../types/chat';
 import { ThemeColors, ThemeMode } from '../constants/theme';
@@ -59,6 +60,7 @@ export interface CommandPaletteProps {
   onOpenMemoryVault?: () => void;
   onOpenBackupRestore?: () => void;
   onTriggerNewsRadar?: () => void;
+  onTriggerMarketTicker?: () => void;
   isSplitPanes?: boolean;
   theme: ThemeColors;
   themeMode: ThemeMode;
@@ -87,6 +89,7 @@ export interface PaletteItem {
     | 'export_backup'
     | 'import_backup'
     | 'news_radar'
+    | 'market_ticker'
     | 'recall_turn';
   sessionId?: string;
   notebookId?: string;
@@ -164,6 +167,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onOpenMemoryVault,
   onOpenBackupRestore,
   onTriggerNewsRadar,
+  onTriggerMarketTicker,
   isSplitPanes = false,
   theme,
   themeMode,
@@ -342,6 +346,19 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         },
       },
       {
+        id: 'act-market-ticker',
+        type: 'action',
+        title: '📈 Quét Thị trường Thực (Live Market Ticker)',
+        subtitle: 'Cập nhật nhanh Chứng khoán VN/Mỹ, Crypto, Tỷ giá USD/VND và Giá vàng',
+        badge: 'Market',
+        iconType: 'market_ticker',
+        group: 'actions',
+        action: () => {
+          onClose();
+          onTriggerMarketTicker?.();
+        },
+      },
+      {
         id: 'act-import-backup',
         type: 'action',
         title: '📥 Khôi phục dữ liệu từ JSON (Import Backup)',
@@ -355,7 +372,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         },
       },
     ],
-    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerNewsRadar, onClose]
+    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerNewsRadar, onTriggerMarketTicker, onClose]
   );
 
   // Nhóm Các Phiên Gần Đây (hiển thị khi chưa tìm kiếm)
@@ -497,6 +514,28 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       const newsAction = quickActions.find((a) => a.id === 'act-news-radar');
       if (newsAction && !matchedActions.includes(newsAction)) {
         matchedActions.push(newsAction);
+      }
+    }
+    if (
+      'quét thị trường thực live market ticker chứng khoán cổ phiếu crypto btc vàng tỷ giá usd'.includes(q) ||
+      'market'.includes(q) ||
+      'thi truong'.includes(q) ||
+      'thị trường'.includes(q) ||
+      'chung khoan'.includes(q) ||
+      'chứng khoán'.includes(q) ||
+      'co phieu'.includes(q) ||
+      'cổ phiếu'.includes(q) ||
+      'crypto'.includes(q) ||
+      'btc'.includes(q) ||
+      'vang'.includes(q) ||
+      'vàng'.includes(q) ||
+      'ty gia'.includes(q) ||
+      'tỷ giá'.includes(q) ||
+      'usd'.includes(q)
+    ) {
+      const marketAction = quickActions.find((a) => a.id === 'act-market-ticker');
+      if (marketAction && !matchedActions.includes(marketAction)) {
+        matchedActions.push(marketAction);
       }
     }
 
@@ -677,6 +716,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         return <Upload size={16} color={isSelected ? activeColor : '#3B82F6'} />;
       case 'news_radar':
         return <Radio size={16} color={isSelected ? activeColor : '#0EA5E9'} />;
+      case 'market_ticker':
+        return <TrendingUp size={16} color={isSelected ? activeColor : '#10B981'} />;
       case 'recall_turn':
         return <Clock size={15} color={isSelected ? activeColor : theme.textSecondary} />;
       case 'session':

@@ -3724,6 +3724,21 @@ async function doSendMessageToTomorrow(
         webSearchContext.formattedContext.includes('[NEWS_RADAR_LIVE')
     );
 
+    const isLiveMarketData = Boolean(
+      webSearchContext.searched &&
+        (webSearchContext.isLiveMarket ||
+          (typeof webSearchContext.formattedContext === 'string' &&
+            webSearchContext.formattedContext.includes('[LIVE_MARKET_DATA:')))
+    );
+
+    if (isLiveMarketData) {
+      directive.dynamicMaxTokens = 1600;
+      directive.temperature = 0.25;
+      if (directive.intentMode !== 'WEB_INTEL') {
+        directive.intentMode = 'WEB_INTEL';
+      }
+    }
+
     const dualPersona =
       quotedMatch && directive.dualPersona?.persona !== 'JARVIS_LAB'
         ? resolveDualPersona({
@@ -3735,6 +3750,17 @@ async function doSendMessageToTomorrow(
             userText,
             outputFormat: isAskLinkIntent ? 'DEEP_CITE' : undefined,
             webTopic: webSearchContext.topic,
+          })
+        : isLiveMarketData
+        ? resolveDualPersona({
+            intentMode: 'WEB_INTEL',
+            expertDomain: 'FINANCE_QUANT',
+            psychProfile: directive.psych,
+            chrono,
+            hasImage,
+            userText,
+            outputFormat: 'TABLE',
+            webTopic: 'MARKET_FINANCE',
           })
         : directive.dualPersona ||
           resolveDualPersona({
@@ -3787,7 +3813,9 @@ async function doSendMessageToTomorrow(
 
     let finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${quotePrefix}${userText}\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
     if (webSearchContext.searched && webSearchContext.formattedContext) {
-      if (isNewsRadarLive) {
+      if (isLiveMarketData) {
+        finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${quotePrefix}${webSearchContext.formattedContext}\n\n[CÂU HỎI / TIN NHẮN CỦA NGƯỜI DÙNG]:\n${userText}\n\n[QUY TẮC BẮT BUỘC KHI CÓ DỮ LIỆU THỊ TRƯỜNG THỰC]:\n- Dùng chính xác số liệu trong [LIVE_MARKET_DATA] ở trên để trả lời trọn vẹn trong 1 bong bóng duy nhất (mảng "replies" có đúng 1 phần tử).\n- Trình bày bảng Markdown gọn sắc (Mã/Tài sản | Giá hiện tại | Biến động | Nguồn) và ghi rõ giờ cập nhật GMT+7.\n- Nếu có EXACT_FX_CONVERSION đã tính sẵn, bắt buộc dùng đúng con số đó.\n- Nếu có SJC_FEED_UNAVAILABLE, ghi rõ chỉ có giá vàng thế giới & mức quy đổi tham khảo, CẤM tự bịa giá SJC.\n- KHÔNG xả link URL thô dài vì cụm Nguồn trích dẫn đã gắn tự động bên dưới.\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
+      } else if (isNewsRadarLive) {
         finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${quotePrefix}${webSearchContext.formattedContext}\n\n[CÂU HỎI / TIN NHẮN CỦA NGƯỜI DÙNG]:\n${userText}\n\n[QUY TẮC BẮT BUỘC KHI CÓ DỮ LIỆU NEWS RADAR LIVE]:\n- Chỉ dùng sự kiện từ [NEWS_RADAR_LIVE] ở trên để trả lời trọn vẹn trong 1 bong bóng duy nhất (mảng "replies" có đúng 1 phần tử).\n- Trình bày dạng danh sách đánh số 1., 2., 3.... với **tiêu đề in đậm** + 1-2 dòng tóm tắt sắc gọn + [Tên báo • độ mới].\n- KHÔNG xả link URL thô vào nội dung vì cụm Nguồn trích dẫn đã gắn tự động bên dưới.\n- CẤM hứa hẹn câu giờ kiểu 'chờ mình chút', CẤM bịa thêm sự kiện.\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
       } else {
         finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${quotePrefix}${webSearchContext.formattedContext}\n\n[CÂU HỎI / TIN NHẮN CỦA NGƯỜI DÙNG]:\n${userText}\n\n[QUY TẮC BẮT BUỘC KHI CÓ DỮ LIỆU TÌM KIẾM WEB THỜI GIAN THỰC]:\n- Bắt buộc dùng sự kiện, số liệu, ngày tháng từ [DỮ LIỆU WEB THỜI GIAN THỰC] ở trên để trả lời chính xác tuyệt đối, KHÔNG dùng dữ liệu quá khứ.\n- TUYỆT ĐỐI CẤM hứa hẹn câu giờ kiểu 'chờ mình chút', 'để mình tìm' vì dữ liệu đã được cung cấp sẵn ngay ở trên.\n- Nếu người dùng có yêu cầu xin link/đường dẫn: Hãy chèn trực tiếp Markdown link gọn ([Tên nguồn — Tiêu đề](https://...)) từ kết quả tìm kiếm vào câu trả lời.\n- Vẫn giữ nguyên xưng hô và cá tính bạn bè như đã chỉ định, trả lời súc tích, sắc bén, tự nhiên.\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
@@ -3995,7 +4023,7 @@ async function doSendMessageToTomorrow(
           systemPrompt,
           finalUserMessage,
           effectiveImageBase64,
-          webSearchContext.searched,
+          webSearchContext.searched && !isLiveMarketData,
           directive.dynamicMaxTokens,
           directive.dynamicTimeout,
           recentChats,
@@ -4019,7 +4047,7 @@ async function doSendMessageToTomorrow(
               systemPrompt,
               forcedMsg,
               effectiveImageBase64,
-              webSearchContext.searched,
+              webSearchContext.searched && !isLiveMarketData,
               directive.dynamicMaxTokens,
               directive.dynamicTimeout,
               recentChats,
@@ -4067,7 +4095,7 @@ async function doSendMessageToTomorrow(
             if (rawRes.groundingSources && rawRes.groundingSources.length > 0) {
               allSources.push(...rawRes.groundingSources);
             }
-            parsed.sources = allSources.slice(0, 4);
+            parsed.sources = allSources.slice(0, isLiveMarketData ? 6 : 4);
             parsed.searchQuery = webSearchContext.query;
             parsed.isWebSearched = true;
           }

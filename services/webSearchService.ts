@@ -6,6 +6,10 @@ import {
   fetchNewsRadar,
   formatNewsContextForAI,
 } from './newsRadarService';
+import {
+  detectMarketQuery,
+  fetchLiveMarketIntel,
+} from './marketTickerService';
 
 export interface MatchedQuoteContext {
   quotedText: string;
@@ -45,6 +49,8 @@ export interface WebSearchContext {
   targetUrl?: string;
   topic?: WebIntelTopic;
   refResolution?: ReferenceResolution;
+  marketContext?: string;
+  isLiveMarket?: boolean;
 }
 
 const URL_REGEX = /(https?:\/\/[^\s]+)/i;
@@ -171,12 +177,19 @@ export function shouldTriggerWebSearch(userText: string, forceSearch: boolean = 
   }
 
   // 3. Từ khóa thị trường & đời sống
+  if (detectMarketQuery(text) !== null) {
+    return true;
+  }
+  const isPureTheoryQuestion =
+    /\b(là gì|la gi|định nghĩa|dinh nghia|khái niệm|khai niem|hoạt động thế nào|hoat dong the nao|hoạt động ra sao|hoat dong ra sao)\b/i.test(
+      lower
+    ) && !hasExplicitSearch;
   const marketKeywords = [
     'giá vàng', 'gia vang', 'tỷ giá', 'ty gia', 'bitcoin', 'btc', 'crypto',
     'cổ phiếu', 'co phieu', 'chứng khoán', 'chung khoan', 'thời tiết', 'thoi tiet',
     'nhiệt độ', 'nhiet do', 'dự báo thời tiết'
   ];
-  if (marketKeywords.some((kw) => lower.includes(kw))) {
+  if (!isPureTheoryQuestion && marketKeywords.some((kw) => lower.includes(kw))) {
     return true;
   }
 
@@ -258,7 +271,7 @@ export function classifyWebIntelTopic(query: string): WebIntelTopic {
     'chứng khoán', 'chung khoan', 'cổ phiếu', 'co phieu', 'vn-index', 'vnindex', 'hnx', 'upcom',
     'thị trường chứng khoán', 'giá coin', 'lãi suất ngân hàng'
   ];
-  if (financeKeywords.some((kw) => lower.includes(kw))) {
+  if (financeKeywords.some((kw) => lower.includes(kw)) || detectMarketQuery(text) !== null) {
     return 'MARKET_FINANCE';
   }
 
@@ -928,6 +941,71 @@ export async function performSmartWebSearch(
     let { query, url, refResolution } = buildOptimizedSearchQuery(userText, recentHistory);
     query = resolveTemporalSearchQuery(query, chrono);
     const topic: WebIntelTopic = refResolution?.isRef ? 'FOLLOWUP_REF' : classifyWebIntelTopic(query);
+
+    // 0A. LIVE MARKET TICKER (/api/market): Ưu tiên dữ liệu thị trường thời gian thực cho MARKET_FINANCE
+    if (topic === 'MARKET_FINANCE' && !url) {
+      try {
+        const marketIntel = await fetchLiveMarketIntel(userText);
+        if (marketIntel && marketIntel.ok && marketIntel.formattedContext) {
+          let combinedContext = marketIntel.formattedContext;
+          let combinedSources = [...marketIntel.sources];
+
+          if (marketIntel.needsNewsReason) {
+            try {
+              const newsReasonRes = await fetchHubEndpoint<{
+                results?: Array<{
+                  title?: string;
+                  url?: string;
+                  source?: string;
+                  snippet?: string;
+                  publishedAt?: string;
+                }>;
+              }>('/api/search', {
+                method: 'POST',
+                body: { query, topic: 'MARKET_FINANCE' },
+                timeoutMs: 3200,
+                ttlMs: 60_000,
+              });
+              if (newsReasonRes.ok && Array.isArray(newsReasonRes.data?.results) && newsReasonRes.data.results.length > 0) {
+                const extraNews = newsReasonRes.data.results.slice(0, 2).map((r) => ({
+                  title: r.title || 'Tin thị trường',
+                  url: r.url || '',
+                  source: r.source || 'News',
+                  snippet: r.snippet,
+                  publishedAt: r.publishedAt,
+                }));
+                const newsNote = extraNews
+                  .map((n, idx) => `${idx + 1}. [${n.source}] ${n.title}: ${(n.snippet || '').slice(0, 120)}`)
+                  .join(' | ');
+                combinedContext += `\n\n[MARKET_NEWS_CONTEXT: ${newsNote}]`;
+                const seen = new Set(combinedSources.map((s) => s.url));
+                for (const n of extraNews) {
+                  if (n.url && !seen.has(n.url)) {
+                    seen.add(n.url);
+                    combinedSources.push(n);
+                  }
+                }
+              }
+            } catch {
+              // Keep live market ticker response even if news reason search fails
+            }
+          }
+
+          return {
+            searched: true,
+            query,
+            formattedContext: combinedContext,
+            sources: combinedSources.slice(0, 6),
+            topic: 'MARKET_FINANCE',
+            refResolution,
+            marketContext: marketIntel.formattedContext,
+            isLiveMarket: true,
+          };
+        }
+      } catch (marketErr) {
+        console.warn('[WebSearchService] Live Market Ticker fallback sang /api/search:', marketErr);
+      }
+    }
 
     // 0. NEWS RADAR LIVE (/api/news): Ưu tiên nguồn tin RSS + Hacker News đa nguồn cho nhánh NEWS_RADAR
     if (topic === 'NEWS_RADAR' && !url) {
