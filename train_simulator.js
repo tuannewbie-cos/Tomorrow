@@ -95,6 +95,8 @@ const fewShotBank = loadTsModule(path.resolve(__dirname, 'services/fewShotBank.t
 const edgeProxyService = loadTsModule(path.resolve(__dirname, 'services/edgeProxyService.ts'));
 const newsRadarService = loadTsModule(path.resolve(__dirname, 'services/newsRadarService.ts'));
 const marketTickerService = loadTsModule(path.resolve(__dirname, 'services/marketTickerService.ts'));
+const webResearcherService = loadTsModule(path.resolve(__dirname, 'services/webResearcherService.ts'));
+const webSearchService = loadTsModule(path.resolve(__dirname, 'services/webSearchService.ts'));
 
 // 1. BỘ LỌC TIÊU ĐỀ RÁC (Đồng bộ storage/chatStorage.ts)
 function isPlaceholderOrNoiseTitle(title) {
@@ -5168,7 +5170,7 @@ async function runAllTests() {
     const apiFiles = fs
       .readdirSync(path.join(__dirname, 'api'))
       .filter((f) => f.endsWith('.js') && !f.startsWith('_'));
-    const functionCountOk = apiFiles.length <= 4;
+    const functionCountOk = apiFiles.length <= 5;
 
     const passed = prevAllPassed && budgetOk && keysMatch && functionCountOk;
     results.push({
@@ -5188,8 +5190,327 @@ async function runAllTests() {
     });
   }
 
+  // ==================== BỘ KIỂM THỬ NGÀY 19: AUTONOMOUS WEB RESEARCHER /api/research (V4.15) ====================
+  const researchParserLib = await import('./api/_lib/researchParser.js');
+  const researchHandlerModule = await import('./api/research.js');
+
+  // TEST 92: Test_Day19_Query_Planner_And_Subqueries
+  {
+    const singlePlan = researchParserLib.planResearchSubQueries('Nghiên cứu sâu về kiến trúc MCP của Anthropic', 3);
+    const vsPlan = researchParserLib.planResearchSubQueries('So sánh chi tiết RAG vs GraphRAG', 3);
+    const cappedPlan = researchParserLib.planResearchSubQueries('Deep research AI Agent 2026', 10);
+
+    const singleOk =
+      Array.isArray(singlePlan) &&
+      singlePlan.length >= 2 &&
+      singlePlan.length <= 3 &&
+      singlePlan[0].hop === 1 &&
+      !singlePlan[0].query.toLowerCase().startsWith('nghiên cứu sâu');
+
+    const vsOk =
+      Array.isArray(vsPlan) &&
+      vsPlan.length === 3 &&
+      vsPlan.some((h) => h.hopType === 'COMPARISON_EVIDENCE' && h.query.toLowerCase().includes('vs'));
+
+    const capOk = Array.isArray(cappedPlan) && cappedPlan.length <= 3;
+    const passed = singleOk && vsOk && capOk;
+
+    results.push({
+      name: 'Test_Day19_Query_Planner_And_Subqueries',
+      input: 'planResearchSubQueries(single topic, RAG vs GraphRAG, maxHops=10 cap)',
+      mode: 'DAY19_QUERY_PLANNER',
+      output: [
+        `singleHops=${singlePlan.length} (${singlePlan.map((h) => h.hopType).join(',')})`,
+        `vsHops=${vsPlan.length} (${vsPlan.map((h) => h.query).join(' | ')})`,
+        `cappedLen=${cappedPlan.length}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Phân rã chuẩn 2-3 sub-queries đa chiều cho truy vấn đơn & so sánh vs, khóa trần tối đa 3 hops'
+        : 'Thất bại: Sai logic tách sub-query hoặc vượt quá giới hạn 3 hops',
+    });
+  }
+
+  // TEST 93: Test_Day19_Research_Parser_Dedup_And_Passages
+  {
+    const rawCandidates = [
+      {
+        title: 'GraphRAG vs Vector RAG Benchmark Study 2026',
+        url: 'https://arxiv.org/abs/2601.12345?utm_source=twitter&fbclid=abc',
+        source: 'arXiv',
+        snippet: 'GraphRAG improves multi-hop reasoning accuracy by 28% on complex queries.',
+      },
+      {
+        title: 'GraphRAG vs Vector RAG Benchmark Study 2026!',
+        url: 'https://arxiv.org/abs/2601.12345',
+        source: 'arXiv',
+        snippet: 'Duplicate tracking URL and near-identical title.',
+      },
+      {
+        title: 'Internal SSRF Metadata Leak',
+        url: 'http://169.254.169.254/latest/meta-data/',
+        source: 'Evil',
+        snippet: 'Should be blocked by SSRF guard.',
+      },
+      {
+        title: 'Google News Wrapper Article',
+        url: 'https://news.google.com/rss/articles/CBMiWWh0dHBzOi8vZXhhbXBsZS5jb20',
+        source: 'Google News',
+        snippet: 'GraphRAG comparison overview in news.',
+      },
+      {
+        title: 'Production RAG Tradeoffs and Latency Analysis',
+        url: 'https://engineering.example.com/rag-tradeoffs?utm_medium=email',
+        source: 'Engineering Blog',
+        snippet: 'Standard vector RAG achieves 3x lower latency and lower indexing cost.',
+      },
+    ];
+
+    const tokens = researchParserLib.extractResearchTokens('GraphRAG vs RAG benchmark latency');
+    const ranked = researchParserLib.dedupeAndRankSources(rawCandidates, tokens, 8);
+    const deepTargets = researchParserLib.selectDeepReadTargets(ranked, 3);
+
+    const ssrfBlocked = !ranked.some((r) => r.url.includes('169.254.169.254'));
+    const dedupOk = ranked.length === 3 && ranked[0].url === 'https://arxiv.org/abs/2601.12345';
+    const deepReadOk =
+      deepTargets.length === 2 &&
+      !deepTargets.some((t) => t.domain === 'news.google.com') &&
+      deepTargets.some((t) => t.domain === 'arxiv.org');
+
+    const sampleHtml = `
+      <html><body>
+        <nav>Skip to content Menu Sign in Subscribe</nav>
+        <p>Cookie preferences and footer notice for visitors today.</p>
+        <p>In our 2026 production benchmark across 10,000 multi-hop questions, GraphRAG outperformed naive vector RAG by 28% recall accuracy while increasing indexing token cost by 4x.</p>
+        <p>For low-latency single-hop lookups under 120ms, hybrid BM25 plus dense vector RAG remains more cost-effective than building full knowledge graphs.</p>
+      </body></html>
+    `;
+    const extracted = researchParserLib.extractKeyPassages(sampleHtml, tokens, 600);
+    const passageOk =
+      extracted.includes('28%') &&
+      extracted.includes('latency') &&
+      !extracted.includes('Cookie preferences');
+
+    const passed = ssrfBlocked && dedupOk && deepReadOk && passageOk;
+    results.push({
+      name: 'Test_Day19_Research_Parser_Dedup_And_Passages',
+      input: 'dedupeAndRankSources + selectDeepReadTargets + extractKeyPassages(HTML with boilerplate & SSRF)',
+      mode: 'DAY19_PARSER_DEDUP_PASSAGES',
+      output: [
+        `ranked=${ranked.length} (ssrfBlocked=${ssrfBlocked})`,
+        `deepTargets=${deepTargets.map((d) => d.domain).join(',')}`,
+        `extractedLen=${extracted.length}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Gỡ tracking URL, chặn SSRF 169.254.169.254, khử trùng Jaccard, lọc Google News redirect khi deep-read và trích đúng đoạn chứa từ khóa'
+        : 'Thất bại: Lọt URL SSRF, khử trùng sai, hoặc trích nhầm boilerplate HTML',
+    });
+  }
+
+  // TEST 94: Test_Day19_DeepResearch_Intent_And_Exclusions
+  {
+    const shouldTrigger1 = webResearcherService.detectDeepResearchIntent('Nghiên cứu sâu về tác động của AI Agent 2026');
+    const shouldTrigger2 = webResearcherService.detectDeepResearchIntent('So sánh chi tiết RAG vs GraphRAG về hiệu năng');
+    const shouldTrigger3 = webResearcherService.detectDeepResearchIntent('Deep research OpenAI MCP ecosystem');
+    const skipStop = webResearcherService.detectDeepResearchIntent('cook');
+    const skipPing = webResearcherService.detectDeepResearchIntent('yo');
+    const skipMath = webResearcherService.detectDeepResearchIntent('Tính đạo hàm của hàm số y = x^3 + 2x');
+    const skipCode = webResearcherService.detectDeepResearchIntent('Viết code thuật toán quicksort bằng C++');
+    const skipMarket = webResearcherService.detectDeepResearchIntent('giá vàng hôm nay bao nhiêu');
+
+    const passed =
+      shouldTrigger1 === true &&
+      shouldTrigger2 === true &&
+      shouldTrigger3 === true &&
+      skipStop === false &&
+      skipPing === false &&
+      skipMath === false &&
+      skipCode === false &&
+      skipMarket === false;
+
+    results.push({
+      name: 'Test_Day19_DeepResearch_Intent_And_Exclusions',
+      input: 'detectDeepResearchIntent(deep research/vs vs STOP/PING/math/code/simple gold)',
+      mode: 'DAY19_INTENT_DETECTION',
+      output: [
+        `triggers=[${shouldTrigger1},${shouldTrigger2},${shouldTrigger3}]`,
+        `exclusions=[stop=${skipStop},ping=${skipPing},math=${skipMath},code=${skipCode},market=${skipMarket}]`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Kích hoạt chuẩn Deep Research cho truy vấn đa nguồn/so sánh sâu và né 100% STOP, PING, toán/code thuần túy, giá vàng đơn lẻ'
+        : 'Thất bại: Nhận diện sai ý định Deep Research hoặc kích hoạt nhầm câu hỏi thuần túy',
+    });
+  }
+
+  // TEST 95: Test_Day19_Dossier_Formatting_And_Handler_Guard
+  {
+    const sampleDossier = {
+      query: 'RAG vs GraphRAG 2026',
+      subQueries: [
+        { hop: 1, hopType: 'CORE_OVERVIEW', query: 'RAG vs GraphRAG' },
+        { hop: 2, hopType: 'COMPARISON_EVIDENCE', query: 'RAG vs GraphRAG benchmark 2026' },
+      ],
+      sources: [
+        {
+          title: 'GraphRAG Paper Overview',
+          url: 'https://arxiv.org/abs/2601.12345',
+          domain: 'arxiv.org',
+          source: 'arXiv',
+          snippet: 'Multi-hop reasoning benchmark results.',
+        },
+        {
+          title: 'Hybrid RAG Engineering Guide',
+          url: 'https://engineering.example.com/hybrid-rag',
+          domain: 'engineering.example.com',
+          source: 'Engineering',
+          snippet: 'Low-latency retrieval tradeoffs.',
+        },
+      ],
+      deepPages: [
+        {
+          title: 'GraphRAG Paper Overview',
+          url: 'https://arxiv.org/abs/2601.12345',
+          domain: 'arxiv.org',
+          source: 'arXiv',
+          passages: 'GraphRAG improves multi-hop accuracy by 28% over flat chunking.',
+        },
+      ],
+      evidenceStats: {
+        hopsExecuted: 2,
+        totalCandidates: 12,
+        rankedCount: 2,
+        uniqueDomains: 2,
+        deepReadCount: 1,
+        latencyMs: 850,
+      },
+    };
+
+    const dossierOut = webResearcherService.formatResearchDossierForAI(sampleDossier, 3200);
+    const topicClassified = webSearchService.classifyWebIntelTopic('Nghiên cứu sâu về RAG vs GraphRAG');
+
+    // Verify /api/research empty query guard + upstream failure Cache-Control: no-store
+    marketCacheLib.clearWarmCache();
+    const origFetch = globalThis.fetch;
+    let emptyStatus = 0;
+    let errHeaders = {};
+    let errBody = null;
+    const makeMockRes = () => ({
+      headers: {},
+      statusCode: 200,
+      setHeader(k, v) {
+        this.headers[String(k).toLowerCase()] = v;
+      },
+      status(code) {
+        this.statusCode = code;
+        return this;
+      },
+      json(payload) {
+        this.body = payload;
+        return this;
+      },
+      end() {
+        return this;
+      },
+    });
+
+    try {
+      const emptyRes = makeMockRes();
+      await researchHandlerModule.default(
+        { method: 'POST', body: { query: '' }, headers: { 'x-forwarded-for': '127.0.0.19' } },
+        emptyRes
+      );
+      emptyStatus = emptyRes.statusCode;
+
+      globalThis.fetch = async () => {
+        throw new Error('Simulated research upstream outage');
+      };
+      const failRes = makeMockRes();
+      await researchHandlerModule.default(
+        { method: 'POST', body: { query: 'test outage topic' }, headers: { 'x-forwarded-for': '127.0.0.20' } },
+        failRes
+      );
+      errHeaders = failRes.headers;
+      errBody = failRes.body;
+    } finally {
+      globalThis.fetch = origFetch;
+      marketCacheLib.clearWarmCache();
+    }
+
+    const dossierOk =
+      dossierOut.formattedContext.includes('[AUTONOMOUS_RESEARCH_DOSSIER:') &&
+      dossierOut.formattedContext.includes('[1]') &&
+      dossierOut.formattedContext.includes('[2]') &&
+      dossierOut.formattedContext.includes('Nguồn [1] (arxiv.org)') &&
+      dossierOut.formattedContext.length <= 3200 &&
+      dossierOut.sources.length === 2;
+
+    const handlerGuardOk =
+      emptyStatus === 400 &&
+      errBody &&
+      errBody.ok === false &&
+      errHeaders['cache-control'] === 'no-store';
+
+    const passed = dossierOk && topicClassified === 'DEEP_RESEARCH' && handlerGuardOk;
+    results.push({
+      name: 'Test_Day19_Dossier_Formatting_And_Handler_Guard',
+      input: 'formatResearchDossierForAI + classifyWebIntelTopic + /api/research 400 & no-store outage guard',
+      mode: 'DAY19_DOSSIER_AND_HANDLER',
+      output: [
+        `dossierLen=${dossierOut.formattedContext.length}, sources=${dossierOut.sources.length}`,
+        `topic=${topicClassified}`,
+        `emptyStatus=${emptyStatus}, failCache=${errHeaders['cache-control']}, failOk=${errBody?.ok}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Đóng gói hồ sơ [AUTONOMOUS_RESEARCH_DOSSIER] <= 3200 ký tự chuẩn trích dẫn [1][2], định tuyến DEEP_RESEARCH và khóa no-store khi lỗi'
+        : 'Thất bại: Sai định dạng dossier, sai topic DEEP_RESEARCH hoặc lọt cache khi lỗi',
+    });
+  }
+
+  // TEST 96: Test_Day19_PromptBudget_DesignLock_And_Regression
+  {
+    const prevAllPassed = results.every((r) => r.passed);
+    const words = (aiService.SYSTEM_INSTRUCTION || '').trim().split(/\s+/).filter(Boolean);
+    const wordCount = words.length;
+    const budgetOk = wordCount > 0 && wordCount < 450;
+
+    const apiFiles = fs
+      .readdirSync(path.join(__dirname, 'api'))
+      .filter((f) => f.endsWith('.js') && !f.startsWith('_'));
+    const functionCountOk = apiFiles.length === 5 && apiFiles.includes('research.js');
+
+    const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
+    const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
+    const versionOk = appSource.includes('Online • v4.15');
+    const paletteOk = paletteSource.includes('act-deep-research') && paletteSource.includes('onTriggerDeepResearch');
+
+    const passed = prevAllPassed && budgetOk && functionCountOk && versionOk && paletteOk;
+    results.push({
+      name: 'Test_Day19_PromptBudget_DesignLock_And_Regression',
+      input: 'Regression 95/95 + SYSTEM_INSTRUCTION < 450 từ + 5/12 Vercel Functions + Online • v4.15 + Cmd+K Deep Research',
+      mode: 'DAY19_BUDGET_DESIGN_REGRESSION',
+      output: [
+        `prevAllPassed=${prevAllPassed} (${results.length}/95)`,
+        `SYSTEM_INSTRUCTION=${wordCount} words (< 450)`,
+        `apiFunctions=${JSON.stringify(apiFiles)} (${apiFiles.length}/12)`,
+        `versionOk=${versionOk}, paletteOk=${paletteOk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Hồi quy 95/95 PASS, SYSTEM_INSTRUCTION ${wordCount} từ (< 450), ${apiFiles.length}/12 Serverless Functions, Header Online • v4.15 & Cmd+K đồng bộ`
+        : 'Thất bại: Hồi quy lỗi, vượt 450 từ, sai số lượng function hoặc thiếu v4.15 / Cmd+K',
+    });
+  }
+
 // ==================== BÁO CÁO BẢNG TỔNG KẾT VÀ GHI FILE JSON ====================
-console.log('\n📊 BẢNG ĐIỂM KIỂM THỬ 91 SCENARIOS (TOMORROW V4.14 — ONLINE • V4.14 — LIVE MARKET TICKER):');
+console.log('\n📊 BẢNG ĐIỂM KIỂM THỬ 96 SCENARIOS (TOMORROW V4.15 — ONLINE • V4.15 — AUTONOMOUS WEB RESEARCHER):');
 console.log('-'.repeat(75));
 results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
@@ -5262,10 +5583,20 @@ console.log('='.repeat(75));
 
 console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 18 (LIVE MARKET TICKER /api/market — V4.14):');
 console.log('='.repeat(75));
-const day18Results = results.slice(86);
+const day18Results = results.slice(86, 91);
 day18Results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
   console.log(`${icon} [DAY18  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
+  console.log(`   Chi tiết: ${r.details}`);
+});
+console.log('='.repeat(75));
+
+console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 19 (AUTONOMOUS WEB RESEARCHER /api/research — V4.15):');
+console.log('='.repeat(75));
+const day19Results = results.slice(91);
+day19Results.forEach((r, idx) => {
+  const icon = r.passed ? '✅' : '❌';
+  console.log(`${icon} [DAY19  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
   console.log(`   Chi tiết: ${r.details}`);
 });
 console.log('='.repeat(75));
@@ -5279,9 +5610,9 @@ console.log('='.repeat(75));
 
 // Ghi file training_results.json
 const reportData = {
-  version: 'v4.14',
+  version: 'v4.15',
   timestamp: new Date().toISOString(),
-  architecture: 'Tomorrow v4.14 — Day 18 (Live Market Ticker /api/market + Yahoo VN/US Stocks + CoinGecko/Binance Crypto + Exact FX Converter + Gold)',
+  architecture: 'Tomorrow v4.15 — Day 19 (Autonomous Web Researcher /api/research + Multi-Hop Query Planner + Deep Reader + Cited AI Dossier)',
   totalScore,
   maxScore,
   allPassed,
@@ -5293,6 +5624,7 @@ const reportData = {
   day17Scenarios: day17Results,
   day17_1Scenarios: day17_1Results,
   day18Scenarios: day18Results,
+  day19Scenarios: day19Results,
   liveEvaluations: liveEvaluations.length > 0 ? liveEvaluations : undefined,
 };
 

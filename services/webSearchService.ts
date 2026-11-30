@@ -10,6 +10,10 @@ import {
   detectMarketQuery,
   fetchLiveMarketIntel,
 } from './marketTickerService';
+import {
+  detectDeepResearchIntent,
+  runAutonomousWebResearch,
+} from './webResearcherService';
 
 export interface MatchedQuoteContext {
   quotedText: string;
@@ -19,6 +23,7 @@ export interface MatchedQuoteContext {
 
 export type WebIntelTopic =
   | 'FOLLOWUP_REF'
+  | 'DEEP_RESEARCH'
   | 'WEATHER'
   | 'MARKET_FINANCE'
   | 'NEWS_RADAR'
@@ -51,6 +56,7 @@ export interface WebSearchContext {
   refResolution?: ReferenceResolution;
   marketContext?: string;
   isLiveMarket?: boolean;
+  isDeepResearch?: boolean;
 }
 
 const URL_REGEX = /(https?:\/\/[^\s]+)/i;
@@ -151,6 +157,11 @@ export function shouldTriggerWebSearch(userText: string, forceSearch: boolean = 
   ];
   const hasExplicitSearch = explicitSearchKeywords.some((kw) => lower.includes(kw));
 
+  // Autonomous Web Researcher (Deep Research Mode) ưu tiên kích hoạt trước rào học thuật nếu có từ khóa nghiên cứu đa nguồn
+  if (detectDeepResearchIntent(text)) {
+    return true;
+  }
+
   // NẾU LÀ CÂU HỎI TOÁN HỌC / KHOA HỌC / CODE VÀ KHÔNG YÊU CẦU TÌM WEB CỤ THỂ:
   // BỎ QUA TRA CỨU WEB ĐỂ TĂNG TỐC PHẢN HỒI SIÊU TỐC VÀ TRÁNH WATCHDOG TIMEOUT
   if (isAcademicOrCodeQuery(text) && !hasExplicitSearch) {
@@ -250,6 +261,11 @@ export function classifyWebIntelTopic(query: string): WebIntelTopic {
   ];
   if (refPatterns.some((rgx) => rgx.test(lower))) {
     return 'FOLLOWUP_REF';
+  }
+
+  // 2B. Autonomous Web Researcher (Deep Research Mode)
+  if (detectDeepResearchIntent(text)) {
+    return 'DEEP_RESEARCH';
   }
 
   // 3. Thời tiết (WEATHER)
@@ -821,7 +837,8 @@ export async function performSmartWebSearch(
   recentHistory: any[] = [],
   forceSearch: boolean = false,
   chrono?: { dateStr: string },
-  quotedContext?: MatchedQuoteContext
+  quotedContext?: MatchedQuoteContext,
+  forceDeepResearch: boolean = false
 ): Promise<WebSearchContext> {
   const fallbackEmpty: WebSearchContext = {
     searched: false,
@@ -933,14 +950,38 @@ export async function performSmartWebSearch(
       }
     }
 
-    const needsSearch = shouldTriggerWebSearch(userText, forceSearch);
+    const needsSearch = shouldTriggerWebSearch(userText, forceSearch || forceDeepResearch);
     if (!needsSearch) {
       return fallbackEmpty;
     }
 
     let { query, url, refResolution } = buildOptimizedSearchQuery(userText, recentHistory);
     query = resolveTemporalSearchQuery(query, chrono);
-    const topic: WebIntelTopic = refResolution?.isRef ? 'FOLLOWUP_REF' : classifyWebIntelTopic(query);
+    const topic: WebIntelTopic = refResolution?.isRef
+      ? 'FOLLOWUP_REF'
+      : forceDeepResearch
+      ? 'DEEP_RESEARCH'
+      : classifyWebIntelTopic(query);
+
+    // 0AA. AUTONOMOUS WEB RESEARCHER (/api/research): Tổng hợp đa bước + đọc sâu URL
+    if (topic === 'DEEP_RESEARCH' && !url) {
+      try {
+        const researchResult = await runAutonomousWebResearch(query, { maxHops: 3, maxDeepPages: 3 });
+        if (researchResult.ok && researchResult.formattedContext) {
+          return {
+            searched: true,
+            query: researchResult.query || query,
+            formattedContext: researchResult.formattedContext,
+            sources: researchResult.sources,
+            topic: 'DEEP_RESEARCH',
+            refResolution,
+            isDeepResearch: true,
+          };
+        }
+      } catch (researchErr) {
+        console.warn('[WebSearchService] Autonomous Web Researcher fallback sang /api/search:', researchErr);
+      }
+    }
 
     // 0A. LIVE MARKET TICKER (/api/market): Ưu tiên dữ liệu thị trường thời gian thực cho MARKET_FINANCE
     if (topic === 'MARKET_FINANCE' && !url) {

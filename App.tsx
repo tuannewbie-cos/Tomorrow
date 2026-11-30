@@ -56,6 +56,7 @@ import { CommandTriggerButton, CommandTriggerButtonRef } from './components/Comm
 import { MemoryVaultModal } from './components/MemoryVaultModal';
 import { BackupRestoreModal } from './components/BackupRestoreModal';
 import { RestoreBackupResult } from './services/backupService';
+import { detectDeepResearchIntent } from './services/webResearcherService';
 import { StructuredMemoryVault, QuotedSelection } from './types/chat';
 import {
   Notebook,
@@ -1175,6 +1176,7 @@ export default function App() {
 
     // Phản hồi trạng thái chuyên môn tinh tế trên UI theo Dual-Persona Router
     const effectiveImg = resolvedBase64 || resolvedUri;
+    const isDeepResearchTurn = detectDeepResearchIntent(text);
     const preDomain = detectExpertDomain(text, Boolean(effectiveImg));
     const preDirective = buildLocalReflexDirective(
       text,
@@ -1182,7 +1184,8 @@ export default function App() {
       forceWebSearch,
       undefined,
       telemetry,
-      Boolean(effectiveImg)
+      Boolean(effectiveImg),
+      isDeepResearchTurn ? 'DEEP_RESEARCH' : undefined
     );
     const prePersona = resolveDualPersona({
       intentMode: preDirective.intentMode,
@@ -1191,6 +1194,7 @@ export default function App() {
       chrono: preDirective.chrono,
       hasImage: Boolean(effectiveImg),
       userText: text,
+      webTopic: isDeepResearchTurn ? 'DEEP_RESEARCH' : undefined,
     });
 
     // Đặt trạng thái đang gõ/xử lý theo targetSessionId
@@ -1239,7 +1243,7 @@ export default function App() {
           setTypingStatusBySession((prev) => ({
             ...prev,
             [targetSessionId]: isSearching
-              ? '🌐 Đang quét web...'
+              ? (isDeepResearchTurn ? '🔬 Đang nghiên cứu đa nguồn...' : '🌐 Đang quét web...')
               : (prePersona.persona === 'JARVIS_LAB' ? prePersona.statusHint : undefined),
           }));
         },
@@ -1254,7 +1258,7 @@ export default function App() {
         activeQuote ? { text: activeQuote.text, messageId: activeQuote.messageId } : undefined
       );
 
-      const isDeepOrVision = Boolean(effectiveImage || text.length > 80 || forceWebSearch || activeQuote);
+      const isDeepOrVision = Boolean(effectiveImage || text.length > 80 || forceWebSearch || activeQuote || isDeepResearchTurn);
       const watchdogMs = isDeepOrVision ? 35000 : 15000;
       let watchdogTimeoutId: ReturnType<typeof setTimeout> | undefined;
       const timeoutPromise = new Promise<never>((_, reject) => {
@@ -2310,7 +2314,7 @@ export default function App() {
               <Text style={[styles.headerTitle, { color: themeMode === 'dark' ? '#FFFFFF' : '#09090B' }]}>Tomorrow</Text>
               <View style={[styles.liveBadge, { backgroundColor: theme.liveBadgeBg }]}>
                 <Dot size={18} color={theme.liveBadgeText} />
-                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.14</Text>
+                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.15</Text>
               </View>
             </View>
           </View>
@@ -2524,6 +2528,15 @@ export default function App() {
             setIsCommandPaletteOpen(false);
             handleSendMessage(
               'Cập nhật nhanh thị trường hôm nay (Chứng khoán VN/Mỹ, Crypto, Tỷ giá USD/VND và Giá vàng)',
+              undefined,
+              undefined,
+              true
+            );
+          }}
+          onTriggerDeepResearch={() => {
+            setIsCommandPaletteOpen(false);
+            handleSendMessage(
+              'Nghiên cứu sâu và tổng hợp đa nguồn về kiến trúc AI Agent, MCP và Reasoning Model năm 2026',
               undefined,
               undefined,
               true

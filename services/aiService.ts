@@ -3731,8 +3731,23 @@ async function doSendMessageToTomorrow(
             webSearchContext.formattedContext.includes('[LIVE_MARKET_DATA:')))
     );
 
+    const isDeepResearchDossier = Boolean(
+      webSearchContext.searched &&
+        (webSearchContext.isDeepResearch ||
+          webSearchContext.topic === 'DEEP_RESEARCH' ||
+          (typeof webSearchContext.formattedContext === 'string' &&
+            webSearchContext.formattedContext.includes('[AUTONOMOUS_RESEARCH_DOSSIER:')))
+    );
+
     if (isLiveMarketData) {
       directive.dynamicMaxTokens = 1600;
+      directive.temperature = 0.25;
+      if (directive.intentMode !== 'WEB_INTEL') {
+        directive.intentMode = 'WEB_INTEL';
+      }
+    } else if (isDeepResearchDossier) {
+      directive.dynamicMaxTokens = Math.max(directive.dynamicMaxTokens, 2400);
+      directive.dynamicTimeout = 35000;
       directive.temperature = 0.25;
       if (directive.intentMode !== 'WEB_INTEL') {
         directive.intentMode = 'WEB_INTEL';
@@ -3761,6 +3776,20 @@ async function doSendMessageToTomorrow(
             userText,
             outputFormat: 'TABLE',
             webTopic: 'MARKET_FINANCE',
+          })
+        : isDeepResearchDossier
+        ? resolveDualPersona({
+            intentMode: 'WEB_INTEL',
+            expertDomain: directive.domain || 'GENERAL',
+            psychProfile: directive.psych,
+            chrono,
+            hasImage,
+            userText,
+            outputFormat:
+              directive.dualPersona?.outputFormat && directive.dualPersona.outputFormat !== 'STANDARD'
+                ? directive.dualPersona.outputFormat
+                : 'DEEP_CITE',
+            webTopic: 'DEEP_RESEARCH',
           })
         : directive.dualPersona ||
           resolveDualPersona({
@@ -3815,6 +3844,8 @@ async function doSendMessageToTomorrow(
     if (webSearchContext.searched && webSearchContext.formattedContext) {
       if (isLiveMarketData) {
         finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${quotePrefix}${webSearchContext.formattedContext}\n\n[CÂU HỎI / TIN NHẮN CỦA NGƯỜI DÙNG]:\n${userText}\n\n[QUY TẮC BẮT BUỘC KHI CÓ DỮ LIỆU THỊ TRƯỜNG THỰC]:\n- Dùng chính xác số liệu trong [LIVE_MARKET_DATA] ở trên để trả lời trọn vẹn trong 1 bong bóng duy nhất (mảng "replies" có đúng 1 phần tử).\n- Trình bày bảng Markdown gọn sắc (Mã/Tài sản | Giá hiện tại | Biến động | Nguồn) và ghi rõ giờ cập nhật GMT+7.\n- Nếu có EXACT_FX_CONVERSION đã tính sẵn, bắt buộc dùng đúng con số đó.\n- Nếu có SJC_FEED_UNAVAILABLE, ghi rõ chỉ có giá vàng thế giới & mức quy đổi tham khảo, CẤM tự bịa giá SJC.\n- KHÔNG xả link URL thô dài vì cụm Nguồn trích dẫn đã gắn tự động bên dưới.\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
+      } else if (isDeepResearchDossier) {
+        finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${quotePrefix}${webSearchContext.formattedContext}\n\n[CÂU HỎI / TIN NHẮN CỦA NGƯỜI DÙNG]:\n${userText}\n\n[QUY TẮC BẮT BUỘC KHI CÓ HỒ SƠ NGHIÊN CỨU SÂU]:\n- Tổng hợp đa nguồn từ [AUTONOMOUS_RESEARCH_DOSSIER] và [DEEP_PAGE_EXCERPTS] ở trên thành 1 báo cáo mạch lạc trong ĐÚNG 1 bong bóng duy nhất (mảng "replies" có đúng 1 phần tử).\n- Cấu trúc gợi ý rõ ràng: Tóm tắt cốt lõi -> Phân tích đa chiều / Đối chiếu bằng chứng (dùng bảng Markdown nếu là so sánh) -> Rủi ro / Điểm cần lưu ý.\n- Gắn trích dẫn số [1], [2], [3]... khớp đúng chỉ số trong [RANKED_SOURCES]; CẤM bịa số liệu hoặc trích dẫn ngoài hồ sơ, CẤM xả URL thô dài.\n- CẤM câu mở đầu/kết thúc rập khuôn kiểu "chờ mình chút" hay "hy vọng giúp ích".\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
       } else if (isNewsRadarLive) {
         finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${quotePrefix}${webSearchContext.formattedContext}\n\n[CÂU HỎI / TIN NHẮN CỦA NGƯỜI DÙNG]:\n${userText}\n\n[QUY TẮC BẮT BUỘC KHI CÓ DỮ LIỆU NEWS RADAR LIVE]:\n- Chỉ dùng sự kiện từ [NEWS_RADAR_LIVE] ở trên để trả lời trọn vẹn trong 1 bong bóng duy nhất (mảng "replies" có đúng 1 phần tử).\n- Trình bày dạng danh sách đánh số 1., 2., 3.... với **tiêu đề in đậm** + 1-2 dòng tóm tắt sắc gọn + [Tên báo • độ mới].\n- KHÔNG xả link URL thô vào nội dung vì cụm Nguồn trích dẫn đã gắn tự động bên dưới.\n- CẤM hứa hẹn câu giờ kiểu 'chờ mình chút', CẤM bịa thêm sự kiện.\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
       } else {

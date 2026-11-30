@@ -9,6 +9,7 @@ export const CACHE_PROFILES = Object.freeze({
   WEATHER: 'public, s-maxage=600, stale-while-revalidate=900',
   SCIENCE_STATIC: 'public, s-maxage=1800, stale-while-revalidate=3600',
   URL_READER: 'public, s-maxage=600, stale-while-revalidate=1200',
+  RESEARCH_BRIEF: 'public, s-maxage=300, stale-while-revalidate=600',
   NO_STORE: 'no-store',
 });
 
@@ -20,6 +21,7 @@ export const CACHE_TTL_MS = Object.freeze({
   WEATHER: 600 * 1000,
   SCIENCE_STATIC: 1800 * 1000,
   URL_READER: 600 * 1000,
+  RESEARCH_BRIEF: 300 * 1000,
   NO_STORE: 0,
 });
 

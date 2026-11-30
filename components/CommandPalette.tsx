@@ -29,6 +29,7 @@ import {
   CheckCircle2,
   Radio,
   TrendingUp,
+  Microscope,
 } from 'lucide-react-native';
 import { ChatSession, UserMemoryProfile } from '../types/chat';
 import { ThemeColors, ThemeMode } from '../constants/theme';
@@ -61,6 +62,7 @@ export interface CommandPaletteProps {
   onOpenBackupRestore?: () => void;
   onTriggerNewsRadar?: () => void;
   onTriggerMarketTicker?: () => void;
+  onTriggerDeepResearch?: () => void;
   isSplitPanes?: boolean;
   theme: ThemeColors;
   themeMode: ThemeMode;
@@ -90,6 +92,7 @@ export interface PaletteItem {
     | 'import_backup'
     | 'news_radar'
     | 'market_ticker'
+    | 'deep_research'
     | 'recall_turn';
   sessionId?: string;
   notebookId?: string;
@@ -168,6 +171,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onOpenBackupRestore,
   onTriggerNewsRadar,
   onTriggerMarketTicker,
+  onTriggerDeepResearch,
   isSplitPanes = false,
   theme,
   themeMode,
@@ -359,6 +363,19 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         },
       },
       {
+        id: 'act-deep-research',
+        type: 'action',
+        title: '🔬 Nghiên cứu Sâu Tự động (Deep Research)',
+        subtitle: 'Phân rã đa bước (multi-hop), đọc sâu đa nguồn & đối chiếu trích dẫn',
+        badge: 'Research',
+        iconType: 'deep_research',
+        group: 'actions',
+        action: () => {
+          onClose();
+          onTriggerDeepResearch?.();
+        },
+      },
+      {
         id: 'act-import-backup',
         type: 'action',
         title: '📥 Khôi phục dữ liệu từ JSON (Import Backup)',
@@ -372,7 +389,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         },
       },
     ],
-    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerNewsRadar, onTriggerMarketTicker, onClose]
+    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onClose]
   );
 
   // Nhóm Các Phiên Gần Đây (hiển thị khi chưa tìm kiếm)
@@ -536,6 +553,21 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       const marketAction = quickActions.find((a) => a.id === 'act-market-ticker');
       if (marketAction && !matchedActions.includes(marketAction)) {
         matchedActions.push(marketAction);
+      }
+    }
+    if (
+      'nghiên cứu sâu tự động deep research tổng hợp đa nguồn phân tích chuyên sâu multi-hop'.includes(q) ||
+      'research'.includes(q) ||
+      'deep research'.includes(q) ||
+      'nghiên cứu'.includes(q) ||
+      'nghien cuu'.includes(q) ||
+      'đa nguồn'.includes(q) ||
+      'da nguon'.includes(q) ||
+      'báo cáo'.includes(q)
+    ) {
+      const researchAction = quickActions.find((a) => a.id === 'act-deep-research');
+      if (researchAction && !matchedActions.includes(researchAction)) {
+        matchedActions.push(researchAction);
       }
     }
 
@@ -718,6 +750,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         return <Radio size={16} color={isSelected ? activeColor : '#0EA5E9'} />;
       case 'market_ticker':
         return <TrendingUp size={16} color={isSelected ? activeColor : '#10B981'} />;
+      case 'deep_research':
+        return <Microscope size={16} color={isSelected ? activeColor : '#8B5CF6'} />;
       case 'recall_turn':
         return <Clock size={15} color={isSelected ? activeColor : theme.textSecondary} />;
       case 'session':

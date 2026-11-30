@@ -191,7 +191,10 @@ export function resolveDualPersona(input: PersonaResolutionInput): DualPersonaRe
 
   const domain = (expertDomain as ExpertDomain) || 'GENERAL';
   const cleanDomain = String(domain);
-  const resolvedFormat = outputFormat || detectOutputFormatIntent(userText, webTopic);
+  let resolvedFormat = outputFormat || detectOutputFormatIntent(userText, webTopic);
+  if (webTopic === 'DEEP_RESEARCH' && resolvedFormat === 'STANDARD') {
+    resolvedFormat = 'DEEP_CITE';
+  }
 
   // 1. KIỂM TRA NHÁNH CHUYÊN MÔN STEM / TÀI CHÍNH / VISION
   const isStemOrFinanceOrVision =
@@ -253,6 +256,8 @@ export function resolveDualPersona(input: PersonaResolutionInput): DualPersonaRe
   if (persona === 'JARVIS_LAB') {
     if (hasImage || cleanDomain === 'VISION_LAB') {
       dynamicMaxTokens = 2500;
+    } else if (webTopic === 'DEEP_RESEARCH') {
+      dynamicMaxTokens = 2400;
     } else if (resolvedFormat === 'TABLE' || resolvedFormat === 'PROS_CONS') {
       dynamicMaxTokens = 2000;
     } else if (intentMode === 'WEB_INTEL') {
@@ -281,6 +286,8 @@ export function resolveDualPersona(input: PersonaResolutionInput): DualPersonaRe
   if (persona === 'JARVIS_LAB') {
     if (hasImage || cleanDomain === 'VISION_LAB') {
       statusHint = '👁️ Vision Lab đang đọc ảnh...';
+    } else if (webTopic === 'DEEP_RESEARCH') {
+      statusHint = '🔬 Đang nghiên cứu đa nguồn...';
     } else if (intentMode === 'WEB_INTEL') {
       statusHint = '🌐 Đang quét web...';
     } else if (cleanDomain === 'STEM_CODE' || cleanDomain === 'CODE_CS') {

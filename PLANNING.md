@@ -1,5 +1,5 @@
 # TOMORROW (PROTO-JARVIS) — 90-DAY EXECUTION ROADMAP & STATUS TRACKER
-> **File quy chuẩn:** `PLANNING.md` | **Phiên bản hiện tại:** `v4.14` | **Trạng thái:** ĐANG TRIỂN KHAI GIAI ĐOẠN 2 (Ngày 18 — Live Market Ticker `/api/market` `Online • v4.14`) — Hoạt động ổn định trên macOS & Vercel Web
+> **File quy chuẩn:** `PLANNING.md` | **Phiên bản hiện tại:** `v4.15` | **Trạng thái:** ĐANG TRIỂN KHAI GIAI ĐOẠN 2 (Ngày 19 — Autonomous Web Researcher `/api/research` `Online • v4.15`) — Hoạt động ổn định trên macOS & Vercel Web
 
 Tài liệu này theo dõi toàn bộ tiến trình phát triển 90 ngày của dự án **Tomorrow (Proto-Jarvis)**, bảo đảm mọi phiên làm việc duy trì tính nhất quán kiến trúc, không suy giảm hiệu năng và bám sát lộ trình từ Core Chatbot đến Trợ lý Cá nhân AI Đa phương tiện thế hệ mới.
 
@@ -18,7 +18,7 @@ Tài liệu này theo dõi toàn bộ tiến trình phát triển 90 ngày của
 | Giai đoạn | Nội dung trọng tâm | Thời gian | Trạng thái |
 | :--- | :--- | :--- | :--- |
 | **Phase 1** | **Core Foundation, 3-Layer Reflex, Quota Shield & Vision Lab** | Ngày 1 – 15 | ✅ HOÀN THÀNH 100% (Mốc `Online • v4.11`) |
-| **Phase 2** | **Tri thức Chuyên sâu, Khoa học & Thị trường** | Ngày 16 – 30 | 🟡 Đang triển khai (Ngày 18: Live Market Ticker `/api/market` `Online • v4.14`) |
+| **Phase 2** | **Tri thức Chuyên sâu, Khoa học & Thị trường** | Ngày 16 – 30 | 🟡 Đang triển khai (Ngày 19: Autonomous Web Researcher `/api/research` `Online • v4.15`) |
 | **Phase 3** | **Voice HUD, Realtime Waveform & Voiceprint** | Ngày 31 – 45 | ⚪ Chưa bắt đầu |
 | **Phase 4** | **Camera MediaPipe Nội bộ (100% Private RAM)** | Ngày 46 – 60 | ⚪ Chưa bắt đầu |
 | **Phase 5** | **Autonomous Local Memory & Knowledge Synthesis** | Ngày 61 – 75 | ⚪ Chưa bắt đầu |
@@ -507,7 +507,11 @@ Tài liệu này theo dõi toàn bộ tiến trình phát triển 90 ngày của
   - **Lõi chuẩn hóa & Endpoint `/api/market.js` (`api/_lib/marketParser.js`, `api/_lib/security.js`, `api/market.js`):** Bổ sung `api.binance.com` và `sjc.com.vn` vào `ALLOWED_PROXY_DOMAINS.finance` giữ nguyên luật chống SSRF; xây dựng `marketParser.js` 0-dependency (ánh xạ mã CK VN `.VN` / Mỹ / chỉ số / crypto CoinGecko+Binance, `parseYahooChartQuote`, `parseSjcGoldXml` an toàn, `computeGoldVndEstimate` `1.20565 oz/lượng`, `convertCurrencyExact` chéo qua USD); triển khai `api/market.js` hỗ trợ `overview|stocks|crypto|fx|gold` với `CACHE_PROFILES.MARKET_LIVE` (`s-maxage=60, stale-while-revalidate=120`) và `Cache-Control: no-store` khi lỗi tổng (tổng **4/12 Vercel Serverless Functions**: `search.js`, `proxy.js`, `news.js`, `market.js`).
   - **Client Service & Tích hợp Web/AI (`services/marketTickerService.ts`, `services/webSearchService.ts`, `services/aiService.ts`):** `detectMarketQuery` (< 1ms) nhận diện 5 nhóm và né câu hỏi lý thuyết thuần túy; `fetchLiveMarketIntel` dùng L1 cache 60s + dedup qua `edgeProxyService`, tính trước quy đổi FX chính xác 100%, nối vào `MARKET_FINANCE` (hỗ trợ chạy song song `/api/search` khi hỏi nguyên nhân biến động, fallback mượt khi lỗi); `aiService.ts` khóa `JARVIS_LAB`, `dynamicMaxTokens = 1600`, bơm thẻ `[LIVE_MARKET_DATA: ...]` cục bộ theo lượt giữ `SYSTEM_INSTRUCTION` < 450 từ.
   - **Lệnh nhanh `Cmd + K` & Kiểm thử (`components/CommandPalette.tsx`, `App.tsx`, `train_simulator.js`):** Thêm duy nhất lệnh nhanh `📈 Quét Thị trường Thực (Live Market Ticker)` trong `Cmd + K` (giữ nguyên khóa giao diện `DESIGN.md`), bổ sung +5 test Ngày 18 đạt **91/91 PASS (910/910 điểm)**, cập nhật Header **`Online • v4.14`**.
-- [ ] **Deep Research Mode:** Khả năng tự động tổng hợp tài liệu nhiều bước (multi-hop web queries).
+- [x] **Ngày 19 (`research/autonomous-web-researcher` — Phiên bản `Online • v4.15`): Autonomous Web Researcher `/api/research` (Deep Research Mode)**
+  - **Lõi phân rã truy vấn & đọc sâu (`api/_lib/researchParser.js`, `api/_lib/cache.js`, `api/research.js`):** Phân rã đa bước `planResearchSubQueries` (2–3 hops), khử trùng & chấm điểm đa nguồn `dedupeAndRankSources` (Jaccard `>= 0.62`, giới hạn tối đa 2 bài/domain, gỡ tracking UTM/fbclid/gclid, chặn SSRF `isPrivateOrLocalHost`), chọn tối đa 3 trang trực tiếp an toàn `selectDeepReadTargets` đọc sâu song song qua `r.jina.ai` + fallback HTML `extractKeyPassages`, dùng Edge Cache `RESEARCH_BRIEF` (`s-maxage=300`) và khóa `no-store` khi lỗi (tổng **5/12 Vercel Serverless Functions**).
+  - **Dịch vụ Client & Tích hợp Bộ não (`services/webResearcherService.ts`, `services/webSearchService.ts`, `services/personaRouter.ts`, `services/aiService.ts`):** `detectDeepResearchIntent` nhận diện chuẩn yêu cầu nghiên cứu sâu/so sánh đa nguồn và né `STOP_SIGNAL`/`PING`/toán-code thuần/giá đơn lẻ; `runAutonomousWebResearch` dùng L1 RAM cache 180s + dedup + fallback `/api/search`; `formatResearchDossierForAI` đóng gói `[AUTONOMOUS_RESEARCH_DOSSIER]` `<= 3200` ký tự đánh số `[1]..[8]`; `aiService.ts` khóa `JARVIS_LAB` + `DEEP_CITE`, `dynamicMaxTokens = 2400`, giữ `SYSTEM_INSTRUCTION` < 450 từ.
+  - **Lệnh nhanh `Cmd + K` & Kiểm thử (`components/CommandPalette.tsx`, `App.tsx`, `train_simulator.js`):** Thêm `🔬 Nghiên cứu Sâu Tự động (Deep Research)` trong `Cmd + K`, trạng thái chờ `🔬 Đang nghiên cứu đa nguồn...`, bổ sung +5 test Ngày 19 đạt **96/96 PASS (960/960 điểm)**, cập nhật Header **`Online • v4.15`**.
+- [x] **Deep Research Mode:** Khả năng tự động tổng hợp tài liệu nhiều bước (multi-hop web queries + deep page reading `/api/research` — Ngày 19 `Online • v4.15`).
 - [x] **Market & Financial Intel:** Tích hợp dữ liệu thời gian thực cho tỷ giá, mã cổ phiếu, crypto, giá vàng qua Serverless API caching (`/api/market` — Ngày 18 `Online • v4.14`).
 - [ ] **Code Sandbox & Visual Artifacts:** Hỗ trợ render trực tiếp sơ đồ Mermaid, biểu đồ dữ liệu và khối mã có syntax highlighting chuẩn macOS.
 
