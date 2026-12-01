@@ -47,7 +47,7 @@ import {
 import { ChatBubble } from './components/ChatBubble';
 import { ColdGreeting } from './components/ColdGreeting';
 import { TomorrowGlyph, getTimeBasedGreeting } from './components/TomorrowGlyph';
-import { PromptBox, PromptBoxRef } from './components/PromptBox';
+import { PromptBox, PromptBoxRef, PendingPdfState } from './components/PromptBox';
 import { TextSelectionPopover } from './components/TextSelectionPopover';
 import { SidebarDrawer } from './components/SidebarDrawer';
 import { TypingIndicator } from './components/TypingIndicator';
@@ -57,6 +57,8 @@ import { MemoryVaultModal } from './components/MemoryVaultModal';
 import { BackupRestoreModal } from './components/BackupRestoreModal';
 import { RestoreBackupResult } from './services/backupService';
 import { detectDeepResearchIntent } from './services/webResearcherService';
+import { extractPdfFromFile } from './services/pdfReaderService';
+import { extractExplicitUrls } from './services/deepReaderService';
 import { StructuredMemoryVault, QuotedSelection } from './types/chat';
 import {
   Notebook,
@@ -139,6 +141,10 @@ interface ChatPaneViewProps {
   ) => void;
   quotedSelection?: QuotedSelection | null;
   onClearQuoteInPane?: (paneId: string) => void;
+  pendingPdf?: PendingPdfState | null;
+  onSelectPdfFileInPane?: (paneId: string, file: File) => void;
+  onClearPdfInPane?: (paneId: string) => void;
+  onDropImageInPane?: (paneId: string, file: File) => void;
   isGenerating?: boolean;
   onStopGeneration?: () => void;
   proactiveGreeting?: ProactiveGreetingPayload;
@@ -187,6 +193,10 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
   handleSendMessageInPane,
   quotedSelection = null,
   onClearQuoteInPane,
+  pendingPdf = null,
+  onSelectPdfFileInPane,
+  onClearPdfInPane,
+  onDropImageInPane,
   onScroll,
   onScrollDownPress,
   setFlatListRef,
@@ -194,6 +204,52 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
 }) => {
   const hasPaneHistory = paneMessages.length > 0;
   const isQuadOrDenseSplit = totalPanes >= 3;
+  const [isDragOver, setIsDragOver] = useState(false);
+  const dragDepthRef = useRef(0);
+
+  const webDragProps =
+    Platform.OS === 'web'
+      ? ({
+          onDragEnter: (e: any) => {
+            e.preventDefault?.();
+            e.stopPropagation?.();
+            dragDepthRef.current += 1;
+            if (dragDepthRef.current === 1) {
+              setIsDragOver(true);
+            }
+          },
+          onDragOver: (e: any) => {
+            e.preventDefault?.();
+            e.stopPropagation?.();
+            if (e.dataTransfer) {
+              e.dataTransfer.dropEffect = 'copy';
+            }
+          },
+          onDragLeave: (e: any) => {
+            e.preventDefault?.();
+            e.stopPropagation?.();
+            dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+            if (dragDepthRef.current === 0) {
+              setIsDragOver(false);
+            }
+          },
+          onDrop: (e: any) => {
+            e.preventDefault?.();
+            e.stopPropagation?.();
+            dragDepthRef.current = 0;
+            setIsDragOver(false);
+            const droppedFiles: FileList | undefined = e.dataTransfer?.files;
+            const file = droppedFiles?.[0];
+            if (!file) return;
+            const nameLower = (file.name || '').toLowerCase();
+            if (file.type === 'application/pdf' || nameLower.endsWith('.pdf')) {
+              onSelectPdfFileInPane?.(pane.id, file);
+            } else if (file.type?.startsWith('image/')) {
+              onDropImageInPane?.(pane.id, file);
+            }
+          },
+        } as any)
+      : {};
 
   const rawTitle = paneSession?.title;
   const displayTitle = isPlaceholderOrNoiseTitle(rawTitle)
@@ -203,6 +259,7 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
   return (
     <View
       key={pane.id}
+      {...webDragProps}
       style={[
         styles.singlePaneWrapper,
         totalPanes > 1 && {
@@ -559,6 +616,9 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
                 }
                 quotedSelection={quotedSelection}
                 onClearQuote={() => onClearQuoteInPane?.(pane.id)}
+                pendingPdf={pendingPdf}
+                onSelectPdfFile={(file) => onSelectPdfFileInPane?.(pane.id, file)}
+                onClearPdf={() => onClearPdfInPane?.(pane.id)}
                 isLoading={false}
                 isGenerating={isGenerating}
                 onStopGeneration={onStopGeneration}
@@ -637,6 +697,9 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
               }
               quotedSelection={quotedSelection}
               onClearQuote={() => onClearQuoteInPane?.(pane.id)}
+              pendingPdf={pendingPdf}
+              onSelectPdfFile={(file) => onSelectPdfFileInPane?.(pane.id, file)}
+              onClearPdf={() => onClearPdfInPane?.(pane.id)}
               isLoading={false}
               isGenerating={isGenerating}
               onStopGeneration={onStopGeneration}
@@ -650,6 +713,39 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
           </>
         )}
       </View>
+
+      {/* Lớp phủ Kéo-Thả PDF/Ảnh Ember Monochrome — CHỈ HIỆN khi đang kéo tệp vào pane */}
+      {Platform.OS === 'web' && isDragOver && (
+        <View
+          pointerEvents="none"
+          style={[
+            StyleSheet.absoluteFill,
+            {
+              zIndex: 90,
+              margin: 10,
+              borderRadius: 16,
+              borderWidth: 1.5,
+              borderStyle: 'dashed',
+              borderColor: theme.mode === 'dark' ? 'rgba(244, 244, 245, 0.55)' : 'rgba(17, 17, 19, 0.45)',
+              backgroundColor: theme.mode === 'dark' ? 'rgba(12, 12, 14, 0.82)' : 'rgba(244, 244, 245, 0.86)',
+              alignItems: 'center',
+              justifyContent: 'center',
+              paddingHorizontal: 20,
+            },
+          ]}
+        >
+          <Text
+            style={{
+              fontSize: 14,
+              fontWeight: '600',
+              color: theme.textPrimary,
+              textAlign: 'center',
+            }}
+          >
+            Thả tệp PDF (đọc cục bộ) hoặc ảnh vào đây
+          </Text>
+        </View>
+      )}
     </View>
   );
 });
@@ -697,6 +793,65 @@ export default function App() {
   const [scrollDownByPane, setScrollDownByPane] = useState<Record<string, boolean>>({});
   // v4.13.1: Trạng thái Quote Chip theo từng pane khi bôi đen văn bản -> "✦ Hỏi Tomorrow"
   const [quotedByPaneId, setQuotedByPaneId] = useState<Record<string, QuotedSelection | null>>({});
+  // v4.16: Trạng thái tệp PDF cục bộ (pdf.js) độc lập theo từng pane (CHỈ lưu RAM, không ghi AsyncStorage)
+  const [pendingPdfByPaneId, setPendingPdfByPaneId] = useState<Record<string, PendingPdfState | null>>({});
+
+  const handleSelectPdfInPane = useCallback(async (paneId: string, file: File) => {
+    const fileName = file?.name || 'document.pdf';
+    setPendingPdfByPaneId((prev) => ({
+      ...prev,
+      [paneId]: { status: 'parsing', fileName, progressText: 'đang khởi tạo...' },
+    }));
+    try {
+      const parsed = await extractPdfFromFile(file, {
+        maxPages: 80,
+        maxFileSizeMB: 25,
+        onProgress: (done, total) => {
+          setPendingPdfByPaneId((prev) => ({
+            ...prev,
+            [paneId]: { status: 'parsing', fileName, progressText: `${done}/${total} trang` },
+          }));
+        },
+      });
+      setPendingPdfByPaneId((prev) => ({
+        ...prev,
+        [paneId]: { status: 'ready', fileName: parsed.fileName, doc: parsed },
+      }));
+    } catch (err: any) {
+      setPendingPdfByPaneId((prev) => ({
+        ...prev,
+        [paneId]: {
+          status: 'error',
+          fileName,
+          error: err?.message || 'Không thể đọc tệp PDF này',
+        },
+      }));
+    }
+  }, []);
+
+  const handleDropImageInPane = useCallback((paneId: string, file: File) => {
+    if (typeof FileReader === 'undefined') return;
+    const reader = new FileReader();
+    reader.onload = async (ev) => {
+      const rawResult = (ev.target?.result as string) || '';
+      if (!rawResult) return;
+      try {
+        const opt = await compressImageForVision(rawResult);
+        inputBarRefs.current[paneId]?.setSelectedImage?.({
+          uri: opt.dataUrl || `data:${opt.mimeType};base64,${opt.base64}`,
+          base64: opt.base64,
+          sizeKB: opt.sizeKB,
+        });
+      } catch {
+        inputBarRefs.current[paneId]?.setSelectedImage?.({
+          uri: rawResult,
+          base64: cleanBase64(rawResult),
+          sizeKB: Math.round((file.size || 0) / 1024),
+        });
+      }
+    };
+    reader.readAsDataURL(file);
+  }, []);
 
   // Concurrency & Session in-flight + Timers isolation across split panes
   const inFlightSessionsRef = useRef<Set<string>>(new Set());
@@ -1087,6 +1242,16 @@ export default function App() {
     if (activeQuote) {
       setQuotedByPaneId((prev) => ({ ...prev, [targetPaneId]: null }));
     }
+    const pendingPdfState = pendingPdfByPaneId[targetPaneId];
+    const activePdf =
+      pendingPdfState && pendingPdfState.status === 'ready' && pendingPdfState.doc
+        ? pendingPdfState.doc
+        : null;
+    if (activePdf) {
+      setPendingPdfByPaneId((prev) => ({ ...prev, [targetPaneId]: null }));
+    }
+    const explicitUrls = extractExplicitUrls(text);
+    const hasExplicitUrl = explicitUrls.length > 0;
     const pane = panesRef.current.find((p) => p.id === targetPaneId) || panesRef.current[0];
     let targetSessionId = pane?.sessionId;
 
@@ -1105,6 +1270,15 @@ export default function App() {
       imageBase64: resolvedBase64,
       quotedText: activeQuote?.text,
       quotedMessageId: activeQuote?.messageId,
+      ...(activePdf
+        ? {
+            attachmentMeta: {
+              kind: 'pdf' as const,
+              name: activePdf.fileName,
+              pages: activePdf.totalPages,
+            },
+          }
+        : {}),
     };
 
     if (!targetSessionId) {
@@ -1199,7 +1373,13 @@ export default function App() {
 
     // Đặt trạng thái đang gõ/xử lý theo targetSessionId
     setTypingSessionIds((prev) => ({ ...prev, [targetSessionId]: true }));
-    const initialStatus = prePersona.persona === 'JARVIS_LAB' ? prePersona.statusHint : undefined;
+    const initialStatus = activePdf
+      ? '📄 Đang phân tích tài liệu cục bộ...'
+      : hasExplicitUrl
+      ? '🔗 Đang đọc sâu nội dung trang...'
+      : prePersona.persona === 'JARVIS_LAB'
+      ? prePersona.statusHint
+      : undefined;
     setTypingStatusBySession((prev) => ({ ...prev, [targetSessionId]: initialStatus }));
     setSearchingWebBySession((prev) => ({ ...prev, [targetSessionId]: false }));
     setIsLoading(true);
@@ -1243,8 +1423,16 @@ export default function App() {
           setTypingStatusBySession((prev) => ({
             ...prev,
             [targetSessionId]: isSearching
-              ? (isDeepResearchTurn ? '🔬 Đang nghiên cứu đa nguồn...' : '🌐 Đang quét web...')
-              : (prePersona.persona === 'JARVIS_LAB' ? prePersona.statusHint : undefined),
+              ? (hasExplicitUrl
+                  ? '🔗 Đang đọc sâu nội dung trang...'
+                  : isDeepResearchTurn
+                  ? '🔬 Đang nghiên cứu đa nguồn...'
+                  : '🌐 Đang quét web...')
+              : (activePdf
+                  ? '📄 Đang phân tích tài liệu cục bộ...'
+                  : prePersona.persona === 'JARVIS_LAB'
+                  ? prePersona.statusHint
+                  : undefined),
           }));
         },
         undefined,
@@ -1255,10 +1443,13 @@ export default function App() {
         notebooksRef.current,
         abortController.signal,
         firstTurnProactiveTag,
-        activeQuote ? { text: activeQuote.text, messageId: activeQuote.messageId } : undefined
+        activeQuote ? { text: activeQuote.text, messageId: activeQuote.messageId } : undefined,
+        activePdf
       );
 
-      const isDeepOrVision = Boolean(effectiveImage || text.length > 80 || forceWebSearch || activeQuote || isDeepResearchTurn);
+      const isDeepOrVision = Boolean(
+        effectiveImage || text.length > 80 || forceWebSearch || activeQuote || isDeepResearchTurn || activePdf || hasExplicitUrl
+      );
       const watchdogMs = isDeepOrVision ? 35000 : 15000;
       let watchdogTimeoutId: ReturnType<typeof setTimeout> | undefined;
       const timeoutPromise = new Promise<never>((_, reject) => {
@@ -2314,7 +2505,7 @@ export default function App() {
               <Text style={[styles.headerTitle, { color: themeMode === 'dark' ? '#FFFFFF' : '#09090B' }]}>Tomorrow</Text>
               <View style={[styles.liveBadge, { backgroundColor: theme.liveBadgeBg }]}>
                 <Dot size={18} color={theme.liveBadgeText} />
-                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.15</Text>
+                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.16</Text>
               </View>
             </View>
           </View>
@@ -2478,6 +2669,12 @@ export default function App() {
                     onClearQuoteInPane={(pId) =>
                       setQuotedByPaneId((prev) => ({ ...prev, [pId]: null }))
                     }
+                    pendingPdf={pendingPdfByPaneId[pane.id] || null}
+                    onSelectPdfFileInPane={handleSelectPdfInPane}
+                    onClearPdfInPane={(pId) =>
+                      setPendingPdfByPaneId((prev) => ({ ...prev, [pId]: null }))
+                    }
+                    onDropImageInPane={handleDropImageInPane}
                     onScroll={(e) => {
                       const { layoutMeasurement, contentOffset, contentSize } = e.nativeEvent;
                       const distanceFromBottom = contentSize.height - layoutMeasurement.height - contentOffset.y;
@@ -2541,6 +2738,15 @@ export default function App() {
               undefined,
               true
             );
+          }}
+          onTriggerPdfReader={() => {
+            setIsCommandPaletteOpen(false);
+            const targetId = activePaneIdRef.current || panesRef.current[0]?.id;
+            if (targetId) {
+              setTimeout(() => {
+                inputBarRefs.current[targetId]?.openPdfPicker?.();
+              }, 60);
+            }
           }}
           isSplitPanes={panes.length > 1}
           theme={theme}

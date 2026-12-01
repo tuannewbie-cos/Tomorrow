@@ -30,6 +30,7 @@ import {
   Radio,
   TrendingUp,
   Microscope,
+  FileText,
 } from 'lucide-react-native';
 import { ChatSession, UserMemoryProfile } from '../types/chat';
 import { ThemeColors, ThemeMode } from '../constants/theme';
@@ -63,6 +64,7 @@ export interface CommandPaletteProps {
   onTriggerNewsRadar?: () => void;
   onTriggerMarketTicker?: () => void;
   onTriggerDeepResearch?: () => void;
+  onTriggerPdfReader?: () => void;
   isSplitPanes?: boolean;
   theme: ThemeColors;
   themeMode: ThemeMode;
@@ -93,6 +95,7 @@ export interface PaletteItem {
     | 'news_radar'
     | 'market_ticker'
     | 'deep_research'
+    | 'pdf_reader'
     | 'recall_turn';
   sessionId?: string;
   notebookId?: string;
@@ -172,6 +175,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onTriggerNewsRadar,
   onTriggerMarketTicker,
   onTriggerDeepResearch,
+  onTriggerPdfReader,
   isSplitPanes = false,
   theme,
   themeMode,
@@ -376,6 +380,19 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         },
       },
       {
+        id: 'act-pdf-reader',
+        type: 'action',
+        title: '📄 Đọc tài liệu PDF cục bộ (pdf.js)',
+        subtitle: 'Tách chữ 100% cục bộ trên máy, trích xuất trang liên quan bằng BM25',
+        badge: 'PDF',
+        iconType: 'pdf_reader',
+        group: 'actions',
+        action: () => {
+          onClose();
+          onTriggerPdfReader?.();
+        },
+      },
+      {
         id: 'act-import-backup',
         type: 'action',
         title: '📥 Khôi phục dữ liệu từ JSON (Import Backup)',
@@ -389,7 +406,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         },
       },
     ],
-    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onClose]
+    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
   );
 
   // Nhóm Các Phiên Gần Đây (hiển thị khi chưa tìm kiếm)
@@ -752,6 +769,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         return <TrendingUp size={16} color={isSelected ? activeColor : '#10B981'} />;
       case 'deep_research':
         return <Microscope size={16} color={isSelected ? activeColor : '#8B5CF6'} />;
+      case 'pdf_reader':
+        return <FileText size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'recall_turn':
         return <Clock size={15} color={isSelected ? activeColor : theme.textSecondary} />;
       case 'session':

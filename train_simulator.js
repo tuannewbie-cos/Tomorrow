@@ -5487,7 +5487,7 @@ async function runAllTests() {
 
     const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
-    const versionOk = appSource.includes('Online • v4.15');
+    const versionOk = /Online • v4\.(15|16)/.test(appSource);
     const paletteOk = paletteSource.includes('act-deep-research') && paletteSource.includes('onTriggerDeepResearch');
 
     const passed = prevAllPassed && budgetOk && functionCountOk && versionOk && paletteOk;
@@ -5504,13 +5504,322 @@ async function runAllTests() {
       score: passed ? 10 : 0,
       passed,
       details: passed
-        ? `Hồi quy 95/95 PASS, SYSTEM_INSTRUCTION ${wordCount} từ (< 450), ${apiFiles.length}/12 Serverless Functions, Header Online • v4.15 & Cmd+K đồng bộ`
-        : 'Thất bại: Hồi quy lỗi, vượt 450 từ, sai số lượng function hoặc thiếu v4.15 / Cmd+K',
+        ? `Hồi quy 95/95 PASS, SYSTEM_INSTRUCTION ${wordCount} từ (< 450), ${apiFiles.length}/12 Serverless Functions, Header & Cmd+K đồng bộ`
+        : 'Thất bại: Hồi quy lỗi, vượt 450 từ, sai số lượng function hoặc thiếu v4.15/v4.16 / Cmd+K',
+    });
+  }
+
+  // ==================== 5 KỊCH BẢN NGÀY 20 (DEEP URL & LOCAL PDF READER — V4.16) ====================
+  const urlReaderMod = await import(path.join(__dirname, 'api/_lib/urlReader.js'));
+
+  // TEST 97: Test_Day20_PublicUrl_SSRF_Guard
+  {
+    const allowedUrls = [
+      'https://github.com/facebook/react',
+      'https://arxiv.org/abs/1706.03762',
+      'https://vnexpress.net/kinh-doanh-4812345.html',
+    ];
+    const blockedUrls = [
+      'http://127.0.0.1:8080',
+      'http://169.254.169.254/latest/meta-data/',
+      'http://192.168.1.10',
+      'http://localhost:3000',
+      'file:///etc/passwd',
+      'javascript:alert(1)',
+    ];
+
+    const allowedOk = allowedUrls.every((u) => urlReaderMod.isSafePublicHttpUrl(u) === true);
+    const blockedOk = blockedUrls.every((u) => urlReaderMod.isSafePublicHttpUrl(u) === false);
+    const ghNorm = urlReaderMod.normalizeReadableUrl('https://github.com/facebook/react/blob/main/README.md');
+    const ghRawOk =
+      ghNorm.sourceType === 'github' &&
+      ghNorm.githubRawUrl === 'https://raw.githubusercontent.com/facebook/react/main/README.md';
+
+    const passed = allowedOk && blockedOk && ghRawOk;
+    results.push({
+      name: 'Test_Day20_PublicUrl_SSRF_Guard',
+      input: 'SSRF guard cho phép 3 public URL + chặn 6 internal/scheme nguy hiểm + GitHub blob -> raw',
+      mode: 'DAY20_URL_SSRF_GUARD',
+      output: [
+        `allowedOk=${allowedOk} (${allowedUrls.length}/3)`,
+        `blockedOk=${blockedOk} (${blockedUrls.length}/6)`,
+        `ghRawOk=${ghRawOk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'SSRF Guard cho phép 3/3 public URLs, chặn 6/6 URL nội bộ/nguy hiểm và chuẩn hóa GitHub blob -> raw chuẩn xác'
+        : 'Thất bại: SSRF Guard lọt URL nội bộ hoặc chặn nhầm URL công khai',
+    });
+  }
+
+  // TEST 98: Test_Day20_Jina_Markdown_Cleaner
+  {
+    const longParagraph = 'Tomorrow Deep Reader trích xuất tri thức sạch từ tài liệu web và bài báo khoa học. '.repeat(260);
+    const mockJinaRaw = [
+      'Title: Attention Is All You Need — Deep Analysis',
+      'URL Source: https://arxiv.org/abs/1706.03762',
+      'Published Time: 2026-01-15',
+      'Markdown Content:',
+      'Skip to main content',
+      'We use cookies to improve your experience.',
+      '* [Home](https://example.com/)',
+      '* [Login](https://example.com/login)',
+      '![](https://example.com/pixel.png)',
+      '',
+      '',
+      '',
+      '# Attention Is All You Need — Deep Analysis',
+      'Kiến trúc Transformer loại bỏ hoàn toàn mạng hồi quy RNN và chỉ sử dụng cơ chế Self-Attention.',
+      '',
+      longParagraph,
+    ].join('\n');
+
+    const cleaned = urlReaderMod.cleanJinaMarkdown(mockJinaRaw, 'https://arxiv.org/abs/1706.03762', 4000);
+    const titleOk = cleaned.title === 'Attention Is All You Need — Deep Analysis';
+    const noiseStripped =
+      !cleaned.content.includes('URL Source:') &&
+      !cleaned.content.includes('We use cookies') &&
+      !cleaned.content.includes('Skip to main content') &&
+      !cleaned.content.includes('![](');
+    const boundsOk = cleaned.content.length <= 4000 && cleaned.truncated === true && cleaned.wordCount > 100 && cleaned.readingTimeMin >= 1;
+
+    const passed = titleOk && noiseStripped && boundsOk;
+    results.push({
+      name: 'Test_Day20_Jina_Markdown_Cleaner',
+      input: 'Clean r.jina.ai Markdown nhiều rác điều hướng/cookie + giới hạn maxChars=4000',
+      mode: 'DAY20_JINA_CLEANER',
+      output: [
+        `title="${cleaned.title}"`,
+        `len=${cleaned.content.length}/4000`,
+        `words=${cleaned.wordCount}, readMin=${cleaned.readingTimeMin}, truncated=${cleaned.truncated}`,
+        `noiseStripped=${noiseStripped}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Trích chuẩn title, lọc sạch rác điều hướng/cookie, cắt gọn <= 4000 ký tự (${cleaned.wordCount} từ, truncated=true)`
+        : 'Thất bại: cleanJinaMarkdown chưa lọc hết rác hoặc vượt giới hạn maxChars',
+    });
+  }
+
+  // TEST 99: Test_Day20_PDF_Smart_Page_Slicer_BM25
+  {
+    const pages40 = [];
+    let totalChars40 = 0;
+    for (let p = 1; p <= 40; p += 1) {
+      let pageText;
+      if (p === 1) {
+        pageText = 'BÁO CÁO TÀI CHÍNH THƯỜNG NIÊN 2026 — TẬP ĐOÀN CÔNG NGHỆ TOMORROW. Tóm tắt kết quả kinh doanh và định hướng chiến lược. ' + 'Nội dung giới thiệu tổng quan doanh nghiệp. '.repeat(25);
+      } else if (p === 27) {
+        pageText = 'PHÂN TÍCH CHỈ SỐ SINH LỜI VÀ ĐÒN BẨY TÀI CHÍNH: Tỷ suất sinh lời trên vốn chủ sở hữu ROE đạt 24.8% trong năm 2026, tăng 3.2% so với cùng kỳ. Tỷ lệ nợ trên vốn chủ sở hữu (Debt-to-Equity) duy trì an toàn ở mức 0.42 lần. ' + 'Chi tiết cấu trúc nợ vay dài hạn và dòng tiền tự do ổn định. '.repeat(22);
+      } else {
+        pageText = `Trang ${p}: Phụ lục vận hành nội bộ, quy trình nhân sự, văn phòng chi nhánh và các hạng mục hành chính định kỳ khu vực ${p}. ` + 'Thông tin hành chính tổng hợp quý. '.repeat(42);
+      }
+      totalChars40 += pageText.length;
+      pages40.push({ pageNumber: p, text: pageText, charCount: pageText.length });
+    }
+
+    const mock40PagePdf = {
+      id: 'pdf_test_40p',
+      fileName: 'Bao_Cao_Tai_Chinh_2026.pdf',
+      fileSizeBytes: 3400000,
+      totalPages: 40,
+      extractedPages: 40,
+      pages: pages40,
+      totalChars: totalChars40,
+      isLikelyScanned: false,
+      extractedAt: new Date().toISOString(),
+    };
+
+    const sliced = aiService.selectRelevantPdfContext(
+      mock40PagePdf,
+      'ROE và tỷ lệ nợ trên vốn chủ sở hữu ở trang 27',
+      14000
+    );
+
+    const keptPage1 = sliced.includedPages.includes(1);
+    const hitPage27 = sliced.includedPages.includes(27) && sliced.formattedText.includes('[Trang 27]') && sliced.formattedText.includes('24.8%');
+    const underBudget = sliced.formattedText.length <= 14000 && sliced.truncated === true && totalChars40 > 60000;
+
+    // Kiểm tra nhánh phát hiện PDF scan rỗng chữ
+    const scannedPdf = {
+      id: 'pdf_scan_empty',
+      fileName: 'Scan_Hop_Dong.pdf',
+      fileSizeBytes: 1200000,
+      totalPages: 5,
+      extractedPages: 5,
+      pages: [{ pageNumber: 1, text: '', charCount: 0 }],
+      totalChars: 0,
+      isLikelyScanned: true,
+      extractedAt: new Date().toISOString(),
+    };
+    const scanSlice = aiService.buildDeepReaderPromptSlice([{ kind: 'pdf', id: scannedPdf.id, doc: scannedPdf }], 'đọc giúp file này');
+    const scanDetectedOk = scannedPdf.isLikelyScanned === true && scanSlice.formattedContext.includes('LIKELY_SCANNED_IMAGE_PDF');
+
+    const passed = keptPage1 && hitPage27 && underBudget && scanDetectedOk;
+    results.push({
+      name: 'Test_Day20_PDF_Smart_Page_Slicer_BM25',
+      input: 'Báo cáo 40 trang (>60k ký tự) hỏi ROE & nợ/VCSH ở trang 27 + kiểm tra nhánh PDF scan',
+      mode: 'DAY20_PDF_BM25_SLICER',
+      output: [
+        `totalChars=${totalChars40}`,
+        `includedPages=${JSON.stringify(sliced.includedPages)}`,
+        `outputLen=${sliced.formattedText.length}/14000`,
+        `keptPage1=${keptPage1}, hitPage27=${hitPage27}, scanDetectedOk=${scanDetectedOk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Giữ Trang 1, chọn trúng [Trang 27] (ROE 24.8%), tổng ${sliced.formattedText.length} <= 14000 ký tự, nhận diện PDF scan chuẩn`
+        : 'Thất bại: BM25 slicer không giữ Trang 1 / không chọn trúng Trang 27 / vượt 14000 ký tự',
+    });
+  }
+
+  // TEST 100: Test_Day20_DeepReader_Routing_And_FollowUp
+  {
+    const testSessionId = 'day20_session_followup_test';
+    aiService.clearSessionDocuments(testSessionId);
+
+    const urlRoute = aiService.detectDeepReaderRouting({
+      userText: 'Đọc sâu và phân tích bài này giúp mình: https://arxiv.org/abs/1706.03762.',
+      sessionId: testSessionId,
+    });
+    const urlRouteOk =
+      urlRoute.route === 'DEEP_READER' &&
+      urlRoute.reason === 'explicit_url' &&
+      urlRoute.explicitUrls[0] === 'https://arxiv.org/abs/1706.03762' &&
+      urlRoute.alsoNeedsExternalWeb === false;
+
+    const mockPdf = {
+      id: 'pdf_followup_1',
+      fileName: 'Bao_Cao_Q4.pdf',
+      fileSizeBytes: 500000,
+      totalPages: 30,
+      extractedPages: 30,
+      pages: [
+        { pageNumber: 1, text: 'Báo cáo quý 4/2026 của doanh nghiệp.', charCount: 37 },
+        { pageNumber: 27, text: 'Trang 27 ghi nhận biên lợi nhuận gộp tăng lên 41.5% nhờ tối ưu chi phí cloud.', charCount: 77 },
+      ],
+      totalChars: 114,
+      isLikelyScanned: false,
+      extractedAt: new Date().toISOString(),
+    };
+
+    const pdfRoute = aiService.detectDeepReaderRouting({
+      userText: 'Tóm tắt báo cáo này',
+      attachedPdf: mockPdf,
+      sessionId: testSessionId,
+    });
+    const pdfRouteOk = pdfRoute.route === 'DEEP_READER' && pdfRoute.reason === 'attached_pdf';
+
+    // Lưu vào RAM sessionDocStore và kiểm tra lượt hỏi nối tiếp
+    aiService.saveSessionDocument(testSessionId, { kind: 'pdf', id: mockPdf.id, doc: mockPdf });
+    const followRoute = aiService.detectDeepReaderRouting({
+      userText: 'trang 27 nói kỹ hơn gì?',
+      sessionId: testSessionId,
+    });
+    const followSlice = aiService.buildDeepReaderPromptSlice(
+      aiService.getSessionDocuments(testSessionId),
+      'trang 27 nói kỹ hơn gì?',
+      15000
+    );
+    const followOk =
+      followRoute.route === 'DEEP_READER' &&
+      followRoute.reason === 'session_followup' &&
+      followSlice.formattedContext.includes('[DEEP_READER_CONTEXT:') &&
+      followSlice.formattedContext.includes('[Trang 27]') &&
+      followSlice.formattedContext.includes('41.5%');
+
+    aiService.clearSessionDocuments(testSessionId);
+
+    const passed = urlRouteOk && pdfRouteOk && followOk;
+    results.push({
+      name: 'Test_Day20_DeepReader_Routing_And_FollowUp',
+      input: 'URL tường minh + PDF đính kèm + câu hỏi nối tiếp "trang 27 nói kỹ hơn gì?" từ sessionDocStore',
+      mode: 'DAY20_DEEP_READER_ROUTING',
+      output: [
+        `urlRouteOk=${urlRouteOk}`,
+        `pdfRouteOk=${pdfRouteOk}`,
+        `followOk=${followOk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Định tuyến thẳng DEEP_READER cho URL/PDF (không đụng Autonomous Researcher), câu hỏi nối tiếp truy xuất chuẩn từ sessionDocStore'
+        : 'Thất bại: Sai định tuyến DEEP_READER hoặc sessionDocStore không giữ tài liệu cho lượt nối tiếp',
+    });
+  }
+
+  // TEST 101: Test_Day20_PromptBudget_StorageSafety_And_ServerlessSlots
+  {
+    const prevAllPassed = results.every((r) => r.passed);
+    const words = (aiService.SYSTEM_INSTRUCTION || '').trim().split(/\s+/).filter(Boolean);
+    const wordCount = words.length;
+    const budgetOk = wordCount > 0 && wordCount < 450;
+
+    // Xác nhận 5 khóa AsyncStorage bất biến vẫn giữ nguyên
+    const chatStorageSrc = fs.readFileSync(path.join(__dirname, 'storage/chatStorage.ts'), 'utf8');
+    const notebookStorageSrc = fs.readFileSync(path.join(__dirname, 'storage/notebookStorage.ts'), 'utf8');
+    const quotaSrc = fs.readFileSync(path.join(__dirname, 'services/quotaShield.ts'), 'utf8');
+    const themeSrc = fs.readFileSync(path.join(__dirname, 'constants/theme.ts'), 'utf8');
+    const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
+    const storageKeysOk =
+      chatStorageSrc.includes('CHAT_SESSIONS_V2') &&
+      chatStorageSrc.includes('USER_MEMORY_PROFILE_V1') &&
+      themeSrc.includes('TOMORROW_THEME_MODE') &&
+      quotaSrc.includes('TOMORROW_QUOTA_STATS_V1') &&
+      notebookStorageSrc.includes('TOMORROW_NOTEBOOKS_V1');
+
+    // Xác nhận ChatMessage chỉ lưu attachmentMeta siêu gọn, không lưu toàn văn PDF
+    const typesSrc = fs.readFileSync(path.join(__dirname, 'types/chat.ts'), 'utf8');
+    const attachmentMetaOk =
+      typesSrc.includes('attachmentMeta?: ChatAttachmentMeta') &&
+      appSource.includes('attachmentMeta:') &&
+      !appSource.includes('pdfFullText');
+
+    // Xác nhận KHÔNG tạo thêm serverless function mới trong ./api/ và proxy.js có action=read
+    const apiFiles = fs
+      .readdirSync(path.join(__dirname, 'api'))
+      .filter((f) => f.endsWith('.js') && !f.startsWith('_'))
+      .sort();
+    const proxySrc = fs.readFileSync(path.join(__dirname, 'api/proxy.js'), 'utf8');
+    const serverlessOk =
+      apiFiles.length === 5 &&
+      apiFiles.includes('proxy.js') &&
+      apiFiles.includes('search.js') &&
+      apiFiles.includes('news.js') &&
+      apiFiles.includes('market.js') &&
+      proxySrc.includes("action === 'read'");
+
+    const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
+    const versionAndUiOk =
+      appSource.includes('Online • v4.16') &&
+      paletteSource.includes('act-pdf-reader') &&
+      fs.existsSync(path.join(__dirname, 'public/pdf.worker.min.mjs'));
+
+    const passed = prevAllPassed && budgetOk && storageKeysOk && attachmentMetaOk && serverlessOk && versionAndUiOk;
+    results.push({
+      name: 'Test_Day20_PromptBudget_StorageSafety_And_ServerlessSlots',
+      input: 'Regression 100/100 + SYSTEM_INSTRUCTION < 450 từ + 5 khóa AsyncStorage + attachmentMeta gọn + 0 endpoint mới + v4.16',
+      mode: 'DAY20_BUDGET_STORAGE_SLOTS',
+      output: [
+        `prevAllPassed=${prevAllPassed} (${results.length}/100)`,
+        `SYSTEM_INSTRUCTION=${wordCount} words (< 450)`,
+        `storageKeysOk=${storageKeysOk}, attachmentMetaOk=${attachmentMetaOk}`,
+        `apiFunctions=${JSON.stringify(apiFiles)} (${apiFiles.length}/12, 0 new)`,
+        `versionAndUiOk=${versionAndUiOk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Hồi quy 100/100 PASS, SYSTEM_INSTRUCTION ${wordCount} từ (< 450), 5 khóa AsyncStorage bất biến, 0 endpoint mới (${apiFiles.length}/12), Online • v4.16 & pdf.worker.min.mjs sẵn sàng`
+        : 'Thất bại: Vi phạm ngân sách prompt, khóa storage, metadata PDF, số lượng serverless function hoặc thiếu v4.16',
     });
   }
 
 // ==================== BÁO CÁO BẢNG TỔNG KẾT VÀ GHI FILE JSON ====================
-console.log('\n📊 BẢNG ĐIỂM KIỂM THỬ 96 SCENARIOS (TOMORROW V4.15 — ONLINE • V4.15 — AUTONOMOUS WEB RESEARCHER):');
+console.log('\n📊 BẢNG ĐIỂM KIỂM THỬ 101 SCENARIOS (TOMORROW V4.16 — ONLINE • V4.16 — DEEP URL & LOCAL PDF READER):');
 console.log('-'.repeat(75));
 results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
@@ -5593,10 +5902,20 @@ console.log('='.repeat(75));
 
 console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 19 (AUTONOMOUS WEB RESEARCHER /api/research — V4.15):');
 console.log('='.repeat(75));
-const day19Results = results.slice(91);
+const day19Results = results.slice(91, 96);
 day19Results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
   console.log(`${icon} [DAY19  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
+  console.log(`   Chi tiết: ${r.details}`);
+});
+console.log('='.repeat(75));
+
+console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 20 (DEEP URL & LOCAL PDF READER — V4.16):');
+console.log('='.repeat(75));
+const day20Results = results.slice(96);
+day20Results.forEach((r, idx) => {
+  const icon = r.passed ? '✅' : '❌';
+  console.log(`${icon} [DAY20  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
   console.log(`   Chi tiết: ${r.details}`);
 });
 console.log('='.repeat(75));
@@ -5610,9 +5929,9 @@ console.log('='.repeat(75));
 
 // Ghi file training_results.json
 const reportData = {
-  version: 'v4.15',
+  version: 'v4.16',
   timestamp: new Date().toISOString(),
-  architecture: 'Tomorrow v4.15 — Day 19 (Autonomous Web Researcher /api/research + Multi-Hop Query Planner + Deep Reader + Cited AI Dossier)',
+  architecture: 'Tomorrow v4.16 — Day 20 (Deep URL Reader via /api/proxy?action=read + Local pdf.js Extractor with BM25 Page Slicer + RAM sessionDocStore + Drag & Drop PDF UI)',
   totalScore,
   maxScore,
   allPassed,
@@ -5625,6 +5944,7 @@ const reportData = {
   day17_1Scenarios: day17_1Results,
   day18Scenarios: day18Results,
   day19Scenarios: day19Results,
+  day20Scenarios: day20Results,
   liveEvaluations: liveEvaluations.length > 0 ? liveEvaluations : undefined,
 };
 

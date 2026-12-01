@@ -14,6 +14,7 @@ import {
   setWarmCache,
 } from './_lib/cache.js';
 import { safeUpstreamFetch } from './_lib/fetcher.js';
+import { isSafePublicHttpUrl, readUrlDeeply } from './_lib/urlReader.js';
 
 const DEFAULT_PROFILE_BY_CATEGORY = {
   weather: 'WEATHER',
@@ -80,6 +81,7 @@ export default async function handler(req, res) {
       ok: true,
       service: 'tomorrow-edge-proxy-hub',
       version: 'v4.12',
+      actions: ['health', 'proxy', 'read'],
       cacheProfiles: Object.keys(CACHE_PROFILES).filter((p) => p !== 'NO_STORE'),
       allowedCategories: Object.keys(ALLOWED_PROXY_DOMAINS),
       timestamp: new Date().toISOString(),
@@ -97,6 +99,56 @@ export default async function handler(req, res) {
       error: 'RATE_LIMITED',
       reason: 'Too many proxy requests; please retry shortly',
       resetAt: rate.resetAt,
+    });
+  }
+
+  // 2.5 Deep URL Reader Mode (GET /api/proxy?action=read&url=<encoded>)
+  if (action === 'read') {
+    const rawReadUrl = typeof query.url === 'string' ? query.url.trim() : '';
+    if (!isSafePublicHttpUrl(rawReadUrl)) {
+      applyCacheHeaders(res, 'NO_STORE', 'BYPASS');
+      return res.status(403).json({
+        ok: false,
+        error: 'TARGET_NOT_ALLOWED',
+        reason: 'Target URL is invalid or blocked by SSRF guard',
+      });
+    }
+
+    const readProfile = 'URL_READER';
+    const readCacheKey = `read:${rawReadUrl}`;
+    const readTtlMs = getProfileTtlMs(readProfile);
+
+    if (readTtlMs > 0) {
+      const cachedRead = getWarmCache(readCacheKey);
+      if (cachedRead) {
+        applyCacheHeaders(res, readProfile, 'HIT');
+        return res.status(200).json({
+          ...cachedRead,
+          cached: true,
+          latencyMs: Date.now() - startedAt,
+        });
+      }
+    }
+
+    const result = await readUrlDeeply(rawReadUrl, { timeoutMs: 6500 });
+    if (!result.ok) {
+      applyCacheHeaders(res, 'NO_STORE', 'BYPASS');
+      return res.status(result.status || 502).json({
+        ok: false,
+        error: result.error || 'UPSTREAM_FETCH_FAILED',
+        reason: result.reason || 'Failed to read URL deeply',
+      });
+    }
+
+    if (readTtlMs > 0) {
+      setWarmCache(readCacheKey, result, readTtlMs);
+    }
+
+    applyCacheHeaders(res, readProfile, readTtlMs > 0 ? 'MISS' : 'BYPASS');
+    return res.status(200).json({
+      ...result,
+      cached: false,
+      latencyMs: Date.now() - startedAt,
     });
   }
 

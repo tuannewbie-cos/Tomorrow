@@ -140,6 +140,17 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
           isAI ? styles.bubbleAI : styles.bubbleUser,
         ]}
       >
+        {/* Thẻ đính kèm tài liệu PDF/URL siêu gọn của User (nếu có) */}
+        {!isAI && !!message.attachmentMeta && (
+          <View style={styles.quotedSnippetBlock}>
+            <Text style={styles.quotedSnippetText} numberOfLines={1}>
+              {message.attachmentMeta.kind === 'pdf'
+                ? `📄 ${message.attachmentMeta.name}${message.attachmentMeta.pages ? ` • ${message.attachmentMeta.pages} trang` : ''}`
+                : `🔗 ${message.attachmentMeta.name}`}
+            </Text>
+          </View>
+        )}
+
         {/* Trích dẫn bôi đen đính kèm của User (nếu có) */}
         {!isAI && !!message.quotedText && (
           <View style={styles.quotedSnippetBlock}>

@@ -157,6 +157,11 @@ export function shouldTriggerWebSearch(userText: string, forceSearch: boolean = 
   ];
   const hasExplicitSearch = explicitSearchKeywords.some((kw) => lower.includes(kw));
 
+  // 1. Có chứa đường dẫn URL tường minh -> luôn ưu tiên đọc sâu URL (không bị rào học thuật/code chặn)
+  if (URL_REGEX.test(text)) {
+    return true;
+  }
+
   // Autonomous Web Researcher (Deep Research Mode) ưu tiên kích hoạt trước rào học thuật nếu có từ khóa nghiên cứu đa nguồn
   if (detectDeepResearchIntent(text)) {
     return true;
@@ -166,11 +171,6 @@ export function shouldTriggerWebSearch(userText: string, forceSearch: boolean = 
   // BỎ QUA TRA CỨU WEB ĐỂ TĂNG TỐC PHẢN HỒI SIÊU TỐC VÀ TRÁNH WATCHDOG TIMEOUT
   if (isAcademicOrCodeQuery(text) && !hasExplicitSearch) {
     return false;
-  }
-
-  // 1. Có chứa đường dẫn URL
-  if (URL_REGEX.test(text)) {
-    return true;
   }
 
   // 2. Từ khóa thời gian thực & tin tức nóng (Đã làm sạch, tránh từ đơn lẻ gây trigger nhầm)

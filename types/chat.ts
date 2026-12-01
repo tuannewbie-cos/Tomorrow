@@ -21,6 +21,14 @@ export interface QuotedSelection {
   paneId: string;
 }
 
+export interface ChatAttachmentMeta {
+  kind: 'pdf' | 'url';
+  name: string;
+  pages?: number;
+  wordCount?: number;
+  url?: string;
+}
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'model';
@@ -37,6 +45,7 @@ export interface ChatMessage {
   searchQuery?: string;
   quotedText?: string;
   quotedMessageId?: string;
+  attachmentMeta?: ChatAttachmentMeta;
 }
 
 export interface StudySubject {

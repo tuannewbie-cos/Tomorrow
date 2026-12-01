@@ -16,9 +16,18 @@ import { Plus, X, Paperclip, ArrowUp, FileText, Square } from 'lucide-react-nati
 import { ThemeColors, DARK_THEME } from '../constants/theme';
 import { QuotedSelection } from '../types/chat';
 import { KeystrokeTelemetry } from '../services/microPsychProfiler';
+import { ParsedPdfDocument } from '../services/pdfReaderService';
 import { compressImageForVision, cleanBase64 } from '../utils/imageOptimizer';
 
-export { KeystrokeTelemetry, QuotedSelection };
+export { KeystrokeTelemetry, QuotedSelection, ParsedPdfDocument };
+
+export interface PendingPdfState {
+  status: 'parsing' | 'ready' | 'error';
+  fileName: string;
+  progressText?: string;
+  doc?: ParsedPdfDocument;
+  error?: string;
+}
 
 export interface AttachedFileInfo {
   name: string;
@@ -41,6 +50,9 @@ export interface PromptBoxProps {
   ) => void;
   quotedSelection?: QuotedSelection | null;
   onClearQuote?: () => void;
+  pendingPdf?: PendingPdfState | null;
+  onSelectPdfFile?: (file: File) => void;
+  onClearPdf?: () => void;
   isLoading?: boolean;
   isGenerating?: boolean;
   onStopGeneration?: () => void;
@@ -60,6 +72,7 @@ export interface PromptBoxRef {
   reset?: () => void;
   setInputText?: (text: string) => void;
   setSelectedImage?: (image: { uri: string; base64?: string; sizeKB?: number } | null) => void;
+  openPdfPicker?: () => void;
 }
 
 // Inject CSS Web chuyên biệt cho Lucian #452 1 hàng ngang (Online • v4.9.4)
@@ -257,6 +270,9 @@ export const PromptBox = forwardRef<PromptBoxRef, PromptBoxProps>(({
   onSendMessage,
   quotedSelection = null,
   onClearQuote,
+  pendingPdf = null,
+  onSelectPdfFile,
+  onClearPdf,
   isLoading = false,
   isGenerating: propIsGenerating,
   onStopGeneration,
@@ -378,8 +394,9 @@ export const PromptBox = forwardRef<PromptBoxRef, PromptBoxProps>(({
   }, [isAttachMenuOpen]);
 
   // Spring bump animation trên nút tròn khi chuyển sang trạng thái sẵn sàng gửi
+  const hasReadyPdf = Boolean(pendingPdf && pendingPdf.status === 'ready' && pendingPdf.doc);
   const hasContentToSend =
-    inputText.trim().length > 0 || Boolean(selectedImage) || Boolean(attachedFile);
+    inputText.trim().length > 0 || Boolean(selectedImage) || Boolean(attachedFile) || hasReadyPdf;
   const isReadyToSend = hasContentToSend && !isGenerating;
 
   useEffect(() => {
@@ -458,6 +475,11 @@ export const PromptBox = forwardRef<PromptBoxRef, PromptBoxProps>(({
     },
     setSelectedImage: (img: { uri: string; base64?: string; sizeKB?: number } | null) => {
       setSelectedImage(img);
+    },
+    openPdfPicker: () => {
+      if (Platform.OS === 'web' && fileInputRef.current) {
+        fileInputRef.current.click();
+      }
     },
   }));
 
@@ -569,19 +591,23 @@ export const PromptBox = forwardRef<PromptBoxRef, PromptBoxProps>(({
           };
           reader.readAsText(file);
         } else if (file.type === 'application/pdf' || fileExt === 'pdf') {
-          const reader = new FileReader();
-          reader.onload = (ev) => {
-            const rawResult = (ev.target?.result as string) || '';
-            const base64Data = cleanBase64(rawResult);
-            setAttachedFile({
-              name: fileName,
-              sizeKB: fileSizeKB,
-              base64: base64Data,
-              mimeType: 'application/pdf',
-              type: 'pdf',
-            });
-          };
-          reader.readAsDataURL(file);
+          if (typeof onSelectPdfFile === 'function') {
+            onSelectPdfFile(file);
+          } else {
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+              const rawResult = (ev.target?.result as string) || '';
+              const base64Data = cleanBase64(rawResult);
+              setAttachedFile({
+                name: fileName,
+                sizeKB: fileSizeKB,
+                base64: base64Data,
+                mimeType: 'application/pdf',
+                type: 'pdf',
+              });
+            };
+            reader.readAsDataURL(file);
+          }
         } else {
           const reader = new FileReader();
           reader.onload = (ev) => {
@@ -660,7 +686,8 @@ export const PromptBox = forwardRef<PromptBoxRef, PromptBoxProps>(({
     const now = Date.now();
     if (now - lastSendTimestampRef.current < 200) return;
     const trimmed = inputText.trim();
-    if (!trimmed && !selectedImage && !attachedFile) return;
+    const isPdfReady = Boolean(pendingPdf && pendingPdf.status === 'ready' && pendingPdf.doc);
+    if (!trimmed && !selectedImage && !attachedFile && !isPdfReady) return;
     if (isGenerating) return;
 
     lastSendTimestampRef.current = now;
@@ -702,7 +729,9 @@ export const PromptBox = forwardRef<PromptBoxRef, PromptBoxProps>(({
     }
 
     let effectiveText = trimmed;
-    if (filePayload) {
+    if (isPdfReady && !trimmed) {
+      effectiveText = 'Tóm tắt các luận điểm cốt lõi và số liệu quan trọng nhất của tài liệu này.';
+    } else if (filePayload) {
       if (filePayload.type === 'text' && filePayload.content) {
         const fileBlock = `[Tệp đính kèm: ${filePayload.name}]\n\`\`\`${filePayload.ext || ''}\n${filePayload.content}\n\`\`\`\n\n`;
         effectiveText = fileBlock + (trimmed || 'Hãy phân tích nội dung tệp đính kèm này giúp mình.');
@@ -885,7 +914,7 @@ export const PromptBox = forwardRef<PromptBoxRef, PromptBoxProps>(({
           ref={fileInputRef}
           type="file"
           style={{ display: 'none' }}
-          accept="image/*,.pdf,.txt,.md,.csv,.json,.js,.ts,.tsx,.py,.cpp,.c,.java,.html,.css"
+          accept="image/*,.pdf,application/pdf,.txt,.md,.csv,.json,.js,.ts,.tsx,.py,.cpp,.c,.java,.html,.css"
           onChange={handleFileInputChange}
         />
       )}
@@ -998,6 +1027,45 @@ export const PromptBox = forwardRef<PromptBoxRef, PromptBoxProps>(({
                 </Pressable>
               </View>
             )}
+          </View>
+        )}
+
+        {/* HÀNG CHIP TỆP PDF ĐANG ĐỌC / SẴN SÀNG (CHỈ HIỆN KHI ĐÍNH KÈM PDF) */}
+        {pendingPdf && (
+          <View
+            style={[
+              styles.quoteChipRow,
+              {
+                backgroundColor: isDark ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.04)',
+                borderColor: tokens.borderSubtle,
+              },
+            ]}
+          >
+            <Text
+              style={[styles.quoteChipText, { color: tokens.text }]}
+              numberOfLines={1}
+              ellipsizeMode="tail"
+            >
+              {pendingPdf.status === 'parsing'
+                ? `📄 Đang đọc ${pendingPdf.fileName}${pendingPdf.progressText ? ` (${pendingPdf.progressText})` : '...'}`
+                : pendingPdf.status === 'error'
+                ? `📄 ${pendingPdf.fileName} — ${pendingPdf.error || 'Lỗi đọc PDF'}`
+                : pendingPdf.doc?.isLikelyScanned
+                ? `📄 ${pendingPdf.doc.fileName} • ${pendingPdf.doc.totalPages} trang • PDF dạng ảnh scan — nên chụp dán Cmd+V`
+                : `📄 ${pendingPdf.doc?.fileName || pendingPdf.fileName} • ${pendingPdf.doc?.totalPages || 0} trang`}
+            </Text>
+            <Pressable
+              onPress={() => onClearPdf?.()}
+              hitSlop={6}
+              aria-label="Gỡ tệp PDF"
+              style={({ pressed }) => [
+                styles.quoteChipClearBtn,
+                pressed && { opacity: 0.6 },
+                Platform.OS === 'web' && ({ cursor: 'pointer' } as any),
+              ]}
+            >
+              <X size={13} color={tokens.sub} strokeWidth={2.2} />
+            </Pressable>
           </View>
         )}
 

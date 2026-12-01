@@ -72,6 +72,21 @@ import {
   ChronoGapType,
   ChronoContext,
 } from './chronoService';
+import {
+  ParsedPdfDocument,
+  selectRelevantPdfContext,
+} from './pdfReaderService';
+import {
+  SessionDocument,
+  DeepUrlDocument,
+  extractExplicitUrls,
+  detectDeepReaderRouting,
+  fetchDeepUrlViaHub,
+  saveSessionDocument,
+  getSessionDocuments,
+  clearSessionDocuments,
+  buildDeepReaderPromptSlice,
+} from './deepReaderService';
 
 export {
   isPlaceholderOrNoiseTitle,
@@ -123,6 +138,17 @@ export {
   CircadianPeriod,
   ChronoGapType,
   ChronoContext,
+  ParsedPdfDocument,
+  selectRelevantPdfContext,
+  SessionDocument,
+  DeepUrlDocument,
+  extractExplicitUrls,
+  detectDeepReaderRouting,
+  fetchDeepUrlViaHub,
+  saveSessionDocument,
+  getSessionDocuments,
+  clearSessionDocuments,
+  buildDeepReaderPromptSlice,
 };
 import { recordApiUsage, setOpenAICircuitBreakerState } from './quotaShield';
 
@@ -3617,7 +3643,8 @@ async function doSendMessageToTomorrow(
   notebooks?: Notebook[],
   externalSignal?: AbortSignal,
   proactiveContextTag?: string,
-  quotedSelection?: { text: string; messageId: string }
+  quotedSelection?: { text: string; messageId: string },
+  attachedPdf?: ParsedPdfDocument | null
 ): Promise<AIResponsePayload> {
   if (externalSignal?.aborted) {
     return {
@@ -3655,9 +3682,76 @@ async function doSendMessageToTomorrow(
       quotedMatch && (isAskLinkIntent || quotedMatch.matchedSource)
     );
 
-    // 0. TRA CỨU WEB THỜI GIAN THỰC (Nếu cần hoặc người dùng ép buộc)
+    // 0B. DEEP URL & LOCAL PDF READER (v4.16 — ưu tiên định tuyến thẳng DEEP_READER, tránh đụng Autonomous Researcher Ngày 19)
+    const effectiveSessionId = currentSessionId || 'default-session';
+    if (attachedPdf) {
+      saveSessionDocument(effectiveSessionId, {
+        kind: 'pdf',
+        id: attachedPdf.id,
+        doc: attachedPdf,
+      });
+    }
+
+    const deepRoute = detectDeepReaderRouting({
+      userText,
+      attachedPdf,
+      sessionId: effectiveSessionId,
+      hasQuotedSelection: Boolean(quotedSelection?.text),
+    });
+
+    let deepReaderSlice: { formattedContext: string; sources: WebSource[]; includedPages: number[] } = {
+      formattedContext: '',
+      sources: [],
+      includedPages: [],
+    };
+    let isDeepReaderTurn = false;
+
+    if (deepRoute.route === 'DEEP_READER') {
+      const newlyFetchedUrls: DeepUrlDocument[] = [];
+      if (deepRoute.explicitUrls.length > 0) {
+        try {
+          if (onSearchStatusChange) onSearchStatusChange(true);
+          const fetchedResults = await Promise.all(
+            deepRoute.explicitUrls.map((u) => fetchDeepUrlViaHub(u))
+          );
+          for (const item of fetchedResults) {
+            if (item) {
+              newlyFetchedUrls.push(item);
+              saveSessionDocument(effectiveSessionId, item);
+            }
+          }
+        } catch (e: any) {
+          console.warn('[DeepReader] Lỗi đọc sâu URL:', e?.message || e);
+        } finally {
+          if (onSearchStatusChange) onSearchStatusChange(false);
+        }
+      }
+
+      const activeDocs: SessionDocument[] = [];
+      if (attachedPdf) {
+        activeDocs.push({ kind: 'pdf', id: attachedPdf.id, doc: attachedPdf });
+      }
+      if (newlyFetchedUrls.length > 0) {
+        activeDocs.push(...newlyFetchedUrls);
+      }
+      if (activeDocs.length === 0) {
+        activeDocs.push(...getSessionDocuments(effectiveSessionId));
+      }
+
+      if (activeDocs.length > 0) {
+        deepReaderSlice = buildDeepReaderPromptSlice(activeDocs, userText, 15000);
+        if (deepReaderSlice.formattedContext) {
+          isDeepReaderTurn = true;
+        }
+      }
+    }
+
+    // 0. TRA CỨU WEB THỜI GIAN THỰC (Nếu cần hoặc người dùng ép buộc; bỏ qua nếu DEEP_READER đã xử lý trọn vẹn)
     let webSearchContext: any = { searched: false, query: '', formattedContext: '', sources: [] };
-    const needsWebSearch = shouldTriggerWebSearch(userText, forceWebSearch) || shouldSearchForQuote;
+    const shouldSkipExternalWeb = isDeepReaderTurn && !deepRoute.alsoNeedsExternalWeb && !forceWebSearch;
+    const needsWebSearch =
+      !shouldSkipExternalWeb &&
+      (shouldTriggerWebSearch(userText, forceWebSearch) || shouldSearchForQuote);
 
     if (needsWebSearch) {
       try {
@@ -3674,6 +3768,21 @@ async function doSendMessageToTomorrow(
       } finally {
         if (onSearchStatusChange) onSearchStatusChange(false);
       }
+    }
+
+    // Gắn nguồn URL đã đọc sâu vào webSearchContext.sources để hiển thị NGUỒN TRÍCH DẪN & hỗ trợ Text Selection
+    if (deepReaderSlice.sources.length > 0) {
+      const existingList = Array.isArray(webSearchContext.sources) ? webSearchContext.sources : [];
+      const mergedSources = [
+        ...deepReaderSlice.sources,
+        ...existingList.filter((s: any) => s?.url && !deepReaderSlice.sources.some((d) => d.url === s.url)),
+      ].slice(0, 6);
+      webSearchContext = {
+        ...webSearchContext,
+        searched: true,
+        topic: webSearchContext.topic || 'URL_READER',
+        sources: mergedSources,
+      };
     }
 
     // Đảm bảo matchedSource đứng đầu mảng sources nếu đã khớp chuẩn từ tin nhắn gốc
@@ -3739,7 +3848,12 @@ async function doSendMessageToTomorrow(
             webSearchContext.formattedContext.includes('[AUTONOMOUS_RESEARCH_DOSSIER:')))
     );
 
-    if (isLiveMarketData) {
+    if (isDeepReaderTurn) {
+      directive.dynamicMaxTokens = Math.max(directive.dynamicMaxTokens, 2000);
+      directive.dynamicTimeout = Math.max(directive.dynamicTimeout || 25000, 32000);
+      directive.temperature = Math.min(directive.temperature ?? 0.3, 0.3);
+      directive.intentMode = 'WEB_INTEL';
+    } else if (isLiveMarketData) {
       directive.dynamicMaxTokens = 1600;
       directive.temperature = 0.25;
       if (directive.intentMode !== 'WEB_INTEL') {
@@ -3754,8 +3868,21 @@ async function doSendMessageToTomorrow(
       }
     }
 
-    const dualPersona =
-      quotedMatch && directive.dualPersona?.persona !== 'JARVIS_LAB'
+    const dualPersona = isDeepReaderTurn
+      ? resolveDualPersona({
+          intentMode: 'WEB_INTEL',
+          expertDomain: directive.domain || 'GENERAL',
+          psychProfile: directive.psych,
+          chrono,
+          hasImage,
+          userText,
+          outputFormat:
+            directive.dualPersona?.outputFormat && directive.dualPersona.outputFormat !== 'STANDARD'
+              ? directive.dualPersona.outputFormat
+              : 'DEEP_CITE',
+          webTopic: 'URL_READER',
+        })
+      : quotedMatch && directive.dualPersona?.persona !== 'JARVIS_LAB'
         ? resolveDualPersona({
             intentMode: quotedMatch.matchedSource ? 'WEB_INTEL' : 'EXPERT_JARVIS',
             expertDomain: directive.domain || 'GENERAL',
@@ -3841,7 +3968,13 @@ async function doSendMessageToTomorrow(
     const quotePrefix = quotedSelectionTag ? `${quotedSelectionTag}\n\n` : '';
 
     let finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${quotePrefix}${userText}\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
-    if (webSearchContext.searched && webSearchContext.formattedContext) {
+    if (isDeepReaderTurn && deepReaderSlice.formattedContext) {
+      const extraWebBlock =
+        webSearchContext.searched && webSearchContext.formattedContext
+          ? `\n\n${webSearchContext.formattedContext}`
+          : '';
+      finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${quotePrefix}${deepReaderSlice.formattedContext}${extraWebBlock}\n\n[CÂU HỎI / TIN NHẮN CỦA NGƯỜI DÙNG]:\n${userText}\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
+    } else if (webSearchContext.searched && webSearchContext.formattedContext) {
       if (isLiveMarketData) {
         finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${quotePrefix}${webSearchContext.formattedContext}\n\n[CÂU HỎI / TIN NHẮN CỦA NGƯỜI DÙNG]:\n${userText}\n\n[QUY TẮC BẮT BUỘC KHI CÓ DỮ LIỆU THỊ TRƯỜNG THỰC]:\n- Dùng chính xác số liệu trong [LIVE_MARKET_DATA] ở trên để trả lời trọn vẹn trong 1 bong bóng duy nhất (mảng "replies" có đúng 1 phần tử).\n- Trình bày bảng Markdown gọn sắc (Mã/Tài sản | Giá hiện tại | Biến động | Nguồn) và ghi rõ giờ cập nhật GMT+7.\n- Nếu có EXACT_FX_CONVERSION đã tính sẵn, bắt buộc dùng đúng con số đó.\n- Nếu có SJC_FEED_UNAVAILABLE, ghi rõ chỉ có giá vàng thế giới & mức quy đổi tham khảo, CẤM tự bịa giá SJC.\n- KHÔNG xả link URL thô dài vì cụm Nguồn trích dẫn đã gắn tự động bên dưới.\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
       } else if (isDeepResearchDossier) {
@@ -4234,7 +4367,8 @@ export async function sendMessageToTomorrow(
   notebooks?: Notebook[],
   externalSignal?: AbortSignal,
   proactiveContextTag?: string,
-  quotedSelection?: { text: string; messageId: string }
+  quotedSelection?: { text: string; messageId: string },
+  attachedPdf?: ParsedPdfDocument | null
 ): Promise<AIResponsePayload> {
   if (externalSignal?.aborted) {
     return {
@@ -4266,7 +4400,8 @@ export async function sendMessageToTomorrow(
       notebooks,
       externalSignal,
       proactiveContextTag,
-      quotedSelection
+      quotedSelection,
+      attachedPdf
     );
   } finally {
     releaseAISlot();
