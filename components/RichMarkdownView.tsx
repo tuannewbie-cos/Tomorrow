@@ -1540,6 +1540,18 @@ const MathBlockView: React.FC<MathBlockViewProps> = ({ formula, theme }) => {
 };
 
 /**
+ * Resolves accessible link text color based on bubble owner (`isUser`) and theme mode.
+ * User bubble uses blue background (#2563EB), so links MUST render in crisp white (#FFFFFF)
+ * instead of #2563EB (blue-on-blue invisible).
+ */
+export function resolveChatLinkColor(isUser: boolean, themeMode: 'dark' | 'light'): string {
+  if (isUser) {
+    return '#FFFFFF';
+  }
+  return themeMode === 'dark' ? '#60A5FA' : '#2563EB';
+}
+
+/**
  * Component Render Rich Markdown Toàn Diện cho Tomorrow
  */
 interface RichMarkdownViewProps {
@@ -1548,6 +1560,7 @@ interface RichMarkdownViewProps {
   defaultTextColor?: string;
   onOpenUrl?: (url: string) => void;
   compact?: boolean;
+  isUser?: boolean;
 }
 
 export const RichMarkdownView: React.FC<RichMarkdownViewProps> = ({
@@ -1556,12 +1569,17 @@ export const RichMarkdownView: React.FC<RichMarkdownViewProps> = ({
   defaultTextColor,
   onOpenUrl,
   compact = false,
+  isUser = false,
 }) => {
   const textColor = defaultTextColor || (theme.mode === 'dark' ? theme.textAI : theme.textUser);
   const isDark = theme.mode === 'dark';
-  const linkColor = isDark ? '#60A5FA' : '#2563EB';
-  const inlineCodeBg = isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(0, 0, 0, 0.07)';
-  const inlineCodeColor = isDark ? '#F472B6' : '#DB2777';
+  const linkColor = resolveChatLinkColor(isUser, theme.mode);
+  const inlineCodeBg = isUser
+    ? 'rgba(255, 255, 255, 0.18)'
+    : isDark
+    ? 'rgba(255, 255, 255, 0.12)'
+    : 'rgba(0, 0, 0, 0.07)';
+  const inlineCodeColor = isUser ? '#FFFFFF' : isDark ? '#F472B6' : '#DB2777';
 
   const handleOpenUrl = (url?: string) => {
     if (!url) return;
@@ -1628,12 +1646,27 @@ export const RichMarkdownView: React.FC<RichMarkdownViewProps> = ({
         return (
           <Text
             key={`l-${idx}`}
-            style={{
-              color: linkColor,
-              textDecorationLine: 'underline',
-              fontWeight: '600',
-              fontSize: compact ? 14.5 : 16,
-            }}
+            style={[
+              {
+                color: linkColor,
+                textDecorationLine: 'underline',
+                fontWeight: isUser ? '500' : '600',
+                fontSize: compact ? 14.5 : 16,
+                flexShrink: 1,
+              },
+              Platform.OS === 'web' &&
+                ({
+                  cursor: 'pointer',
+                  wordBreak: 'break-word',
+                  overflowWrap: 'anywhere',
+                  ...(isUser
+                    ? {
+                        textDecorationColor: 'rgba(255, 255, 255, 0.75)',
+                        transition: 'opacity 140ms ease',
+                      }
+                    : {}),
+                } as any),
+            ]}
             onPress={() => handleOpenUrl(token.url || token.text)}
           >
             {token.text}
@@ -1781,6 +1814,13 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     letterSpacing: -0.1,
     marginVertical: 3,
+    flexShrink: 1,
+    ...(Platform.OS === 'web'
+      ? ({
+          wordBreak: 'break-word',
+          overflowWrap: 'anywhere',
+        } as any)
+      : {}),
     fontFamily:
       Platform.OS === 'web'
         ? "'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif"

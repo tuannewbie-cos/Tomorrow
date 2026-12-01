@@ -3,8 +3,8 @@ import { View, Text, StyleSheet, Image, Pressable, useWindowDimensions, Platform
 import { ChatMessage } from '../types/chat';
 import { ThemeColors, DARK_THEME } from '../constants/theme';
 import { Globe, ExternalLink } from 'lucide-react-native';
-import { RichMarkdownView, copyToClipboard, formatCodeForDisplay, normalizeMarkdownFences } from './RichMarkdownView';
-export { formatCodeForDisplay, normalizeMarkdownFences };
+import { RichMarkdownView, copyToClipboard, formatCodeForDisplay, normalizeMarkdownFences, resolveChatLinkColor } from './RichMarkdownView';
+export { formatCodeForDisplay, normalizeMarkdownFences, resolveChatLinkColor };
 
 interface ChatBubbleProps {
   message: ChatMessage;
@@ -182,6 +182,7 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
             defaultTextColor={textColor}
             onOpenUrl={handleOpenUrl}
             compact={compact}
+            isUser={!isAI}
           />
         ) : null}
 

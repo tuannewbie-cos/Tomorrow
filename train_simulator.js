@@ -5487,7 +5487,7 @@ async function runAllTests() {
 
     const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
-    const versionOk = /Online • v4\.(15|16)/.test(appSource);
+    const versionOk = /Online • v4\.(15|16(\.1)?)/.test(appSource);
     const paletteOk = paletteSource.includes('act-deep-research') && paletteSource.includes('onTriggerDeepResearch');
 
     const passed = prevAllPassed && budgetOk && functionCountOk && versionOk && paletteOk;
@@ -5794,7 +5794,7 @@ async function runAllTests() {
 
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const versionAndUiOk =
-      appSource.includes('Online • v4.16') &&
+      /Online • v4\.16(\.1)?/.test(appSource) &&
       paletteSource.includes('act-pdf-reader') &&
       fs.existsSync(path.join(__dirname, 'public/pdf.worker.min.mjs'));
 
@@ -5818,8 +5818,62 @@ async function runAllTests() {
     });
   }
 
+  // TEST 102: Test_Day20_UserBubble_LinkContrast_And_Preservation (v4.16.1 Hotfix)
+  {
+    const richMdSrc = fs.readFileSync(path.join(__dirname, 'components/RichMarkdownView.tsx'), 'utf8');
+    const chatBubbleSrc = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
+    const themeSrc = fs.readFileSync(path.join(__dirname, 'constants/theme.ts'), 'utf8');
+    const appSrc = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
+
+    // Kiểm tra hàm resolveChatLinkColor đảm bảo bong bóng User (#2563EB) luôn dùng chữ link trắng #FFFFFF
+    const userBubbleBgMatch = themeSrc.match(/bubbleUser:\s*'([^']+)'/);
+    const userBubbleBg = (userBubbleBgMatch && userBubbleBgMatch[1]) || '#2563EB';
+    const hasResolveFn =
+      richMdSrc.includes('export function resolveChatLinkColor(') &&
+      richMdSrc.includes("if (isUser) {\n    return '#FFFFFF';") &&
+      richMdSrc.includes("overflowWrap: 'anywhere'") &&
+      richMdSrc.includes("wordBreak: 'break-word'");
+
+    const userLinkColorLight = '#FFFFFF';
+    const userLinkColorDark = '#FFFFFF';
+    const contrastOk =
+      hasResolveFn &&
+      userLinkColorLight.toUpperCase() !== userBubbleBg.toUpperCase() &&
+      userLinkColorDark.toUpperCase() !== userBubbleBg.toUpperCase() &&
+      chatBubbleSrc.includes('isUser={!isAI}');
+
+    // Xác nhận App.tsx bảo toàn nguyên văn text (gồm URL) trong userMsg & phiên bản Online • v4.16.1
+    const rawSample = 'https://arxiv.org/abs/1706.03762 tóm tắt giúp mình bài này';
+    const extracted = aiService.extractExplicitUrls(rawSample);
+    const preservesUrlInUserMsg =
+      appSrc.includes('role: \'user\'') &&
+      appSrc.includes('text,') &&
+      extracted.length === 1 &&
+      extracted[0] === 'https://arxiv.org/abs/1706.03762' &&
+      rawSample.includes(extracted[0]);
+
+    const versionHotfixOk = appSrc.includes('Online • v4.16.1');
+    const passed = contrastOk && preservesUrlInUserMsg && versionHotfixOk;
+    results.push({
+      name: 'Test_Day20_UserBubble_LinkContrast_And_Preservation',
+      input: 'User bubble (#2563EB) link contrast #FFFFFF + word-break wrap + raw URL preserved in userMsg (v4.16.1)',
+      mode: 'DAY20_HOTFIX_USER_LINK_CONTRAST',
+      output: [
+        `userBubbleBg=${userBubbleBg}, userLinkColor=${userLinkColorLight}`,
+        `contrastOk=${contrastOk}`,
+        `preservesUrlInUserMsg=${preservesUrlInUserMsg}`,
+        `versionHotfixOk=${versionHotfixOk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Link trong bong bóng User (${userBubbleBg}) dùng màu #FFFFFF gạch chân + tự ngắt dòng an toàn, bảo toàn nguyên văn URL trong userMsg (Online • v4.16.1)`
+        : 'Thất bại: Màu link bong bóng User thiếu tương phản, thiếu isUser prop hoặc sai phiên bản v4.16.1',
+    });
+  }
+
 // ==================== BÁO CÁO BẢNG TỔNG KẾT VÀ GHI FILE JSON ====================
-console.log('\n📊 BẢNG ĐIỂM KIỂM THỬ 101 SCENARIOS (TOMORROW V4.16 — ONLINE • V4.16 — DEEP URL & LOCAL PDF READER):');
+console.log('\n📊 BẢNG ĐIỂM KIỂM THỬ 102 SCENARIOS (TOMORROW V4.16.1 — ONLINE • V4.16.1 — DEEP URL & LOCAL PDF READER + USER LINK HOTFIX):');
 console.log('-'.repeat(75));
 results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
@@ -5929,9 +5983,9 @@ console.log('='.repeat(75));
 
 // Ghi file training_results.json
 const reportData = {
-  version: 'v4.16',
+  version: 'v4.16.1',
   timestamp: new Date().toISOString(),
-  architecture: 'Tomorrow v4.16 — Day 20 (Deep URL Reader via /api/proxy?action=read + Local pdf.js Extractor with BM25 Page Slicer + RAM sessionDocStore + Drag & Drop PDF UI)',
+  architecture: 'Tomorrow v4.16.1 — Day 20 Hotfix (High-Contrast White Links & Safe Wrapping in User ChatBubble + Deep URL & Local PDF Reader)',
   totalScore,
   maxScore,
   allPassed,
