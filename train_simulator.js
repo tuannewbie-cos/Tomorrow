@@ -5488,7 +5488,7 @@ async function runAllTests() {
 
     const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
-    const versionOk = /Online • v4\.(15|16(\.1)?|17)/.test(appSource);
+    const versionOk = /Online • v4\.(15|16(\.1)?|17|18)/.test(appSource);
     const paletteOk = paletteSource.includes('act-deep-research') && paletteSource.includes('onTriggerDeepResearch');
 
     const passed = prevAllPassed && budgetOk && functionCountOk && versionOk && paletteOk;
@@ -5795,7 +5795,7 @@ async function runAllTests() {
 
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(16(\.1)?|17)/.test(appSource) &&
+      /Online • v4\.(16(\.1)?|17|18)/.test(appSource) &&
       paletteSource.includes('act-pdf-reader') &&
       fs.existsSync(path.join(__dirname, 'public/pdf.worker.min.mjs'));
 
@@ -5853,7 +5853,7 @@ async function runAllTests() {
       extracted[0] === 'https://arxiv.org/abs/1706.03762' &&
       rawSample.includes(extracted[0]);
 
-    const versionHotfixOk = /Online • v4\.(16\.1|17)/.test(appSrc);
+    const versionHotfixOk = /Online • v4\.(16\.1|17|18)/.test(appSrc);
     const passed = contrastOk && preservesUrlInUserMsg && versionHotfixOk;
     results.push({
       name: 'Test_Day20_UserBubble_LinkContrast_And_Preservation',
@@ -6172,7 +6172,7 @@ async function runAllTests() {
     const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const versionAndUiOk =
-      appSource.includes('Online • v4.17') &&
+      /Online • v4\.(17|18)/.test(appSource) &&
       paletteSource.includes('act-morning-briefing') &&
       fs.existsSync(path.join(__dirname, 'components/MorningBriefingCard.tsx'));
 
@@ -6196,8 +6196,322 @@ async function runAllTests() {
     });
   }
 
+  // ==================== BỘ KIỂM THỬ NGÀY 22: QUANT CALCULATOR ENGINE (V4.18) ====================
+  const quantCalc = loadTsModule(path.join(__dirname, 'services/quantCalculatorService.ts'));
+  const quantRouter = loadTsModule(path.join(__dirname, 'services/quantIntentRouter.ts'));
+
+  // TEST 108: Test_Day22_Compound_And_DCA_Precision
+  {
+    const comp = quantCalc.calculateCompoundInterest({
+      principal: 100_000_000,
+      annualRatePct: 8,
+      years: 10,
+      compoundingPerYear: 12,
+      inflationRatePct: 3,
+      currency: 'VND',
+    });
+    const compOk =
+      comp.ok &&
+      Math.abs(comp.futureValue - 221964023.45) < 1 &&
+      comp.realFutureValue > 0 &&
+      comp.realFutureValue < comp.futureValue &&
+      comp.yearlyBreakdown.length > 0;
+
+    const dca = quantCalc.calculateDca({
+      initialPrincipal: 0,
+      periodicContribution: 2_000_000,
+      contributionsPerYear: 12,
+      annualRatePct: 12,
+      years: 5,
+      contributeAtBeginning: false,
+      currency: 'VND',
+    });
+    const dcaOk = dca.ok && Math.abs(dca.finalValue - 163339339.71) < 1 && dca.totalContributed === 120_000_000;
+
+    const dcaZero = quantCalc.calculateDca({
+      initialPrincipal: 0,
+      periodicContribution: 2_000_000,
+      contributionsPerYear: 12,
+      annualRatePct: 0,
+      years: 5,
+      contributeAtBeginning: false,
+      currency: 'VND',
+    });
+    const dcaZeroOk = dcaZero.ok && dcaZero.finalValue === 120_000_000 && dcaZero.totalProfit === 0;
+
+    const roundOk = quantCalc.roundTo(0.1 + 0.2, 2) === 0.3;
+
+    const passed = compOk && dcaOk && dcaZeroOk && roundOk;
+    results.push({
+      name: 'Test_Day22_Compound_And_DCA_Precision',
+      input: 'Compound(100M,8%,10y,12/y) + DCA(2M/m,12%,5y) + DCA(0%) + roundTo(0.1+0.2)',
+      mode: 'DAY22_COMPOUND_DCA_PRECISION',
+      output: [
+        `compFV=${comp.futureValue} (expected ~221964023.45)`,
+        `dcaFV=${dca.finalValue} (expected ~163339339.71)`,
+        `dcaZeroFV=${dcaZero.finalValue}`,
+        `roundOk=${roundOk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Lãi kép=${comp.futureValue} (sai số <1₫), DCA=${dca.finalValue} (sai số <1₫), DCA 0%=${dcaZero.finalValue}, chống lỗi IEEE-754 chuẩn`
+        : 'Thất bại: Sai lệch công thức Lãi kép, DCA hoặc nhánh lãi suất 0%',
+    });
+  }
+
+  // TEST 109: Test_Day22_NPV_IRR_And_DCF_Guards
+  {
+    const npv = quantCalc.calculateNpv({
+      discountRatePct: 10,
+      cashFlows: [-1000, 400, 400, 400],
+      currency: 'USD',
+    });
+    const npvOk = npv.ok && Math.abs(npv.npv - -5.26) < 0.02 && npv.verdict === 'REJECT' && npv.profitabilityIndex !== null;
+
+    const irr = quantCalc.calculateIrr({ cashFlows: [-1000, 400, 400, 400] });
+    const irrOk = irr.ok && irr.irrPct !== null && Math.abs(irr.irrPct - 9.701) < 0.02;
+
+    const irrNoSign = quantCalc.calculateIrr({ cashFlows: [-100, -50] });
+    const irrGuardOk = !irrNoSign.ok && irrNoSign.error === 'NO_SIGN_CHANGE' && irrNoSign.irrPct === null;
+
+    const dcfValid = quantCalc.calculateDcf({
+      baseFcf: 100_000_000_000,
+      growthRatePct: 12,
+      projectionYears: 5,
+      waccPct: 10,
+      terminalGrowthPct: 3,
+      netDebt: 50_000_000_000,
+      currency: 'VND',
+    });
+    const dcfValidOk =
+      dcfValid.ok &&
+      dcfValid.enterpriseValue > 0 &&
+      dcfValid.equityValue === quantCalc.roundTo(dcfValid.enterpriseValue - 50_000_000_000, 2) &&
+      dcfValid.sensitivityMatrix.length === 3 &&
+      dcfValid.sensitivityMatrix[0].length === 3;
+
+    const dcfInvalid = quantCalc.calculateDcf({
+      baseFcf: 100_000_000_000,
+      growthRatePct: 10,
+      projectionYears: 5,
+      waccPct: 8,
+      terminalGrowthPct: 8,
+      currency: 'VND',
+    });
+    const dcfGuardOk = !dcfInvalid.ok && dcfInvalid.error === 'TERMINAL_GROWTH_MUST_BE_LESS_THAN_WACC';
+
+    const passed = npvOk && irrOk && irrGuardOk && dcfValidOk && dcfGuardOk;
+    results.push({
+      name: 'Test_Day22_NPV_IRR_And_DCF_Guards',
+      input: 'NPV/IRR([-1000,400,400,400],10%) + IRR([-100,-50]) + DCF valid 3x3 + DCF(g>=WACC) guard',
+      mode: 'DAY22_NPV_IRR_DCF_GUARDS',
+      output: [
+        `npv=${npv.npv} (${npv.verdict})`,
+        `irr=${irr.irrPct}% (${irr.method})`,
+        `irrGuard=${irrNoSign.error}`,
+        `dcfEV=${dcfValid.enterpriseValue}, matrix=${dcfValid.sensitivityMatrix.length}x${dcfValid.sensitivityMatrix[0]?.length}`,
+        `dcfGuard=${dcfInvalid.error}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `NPV=${npv.npv}, IRR=${irr.irrPct}%, chặn NO_SIGN_CHANGE & TERMINAL_GROWTH_MUST_BE_LESS_THAN_WACC an toàn, ma trận độ nhạy DCF 3x3 chuẩn`
+        : 'Thất bại: Sai kết quả NPV/IRR/DCF hoặc thiếu rào chắn toán học',
+    });
+  }
+
+  // TEST 110: Test_Day22_Loan_3Modes_And_CurrencyCrossRate
+  {
+    const loanAnnuity = quantCalc.calculateLoan({
+      principal: 120_000_000,
+      annualRatePct: 12,
+      termMonths: 12,
+      method: 'annuity',
+      currency: 'VND',
+    });
+    const loanDeclining = quantCalc.calculateLoan({
+      principal: 120_000_000,
+      annualRatePct: 12,
+      termMonths: 12,
+      method: 'declining_principal',
+      currency: 'VND',
+    });
+    const loanFlat = quantCalc.calculateLoan({
+      principal: 120_000_000,
+      annualRatePct: 12,
+      termMonths: 12,
+      method: 'flat',
+      currency: 'VND',
+    });
+
+    const loanOk =
+      loanAnnuity.ok &&
+      loanDeclining.ok &&
+      loanFlat.ok &&
+      loanFlat.totalInterest === 14_400_000 &&
+      loanFlat.totalInterest > loanAnnuity.totalInterest &&
+      loanAnnuity.totalInterest > loanDeclining.totalInterest &&
+      loanFlat.effectiveAnnualRatePct > 21;
+
+    const fxValid = quantCalc.convertCurrencyAmount({
+      amount: 100,
+      fromCurrency: 'EUR',
+      toCurrency: 'VND',
+      ratesToUsd: { USD: 1, EUR: 0.92, VND: 25400 },
+      rateSource: 'open.er-api.com',
+    });
+    const expectedVnd = Math.round((100 / 0.92) * 25400);
+    const fxValidOk = fxValid.ok && Math.abs(fxValid.convertedAmount - expectedVnd) <= 1;
+
+    const fxInvalid = quantCalc.convertCurrencyAmount({
+      amount: 100,
+      fromCurrency: 'ZZZ',
+      toCurrency: 'VND',
+      ratesToUsd: { USD: 1, EUR: 0.92, VND: 25400 },
+    });
+    const fxInvalidOk = !fxInvalid.ok && fxInvalid.error === 'UNSUPPORTED_CURRENCY';
+
+    const passed = loanOk && fxValidOk && fxInvalidOk;
+    results.push({
+      name: 'Test_Day22_Loan_3Modes_And_CurrencyCrossRate',
+      input: 'Loan(120M,12m,12%) 3 modes + FX EUR->VND cross rate + unknown currency guard',
+      mode: 'DAY22_LOAN_3MODES_FX',
+      output: [
+        `decliningInt=${loanDeclining.totalInterest}`,
+        `annuityInt=${loanAnnuity.totalInterest}`,
+        `flatInt=${loanFlat.totalInterest}, flatEAR=${loanFlat.effectiveAnnualRatePct}%`,
+        `fx100EUR=${fxValid.convertedAmount} VND`,
+        `fxInvalid=${fxInvalid.error}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Lãi vay 3 chế độ chính xác (Flat lãi=${loanFlat.totalInterest}, EAR=${loanFlat.effectiveAnnualRatePct}% > 21%), quy đổi chéo EUR->VND=${fxValid.convertedAmount} ₫ & chặn mã lạ chuẩn`
+        : 'Thất bại: Sai thứ tự lãi vay 3 chế độ, EAR lãi phẳng hoặc quy đổi chéo tiền tệ',
+    });
+  }
+
+  // TEST 111: Test_Day22_Vietnamese_NL_Parser_And_Exclusion
+  {
+    const moneyOk =
+      quantCalc.parseVietnameseMoney('500k') === 500_000 &&
+      quantCalc.parseVietnameseMoney('1,5tr') === 1_500_000 &&
+      quantCalc.parseVietnameseMoney('2.5 tỷ') === 2_500_000_000 &&
+      quantCalc.parseVietnameseMoney('10.000.000') === 10_000_000;
+
+    const pComp = quantRouter.detectAndParseQuantQuery('gửi 100tr lãi kép 7%/năm trong 10 năm');
+    const pDca = quantRouter.detectAndParseQuantQuery('mỗi tháng góp 2tr lãi 10%/năm trong 5 năm được bao nhiêu');
+    const pNpv = quantRouter.detectAndParseQuantQuery('tính NPV và IRR dòng tiền -500tr, 150tr, 200tr, 250tr chiết khấu 10%');
+    const pDcf = quantRouter.detectAndParseQuantQuery('định giá DCF FCF 100 tỷ tăng trưởng 12% 5 năm WACC 10% terminal 3%');
+    const pLoan = quantRouter.detectAndParseQuantQuery('vay 500tr 5 năm lãi 9%/năm dư nợ giảm dần');
+    const pFx = quantRouter.detectAndParseQuantQuery('đổi 250 USD sang VND');
+
+    const parseAllOk =
+      pComp?.kind === 'ready' && pComp.calculator === 'compound' &&
+      pDca?.kind === 'ready' && pDca.calculator === 'dca' &&
+      pNpv?.kind === 'ready' && pNpv.calculator === 'npv' && pNpv.alsoComputeIrr === true &&
+      pDcf?.kind === 'ready' && pDcf.calculator === 'dcf' &&
+      pLoan?.kind === 'ready' && pLoan.calculator === 'loan' && pLoan.params.method === 'declining_principal' &&
+      pFx?.kind === 'ready' && pFx.calculator === 'currency' && pFx.params.amount === 250;
+
+    const exConcept = quantRouter.detectAndParseQuantQuery('NPV là gì?');
+    const exCode = quantRouter.detectAndParseQuantQuery('viết hàm tính IRR bằng Python');
+    const exShort = quantRouter.detectAndParseQuantQuery('yo');
+    const exclusionOk = exConcept === null && exCode === null && exShort === null;
+
+    const pipeRes = await quantRouter.runLocalQuantPipeline(
+      'tính NPV và IRR dòng tiền -500tr, 150tr, 200tr, 250tr chiết khấu 10%'
+    );
+    const sliceOk =
+      Boolean(pipeRes?.promptSlice) &&
+      pipeRes.promptSlice.includes('[QUANT_ENGINE_RESULT:') &&
+      pipeRes.promptSlice.length <= 1400;
+
+    const passed = moneyOk && parseAllOk && exclusionOk && sliceOk;
+    results.push({
+      name: 'Test_Day22_Vietnamese_NL_Parser_And_Exclusion',
+      input: 'parseVietnameseMoney + 6+1 NL queries + exclusion ("NPV là gì?", "viết hàm IRR", "yo") + slice <= 1400',
+      mode: 'DAY22_NL_PARSER_EXCLUSION',
+      output: [
+        `moneyOk=${moneyOk}`,
+        `parseAllOk=${parseAllOk}`,
+        `exclusionOk=${exclusionOk}`,
+        `sliceLen=${pipeRes?.promptSlice?.length || 0} (<=1400)`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Parser tiền Việt & 7 mô hình NL bắt trúng 100%, loại trừ tuyệt đối câu hỏi khái niệm/code/xã giao, slice=${pipeRes?.promptSlice?.length} ký tự (<= 1400)`
+        : 'Thất bại: Sai parser tiền Việt, bắt nhầm câu loại trừ hoặc vượt giới hạn 1400 ký tự',
+    });
+  }
+
+  // TEST 112: Test_Day22_PromptBudget_StorageKeys_And_4ServerlessSlots
+  {
+    const prev107Passed = results.slice(0, 107).every((r) => r.passed);
+    const words = (aiService.SYSTEM_INSTRUCTION || '').trim().split(/\s+/).filter(Boolean);
+    const wordCount = words.length;
+    const budgetOk = wordCount > 0 && wordCount < 450;
+
+    const chatStorageSrc = fs.readFileSync(path.join(__dirname, 'storage/chatStorage.ts'), 'utf8');
+    const notebookStorageSrc = fs.readFileSync(path.join(__dirname, 'storage/notebookStorage.ts'), 'utf8');
+    const themeSrc = fs.readFileSync(path.join(__dirname, 'constants/theme.ts'), 'utf8');
+    const quotaSrc = fs.readFileSync(path.join(__dirname, 'services/quotaShield.ts'), 'utf8');
+    const quantCalcSrc = fs.readFileSync(path.join(__dirname, 'services/quantCalculatorService.ts'), 'utf8');
+    const quantRouterSrc = fs.readFileSync(path.join(__dirname, 'services/quantIntentRouter.ts'), 'utf8');
+    const storageKeysOk =
+      chatStorageSrc.includes("'CHAT_SESSIONS_V2'") &&
+      chatStorageSrc.includes("'USER_MEMORY_PROFILE_V1'") &&
+      themeSrc.includes("'TOMORROW_THEME_MODE'") &&
+      quotaSrc.includes("'TOMORROW_QUOTA_STATS_V1'") &&
+      notebookStorageSrc.includes("'TOMORROW_NOTEBOOKS_V1'") &&
+      !quantCalcSrc.includes('AsyncStorage') &&
+      !quantRouterSrc.includes('AsyncStorage');
+
+    const apiFiles = fs
+      .readdirSync(path.join(__dirname, 'api'))
+      .filter((f) => f.endsWith('.js') && !f.startsWith('_'))
+      .sort();
+    const serverlessOk =
+      apiFiles.length === 5 &&
+      apiFiles.includes('proxy.js') &&
+      apiFiles.includes('search.js') &&
+      apiFiles.includes('news.js') &&
+      apiFiles.includes('market.js') &&
+      apiFiles.includes('research.js');
+
+    const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
+    const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
+    const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
+    const versionAndUiOk =
+      appSource.includes('Online • v4.18') &&
+      paletteSource.includes('act-quant-calculator') &&
+      fs.existsSync(path.join(__dirname, 'components/QuantCalculatorModal.tsx')) &&
+      bubbleSource.includes('message.quantMeta');
+
+    const passed = prev107Passed && budgetOk && storageKeysOk && serverlessOk && versionAndUiOk;
+    results.push({
+      name: 'Test_Day22_PromptBudget_StorageKeys_And_4ServerlessSlots',
+      input: 'Regression 107/107 + SYSTEM_INSTRUCTION < 450 từ + 5 khóa AsyncStorage + 0 endpoint mới trong ./api/ + Online • v4.18',
+      mode: 'DAY22_BUDGET_KEYS_SLOTS',
+      output: [
+        `prev107Passed=${prev107Passed}`,
+        `SYSTEM_INSTRUCTION=${wordCount} words (< 450)`,
+        `storageKeysOk=${storageKeysOk}`,
+        `apiFiles=${JSON.stringify(apiFiles)} (${apiFiles.length}/12, 0 new)`,
+        `versionAndUiOk=${versionAndUiOk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Hồi quy 107/107 PASS, SYSTEM_INSTRUCTION ${wordCount} từ (< 450), 5 khóa AsyncStorage bất biến, 0 endpoint mới (${apiFiles.length}/12), Online • v4.18 & QuantCalculatorModal sẵn sàng`
+        : 'Thất bại: Vi phạm hồi quy 107 test cũ, ngân sách prompt, 5 khóa storage, số serverless function hoặc thiếu v4.18',
+    });
+  }
+
 // ==================== BÁO CÁO BẢNG TỔNG KẾT VÀ GHI FILE JSON ====================
-console.log('\n📊 BẢNG ĐIỂM KIỂM THỬ 107 SCENARIOS (TOMORROW V4.17 — ONLINE • V4.17 — MORNING BRIEFING HUD 0-TOKEN):');
+console.log('\n📊 BẢNG ĐIỂM KIỂM THỬ 112 SCENARIOS (TOMORROW V4.18 — ONLINE • V4.18 — QUANT CALCULATOR ENGINE):');
 console.log('-'.repeat(75));
 results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
@@ -6300,10 +6614,20 @@ console.log('='.repeat(75));
 
 console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 21 (MORNING BRIEFING HUD 0-TOKEN — V4.17):');
 console.log('='.repeat(75));
-const day21Results = results.slice(102);
+const day21Results = results.slice(102, 107);
 day21Results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
   console.log(`${icon} [DAY21  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
+  console.log(`   Chi tiết: ${r.details}`);
+});
+console.log('='.repeat(75));
+
+console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 22 (QUANT CALCULATOR ENGINE — V4.18):');
+console.log('='.repeat(75));
+const day22Results = results.slice(107);
+day22Results.forEach((r, idx) => {
+  const icon = r.passed ? '✅' : '❌';
+  console.log(`${icon} [DAY22  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
   console.log(`   Chi tiết: ${r.details}`);
 });
 console.log('='.repeat(75));
@@ -6317,9 +6641,9 @@ console.log('='.repeat(75));
 
 // Ghi file training_results.json
 const reportData = {
-  version: 'v4.17',
+  version: 'v4.18',
   timestamp: new Date().toISOString(),
-  architecture: 'Tomorrow v4.17 — Day 21 (0-Token Parallel Morning Briefing HUD, Personalized Watchlist & Pending Tasks, Deep URL & Session Handoffs)',
+  architecture: 'Tomorrow v4.18 — Day 22 (Pure TypeScript Quant Calculator Engine, NL Anti-Hallucination Router, 0-Token Cmd+K Modal)',
   totalScore,
   maxScore,
   allPassed,
@@ -6334,6 +6658,7 @@ const reportData = {
   day19Scenarios: day19Results,
   day20Scenarios: day20Results,
   day21Scenarios: day21Results,
+  day22Scenarios: day22Results,
   liveEvaluations: liveEvaluations.length > 0 ? liveEvaluations : undefined,
 };
 

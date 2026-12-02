@@ -31,6 +31,7 @@ import {
   TrendingUp,
   Microscope,
   FileText,
+  Calculator,
 } from 'lucide-react-native';
 import { ChatSession, UserMemoryProfile } from '../types/chat';
 import { ThemeColors, ThemeMode } from '../constants/theme';
@@ -66,6 +67,7 @@ export interface CommandPaletteProps {
   onTriggerDeepResearch?: () => void;
   onTriggerPdfReader?: () => void;
   onTriggerMorningBriefing?: () => void;
+  onOpenQuantCalculator?: () => void;
   isSplitPanes?: boolean;
   theme: ThemeColors;
   themeMode: ThemeMode;
@@ -98,6 +100,7 @@ export interface PaletteItem {
     | 'deep_research'
     | 'pdf_reader'
     | 'morning_briefing'
+    | 'quant_calculator'
     | 'recall_turn';
   sessionId?: string;
   notebookId?: string;
@@ -179,6 +182,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onTriggerDeepResearch,
   onTriggerPdfReader,
   onTriggerMorningBriefing,
+  onOpenQuantCalculator,
   isSplitPanes = false,
   theme,
   themeMode,
@@ -357,6 +361,19 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         },
       },
       {
+        id: 'act-quant-calculator',
+        type: 'action',
+        title: '🧮 Máy tính Tài chính Định lượng (Quant Engine)',
+        subtitle: 'Lãi kép, DCA, NPV, IRR, DCF, Lãi vay 3 chế độ & Quy đổi tiền tệ thực (0-token)',
+        badge: 'Quant',
+        iconType: 'quant_calculator',
+        group: 'actions',
+        action: () => {
+          onClose();
+          onOpenQuantCalculator?.();
+        },
+      },
+      {
         id: 'act-news-radar',
         type: 'action',
         title: '📡 Quét Tin tức Thế giới & VN (News Radar)',
@@ -422,7 +439,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         },
       },
     ],
-    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
+    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
   );
 
   // Nhóm Các Phiên Gần Đây (hiển thị khi chưa tìm kiếm)
@@ -789,6 +806,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         return <FileText size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'morning_briefing':
         return <Sun size={16} color={isSelected ? activeColor : '#F59E0B'} />;
+      case 'quant_calculator':
+        return <Calculator size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'recall_turn':
         return <Clock size={15} color={isSelected ? activeColor : theme.textSecondary} />;
       case 'session':

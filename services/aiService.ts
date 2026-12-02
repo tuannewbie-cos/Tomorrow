@@ -1,4 +1,4 @@
-import { ChatMessage, EmotionData, UserMemoryProfile, WebSource, UserMemoryVault, StructuredMemoryVault, ChatSession } from '../types/chat';
+import { ChatMessage, EmotionData, UserMemoryProfile, WebSource, UserMemoryVault, StructuredMemoryVault, ChatSession, QuantMessageMeta } from '../types/chat';
 import { Notebook } from '../storage/notebookStorage';
 import { JarvisIntent, ConversationState } from '../types/jarvis';
 import {
@@ -91,6 +91,12 @@ import {
   clearSessionDocuments,
   buildDeepReaderPromptSlice,
 } from './deepReaderService';
+import {
+  runLocalQuantPipeline,
+  detectAndParseQuantQuery,
+  buildQuantPromptSlice,
+  QuantPipelineResult,
+} from './quantIntentRouter';
 
 export {
   isPlaceholderOrNoiseTitle,
@@ -152,6 +158,9 @@ export {
   saveSessionDocument,
   getSessionDocuments,
   clearSessionDocuments,
+  runLocalQuantPipeline,
+  detectAndParseQuantQuery,
+  buildQuantPromptSlice,
   buildDeepReaderPromptSlice,
 };
 import { recordApiUsage, setOpenAICircuitBreakerState } from './quotaShield';
@@ -444,6 +453,7 @@ export interface AIResponsePayload {
   searchQuery?: string;
   isWebSearched?: boolean;
   isCancelled?: boolean;
+  quantMeta?: QuantMessageMeta;
   // Các trường tương thích ngược nếu module cũ có tham chiếu
   reply?: string;
   emotion?: EmotionData;
@@ -3767,12 +3777,26 @@ async function doSendMessageToTomorrow(
     }
     const hasBriefingContext = Boolean(effectiveBriefingTag);
 
-    // 0. TRA CỨU WEB THỜI GIAN THỰC (Nếu cần hoặc người dùng ép buộc; bỏ qua nếu DEEP_READER hoặc Morning Briefing đã xử lý trọn vẹn)
+    // 0D. ĐỘNG CƠ TÀI CHÍNH ĐỊNH LƯỢNG CỤC BỘ (Ngày 22 — Quant Calculator Engine 0-Hallucination)
+    // Chạy trước Web Search (bỏ qua nếu đang đọc PDF/URL, Briefing hoặc câu quá ngắn)
+    let quantPipelineResult: QuantPipelineResult | null = null;
+    if (!isDeepReaderTurn && !attachedPdf && !hasBriefingContext && userText.trim().length >= 8) {
+      try {
+        quantPipelineResult = await runLocalQuantPipeline(userText);
+      } catch (e: any) {
+        console.warn('[QuantEngine] Lỗi bộ định tuyến định lượng cục bộ:', e?.message || e);
+      }
+    }
+    const hasQuantContext = Boolean(quantPipelineResult && quantPipelineResult.matched);
+
+    // 0. TRA CỨU WEB THỜI GIAN THỰC (Nếu cần hoặc người dùng ép buộc; bỏ qua nếu DEEP_READER, Quant Engine hoặc Morning Briefing đã xử lý trọn vẹn)
     let webSearchContext: any = { searched: false, query: '', formattedContext: '', sources: [] };
-    const shouldSkipExternalWeb = isDeepReaderTurn && !deepRoute.alsoNeedsExternalWeb && !forceWebSearch;
+    const shouldSkipExternalWeb =
+      (isDeepReaderTurn && !deepRoute.alsoNeedsExternalWeb && !forceWebSearch) ||
+      (hasQuantContext && !forceWebSearch);
     const needsWebSearch =
       !shouldSkipExternalWeb &&
-      (shouldTriggerWebSearch(userText, forceWebSearch, hasBriefingContext) || shouldSearchForQuote);
+      (shouldTriggerWebSearch(userText, forceWebSearch, hasBriefingContext, hasQuantContext) || shouldSearchForQuote);
 
     if (needsWebSearch) {
       try {
@@ -3898,6 +3922,11 @@ async function doSendMessageToTomorrow(
       directive.dynamicMaxTokens = Math.max(directive.dynamicMaxTokens, 1400);
       directive.temperature = Math.min(directive.temperature ?? 0.35, 0.35);
       directive.intentMode = 'EXPERT_JARVIS';
+    } else if (hasQuantContext) {
+      directive.dynamicMaxTokens = Math.max(directive.dynamicMaxTokens, 1600);
+      directive.temperature = Math.min(directive.temperature ?? 0.25, 0.25);
+      directive.intentMode = 'EXPERT_JARVIS';
+      directive.domain = 'FINANCE_QUANT';
     }
 
     const dualPersona = isDeepReaderTurn
@@ -3922,6 +3951,16 @@ async function doSendMessageToTomorrow(
           chrono,
           hasImage,
           userText,
+        })
+      : hasQuantContext
+      ? resolveDualPersona({
+          intentMode: 'EXPERT_JARVIS',
+          expertDomain: 'FINANCE_QUANT',
+          psychProfile: directive.psych,
+          chrono,
+          hasImage,
+          userText,
+          outputFormat: 'TABLE',
         })
       : quotedMatch && directive.dualPersona?.persona !== 'JARVIS_LAB'
         ? resolveDualPersona({
@@ -4010,8 +4049,12 @@ async function doSendMessageToTomorrow(
     const briefingPrefix = effectiveBriefingTag
       ? `${effectiveBriefingTag}\n[BRIEFING_RULE: Trả lời ngắn gọn, sắc bén theo đúng dữ liệu trong [MORNING_BRIEFING_CONTEXT] (tối đa 3 gạch đầu dòng nếu là nhận định tổng hợp), tuyệt đối không bịa thêm số liệu.]\n\n`
       : '';
+    const quantPrefix =
+      hasQuantContext && quantPipelineResult?.promptSlice
+        ? `${quantPipelineResult.promptSlice}\n[QUANT_RULE: Trả lời trọn vẹn trong ĐÚNG 1 bong bóng sạch sẽ (mảng "replies" có đúng 1 phần tử). Giữ chính xác tuyệt đối mọi con số trong [QUANT_ENGINE_RESULT].]\n\n`
+        : '';
 
-    let finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${briefingPrefix}${quotePrefix}${userText}\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
+    let finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${briefingPrefix}${quantPrefix}${quotePrefix}${userText}\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
     if (isDeepReaderTurn && deepReaderSlice.formattedContext) {
       const extraWebBlock =
         webSearchContext.searched && webSearchContext.formattedContext
@@ -4198,10 +4241,15 @@ async function doSendMessageToTomorrow(
             parsed.memoryUpdate = updateProfileWithVault(userMemory, updatedVault);
           }
           attachPsychStateMemory(parsed);
+          if (quantPipelineResult?.quantMeta) {
+            parsed.quantMeta = quantPipelineResult.quantMeta;
+          }
           if (webSearchContext.searched) {
             parsed.sources = webSearchContext.sources;
             parsed.searchQuery = webSearchContext.query;
             parsed.isWebSearched = true;
+          } else if (quantPipelineResult?.sources && quantPipelineResult.sources.length > 0) {
+            parsed.sources = quantPipelineResult.sources;
           }
           return parsed;
         }
@@ -4298,6 +4346,9 @@ async function doSendMessageToTomorrow(
             parsed.memoryUpdate = updateProfileWithVault(userMemory, updatedVault);
           }
           attachPsychStateMemory(parsed);
+          if (quantPipelineResult?.quantMeta) {
+            parsed.quantMeta = quantPipelineResult.quantMeta;
+          }
           if (webSearchContext.searched) {
             const allSources = [...(webSearchContext.sources || [])];
             if (rawRes.groundingSources && rawRes.groundingSources.length > 0) {
@@ -4306,6 +4357,8 @@ async function doSendMessageToTomorrow(
             parsed.sources = allSources.slice(0, isLiveMarketData ? 6 : 4);
             parsed.searchQuery = webSearchContext.query;
             parsed.isWebSearched = true;
+          } else if (quantPipelineResult?.sources && quantPipelineResult.sources.length > 0) {
+            parsed.sources = quantPipelineResult.sources;
           }
           return parsed;
         }

@@ -51,6 +51,7 @@ import {
   MorningBriefingPayload,
 } from './services/morningBriefingService';
 import { ChatBubble } from './components/ChatBubble';
+import { QuantCalculatorModal } from './components/QuantCalculatorModal';
 import { ColdGreeting } from './components/ColdGreeting';
 import { TomorrowGlyph, getTimeBasedGreeting } from './components/TomorrowGlyph';
 import { PromptBox, PromptBoxRef, PendingPdfState } from './components/PromptBox';
@@ -831,6 +832,7 @@ export default function App() {
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(width >= 768);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState<boolean>(false);
   const [isMemoryVaultOpen, setIsMemoryVaultOpen] = useState<boolean>(false);
+  const [isQuantModalOpen, setIsQuantModalOpen] = useState<boolean>(false);
   const [isBackupRestoreOpen, setIsBackupRestoreOpen] = useState<boolean>(false);
 
   // HỆ THỐNG SỔ GHI CHÚ (NOTEBOOKS) VÀ WORKSPACE ĐA TAB
@@ -1791,6 +1793,7 @@ export default function App() {
           jarvisIntent: aiResponse.jarvis_intent,
           sources: isLastReply ? aiResponse.sources : undefined,
           searchQuery: isLastReply ? aiResponse.searchQuery : undefined,
+          quantMeta: index === 0 ? aiResponse.quantMeta : undefined,
         };
 
         currentHistory = [...currentHistory, aiMsg];
@@ -2764,7 +2767,7 @@ export default function App() {
               <Text style={[styles.headerTitle, { color: themeMode === 'dark' ? '#FFFFFF' : '#09090B' }]}>Tomorrow</Text>
               <View style={[styles.liveBadge, { backgroundColor: theme.liveBadgeBg }]}>
                 <Dot size={18} color={theme.liveBadgeText} />
-                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.17</Text>
+                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.18</Text>
               </View>
             </View>
           </View>
@@ -3000,6 +3003,7 @@ export default function App() {
           onToggleSplitPanes={handleToggleSplitPanes}
           onOpenMemoryVault={() => setIsMemoryVaultOpen(true)}
           onOpenBackupRestore={() => setIsBackupRestoreOpen(true)}
+          onOpenQuantCalculator={() => setIsQuantModalOpen(true)}
           onTriggerMorningBriefing={() => {
             setIsCommandPaletteOpen(false);
             const targetId = activePaneIdRef.current || panesRef.current[0]?.id || 'pane-1';
@@ -3048,6 +3052,17 @@ export default function App() {
           theme={theme}
           themeMode={themeMode}
           onRestoreComplete={handleBackupRestoreComplete}
+        />
+
+        {/* Modal Máy tính Tài chính Định lượng 0-token (Ngày 22) */}
+        <QuantCalculatorModal
+          visible={isQuantModalOpen}
+          onClose={() => setIsQuantModalOpen(false)}
+          theme={theme}
+          themeMode={themeMode}
+          onAnalyzeQuantResult={(promptText) => {
+            handleSendMessage(promptText);
+          }}
         />
 
         {/* Modal Quản lý Hồ sơ Tri thức Đa chiều (Memory Vault) */}

@@ -31,6 +31,12 @@ export interface ChatAttachmentMeta {
   url?: string;
 }
 
+export interface QuantMessageMeta {
+  calculator: 'compound' | 'dca' | 'npv' | 'irr' | 'dcf' | 'loan' | 'currency';
+  headline: string;
+  verified: true;
+}
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'model';
@@ -49,6 +55,7 @@ export interface ChatMessage {
   quotedMessageId?: string;
   attachmentMeta?: ChatAttachmentMeta;
   briefingPayload?: MorningBriefingPayload;
+  quantMeta?: QuantMessageMeta;
 }
 
 export interface StudySubject {

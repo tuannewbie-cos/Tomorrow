@@ -23,6 +23,16 @@ interface ChatBubbleProps {
   isRefreshingBriefing?: boolean;
 }
 
+const QUANT_CALCULATOR_LABELS: Record<string, string> = {
+  compound: 'Lãi kép',
+  dca: 'DCA',
+  npv: 'NPV',
+  irr: 'IRR',
+  dcf: 'DCF',
+  loan: 'Lãi vay',
+  currency: 'Quy đổi tiền tệ',
+};
+
 const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
   message,
   paneId = 'pane-1',
@@ -201,6 +211,19 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
             onOpenSession={onOpenSession}
             onAskJarvisCommentary={onAskJarvisCommentary}
           />
+        ) : null}
+
+        {/* Dòng xác thực đơn sắc siêu mảnh cho Quant Engine cục bộ (Ngày 22) */}
+        {isAI && !hasBriefingCard && message.quantMeta?.verified ? (
+          <Text
+            style={[
+              styles.quantVerifiedLine,
+              { color: theme.textMuted },
+            ]}
+            numberOfLines={1}
+          >
+            {`✓ Đã tính cục bộ • Quant Engine (${QUANT_CALCULATOR_LABELS[message.quantMeta.calculator] || message.quantMeta.calculator})`}
+          </Text>
         ) : null}
 
         {/* Nội dung tin nhắn Rich Markdown (Code Blocks, Data Tables, Math, Headings, Links, Lists) */}
@@ -420,5 +443,11 @@ const styles = StyleSheet.create({
   sourceDomain: {
     fontSize: 11,
     marginLeft: 3,
+  },
+  quantVerifiedLine: {
+    fontSize: 11,
+    fontWeight: '500',
+    letterSpacing: 0.1,
+    marginBottom: 6,
   },
 });

@@ -136,9 +136,15 @@ export function isAcademicOrCodeQuery(text: string): boolean {
 export function shouldTriggerWebSearch(
   userText: string,
   forceSearch: boolean = false,
-  hasBriefingContext: boolean = false
+  hasBriefingContext: boolean = false,
+  hasQuantContext: boolean = false
 ): boolean {
   if (forceSearch) return true;
+
+  // Quant Calculator Engine cục bộ (Ngày 22) đã tính chính xác -> không kích hoạt nhầm Web Search / Autonomous Researcher
+  if (hasQuantContext) {
+    return false;
+  }
 
   const text = (userText || '').trim();
   const lower = text.toLowerCase();
