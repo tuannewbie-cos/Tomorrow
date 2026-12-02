@@ -14,6 +14,7 @@ import {
   detectDeepResearchIntent,
   runAutonomousWebResearch,
 } from './webResearcherService';
+import { isMorningBriefingIntent } from './morningBriefingService';
 
 export interface MatchedQuoteContext {
   quotedText: string;
@@ -132,11 +133,32 @@ export function isAcademicOrCodeQuery(text: string): boolean {
 /**
  * 1. PHÁT HIỆN Ý ĐỊNH CẦN TRA CỨU WEB (shouldTriggerWebSearch)
  */
-export function shouldTriggerWebSearch(userText: string, forceSearch: boolean = false): boolean {
+export function shouldTriggerWebSearch(
+  userText: string,
+  forceSearch: boolean = false,
+  hasBriefingContext: boolean = false
+): boolean {
   if (forceSearch) return true;
 
   const text = (userText || '').trim();
   const lower = text.toLowerCase();
+
+  // Morning Briefing HUD (Ngày 21) tự gom dữ liệu song song 0-token, không gọi nhầm web search / Autonomous Researcher
+  if (isMorningBriefingIntent(text)) {
+    return false;
+  }
+
+  // Nếu đang trả lời dựa trên thẻ Morning Briefing vừa hiển thị -> tránh kích hoạt nhầm Autonomous Researcher trừ khi user yêu cầu tìm nguồn mới ngoài thẻ
+  if (hasBriefingContext) {
+    const wantsNewExternalSource =
+      URL_REGEX.test(text) ||
+      /\b(tìm thêm nguồn|tim them nguon|nguồn mới|nguon moi|tìm trên mạng|tim tren mang|search web|check web|nghiên cứu sâu|nghien cuu sau)\b/i.test(
+        lower
+      );
+    if (!wantsNewExternalSource) {
+      return false;
+    }
+  }
 
   // Bỏ qua tin nhắn quá ngắn hoặc các tín hiệu khép mạch / chào hỏi xã giao
   if (

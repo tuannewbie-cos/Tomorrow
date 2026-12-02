@@ -4,6 +4,8 @@ import { ChatMessage } from '../types/chat';
 import { ThemeColors, DARK_THEME } from '../constants/theme';
 import { Globe, ExternalLink } from 'lucide-react-native';
 import { RichMarkdownView, copyToClipboard, formatCodeForDisplay, normalizeMarkdownFences, resolveChatLinkColor } from './RichMarkdownView';
+import { MorningBriefingCard } from './MorningBriefingCard';
+import type { MorningBriefingPayload } from '../services/morningBriefingService';
 export { formatCodeForDisplay, normalizeMarkdownFences, resolveChatLinkColor };
 
 interface ChatBubbleProps {
@@ -14,6 +16,11 @@ interface ChatBubbleProps {
   theme?: ThemeColors;
   compact?: boolean;
   isSplitMode?: boolean;
+  onRefreshBriefing?: (messageId: string) => void;
+  onDeepReadUrl?: (url: string, title: string) => void;
+  onOpenSession?: (sessionId: string) => void;
+  onAskJarvisCommentary?: (payload: MorningBriefingPayload) => void;
+  isRefreshingBriefing?: boolean;
 }
 
 const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
@@ -24,6 +31,11 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
   theme = DARK_THEME,
   compact = false,
   isSplitMode = false,
+  onRefreshBriefing,
+  onDeepReadUrl,
+  onOpenSession,
+  onAskJarvisCommentary,
+  isRefreshingBriefing = false,
 }) => {
   const { width } = useWindowDimensions();
   const isDesktop = propIsDesktop ?? width >= 768;
@@ -66,13 +78,14 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
       : (isDesktop ? '75%' : '85%');
   }
 
-  // Ép bong bóng chứa Code Block hoặc Bảng mở rộng đúng tỷ lệ thay vì tự co hẹp
-  const isCodeOrTable = isAI && (hasCodeBlock || hasTable);
+  // Ép bong bóng chứa Code Block, Bảng hoặc Morning Briefing HUD mở rộng đúng tỷ lệ thay vì tự co hẹp
+  const hasBriefingCard = Boolean(isAI && message.briefingPayload);
+  const isCodeOrTable = isAI && (hasCodeBlock || hasTable || hasBriefingCard);
   const codeTableBubbleStyle = isCodeOrTable
     ? {
-        width: compact ? ('96%' as any) : ('88%' as any),
+        width: compact ? ('96%' as any) : (hasBriefingCard ? ('92%' as any) : ('88%' as any)),
         maxWidth: compact ? ('98%' as any) : 740,
-        minWidth: compact ? 260 : 320,
+        minWidth: compact ? 240 : 320,
         alignSelf: 'flex-start' as const,
       }
     : {
@@ -174,8 +187,24 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
           </Pressable>
         )}
 
+        {/* Thẻ Báo cáo Sáng Morning Briefing HUD (0-token, Ember Monochrome) */}
+        {hasBriefingCard && message.briefingPayload ? (
+          <MorningBriefingCard
+            payload={message.briefingPayload}
+            theme={theme}
+            compact={compact}
+            isRefreshing={isRefreshingBriefing}
+            onRefreshBriefing={
+              onRefreshBriefing ? () => onRefreshBriefing(message.id) : undefined
+            }
+            onDeepReadUrl={onDeepReadUrl}
+            onOpenSession={onOpenSession}
+            onAskJarvisCommentary={onAskJarvisCommentary}
+          />
+        ) : null}
+
         {/* Nội dung tin nhắn Rich Markdown (Code Blocks, Data Tables, Math, Headings, Links, Lists) */}
-        {messageText ? (
+        {messageText && !hasBriefingCard ? (
           <RichMarkdownView
             content={messageText}
             theme={theme}
@@ -285,6 +314,8 @@ export const ChatBubble = React.memo(ChatBubbleBase, (prevProps, nextProps) => {
     prevProps.message.imageUri === nextProps.message.imageUri &&
     prevProps.message.imageBase64 === nextProps.message.imageBase64 &&
     prevProps.message.quotedText === nextProps.message.quotedText &&
+    prevProps.message.briefingPayload === nextProps.message.briefingPayload &&
+    prevProps.isRefreshingBriefing === nextProps.isRefreshingBriefing &&
     prevProps.paneId === nextProps.paneId &&
     prevProps.isDesktop === nextProps.isDesktop &&
     prevProps.compact === nextProps.compact &&

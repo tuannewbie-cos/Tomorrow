@@ -1,3 +1,5 @@
+import type { MorningBriefingPayload } from '../services/morningBriefingService';
+
 export interface EmotionData {
   emoji: string;
   label: string; // VD: "Đang tủi thân 🥺", "Đang tấu hài 😂", "Overthinking 🌀"
@@ -46,6 +48,7 @@ export interface ChatMessage {
   quotedText?: string;
   quotedMessageId?: string;
   attachmentMeta?: ChatAttachmentMeta;
+  briefingPayload?: MorningBriefingPayload;
 }
 
 export interface StudySubject {

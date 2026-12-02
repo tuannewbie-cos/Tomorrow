@@ -97,6 +97,7 @@ const newsRadarService = loadTsModule(path.resolve(__dirname, 'services/newsRada
 const marketTickerService = loadTsModule(path.resolve(__dirname, 'services/marketTickerService.ts'));
 const webResearcherService = loadTsModule(path.resolve(__dirname, 'services/webResearcherService.ts'));
 const webSearchService = loadTsModule(path.resolve(__dirname, 'services/webSearchService.ts'));
+const morningBriefingService = loadTsModule(path.resolve(__dirname, 'services/morningBriefingService.ts'));
 
 // 1. BỘ LỌC TIÊU ĐỀ RÁC (Đồng bộ storage/chatStorage.ts)
 function isPlaceholderOrNoiseTitle(title) {
@@ -5487,7 +5488,7 @@ async function runAllTests() {
 
     const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
-    const versionOk = /Online • v4\.(15|16(\.1)?)/.test(appSource);
+    const versionOk = /Online • v4\.(15|16(\.1)?|17)/.test(appSource);
     const paletteOk = paletteSource.includes('act-deep-research') && paletteSource.includes('onTriggerDeepResearch');
 
     const passed = prevAllPassed && budgetOk && functionCountOk && versionOk && paletteOk;
@@ -5794,7 +5795,7 @@ async function runAllTests() {
 
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.16(\.1)?/.test(appSource) &&
+      /Online • v4\.(16(\.1)?|17)/.test(appSource) &&
       paletteSource.includes('act-pdf-reader') &&
       fs.existsSync(path.join(__dirname, 'public/pdf.worker.min.mjs'));
 
@@ -5852,7 +5853,7 @@ async function runAllTests() {
       extracted[0] === 'https://arxiv.org/abs/1706.03762' &&
       rawSample.includes(extracted[0]);
 
-    const versionHotfixOk = appSrc.includes('Online • v4.16.1');
+    const versionHotfixOk = /Online • v4\.(16\.1|17)/.test(appSrc);
     const passed = contrastOk && preservesUrlInUserMsg && versionHotfixOk;
     results.push({
       name: 'Test_Day20_UserBubble_LinkContrast_And_Preservation',
@@ -5872,8 +5873,331 @@ async function runAllTests() {
     });
   }
 
+  // ==================== BỘ KIỂM THỬ NGÀY 21: MORNING BRIEFING HUD 0-TOKEN (V4.17) ====================
+
+  // TEST 103: Test_Day21_Briefing_Intent_And_Exclusion
+  {
+    const positives = [
+      'báo cáo sáng',
+      'morning briefing',
+      'tóm tắt đầu ngày',
+      'điểm tin đầu ngày',
+      'bản tin sáng đi',
+      'hôm nay có gì đáng chú ý',
+    ];
+    const negatives = [
+      'viết code component morning briefing bằng React',
+      'yo',
+      'tạo interface TypeScript cho morning briefing payload và hướng dẫn chi tiết cách refactor state trong ứng dụng lớn',
+      'debug lỗi api morning briefing bị timeout',
+    ];
+
+    const posOk = positives.every((q) => morningBriefingService.isMorningBriefingIntent(q) === true);
+    const negOk = negatives.every((q) => morningBriefingService.isMorningBriefingIntent(q) === false);
+    const noWebSearchConflict = webSearchService.shouldTriggerWebSearch('báo cáo sáng', false) === false;
+
+    const passed = posOk && negOk && noWebSearchConflict;
+    results.push({
+      name: 'Test_Day21_Briefing_Intent_And_Exclusion',
+      input: '6 câu lệnh báo cáo sáng hợp lệ + 4 câu lập trình/ping/dài cần chặn',
+      mode: 'DAY21_BRIEFING_INTENT',
+      output: [
+        `posOk=${posOk} (6/6)`,
+        `negOk=${negOk} (4/4)`,
+        `noWebSearchConflict=${noWebSearchConflict}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Nhận diện chuẩn 6/6 lệnh Morning Briefing, chặn 100% false positive lập trình/ping và không kích hoạt nhầm Web Search'
+        : 'Thất bại: Nhận diện sai intent Morning Briefing hoặc xung đột định tuyến Web Search',
+    });
+  }
+
+  // TEST 104: Test_Day21_Personalized_Market_And_News_Dedup
+  {
+    const mockVault = {
+      schemaVersion: 2,
+      favorites: ['Thích công nghệ AI'],
+      activeProjects: ['Phát triển Tomorrow'],
+      habits: ['Đọc tin sáng'],
+      recentContext: [],
+      studySubjects: [],
+      financeGoals: [
+        { id: 'fg1', goal: 'Theo dõi cổ phiếu NVDA và tích lũy ETH dài hạn', targetAmount: '100 triệu', horizon: 'long', updatedAt: '2026-12-01' },
+      ],
+      moodHistory: [],
+      updatedAt: Date.now(),
+    };
+
+    const symbols = morningBriefingService.deriveTrackedMarketSymbols(mockVault, 4);
+    const symbolsOk =
+      symbols.length >= 3 &&
+      symbols.length <= 4 &&
+      symbols.indexOf('NVDA') !== -1 &&
+      symbols.indexOf('ETH') !== -1 &&
+      symbols.indexOf('NVDA') < 2 &&
+      symbols.indexOf('ETH') < 2;
+
+    const rawNews = [
+      { title: 'OpenAI ra mắt kiến trúc reasoning mới cho lập trình viên toàn cầu', source: 'Hacker News', url: 'https://news.ycombinator.com/item?id=9001', category: 'tech' },
+      { title: 'OpenAI ra mắt kiến trúc reasoning mới cho lập trình viên năm nay', source: 'TechCrunch', url: 'https://techcrunch.com/2026/12/02/openai-reasoning', category: 'tech' },
+      { title: 'Ngân hàng Nhà nước giữ ổn định tỷ giá USD/VND và lãi suất điều hành', source: 'CafeF', url: 'https://cafef.vn/nhnn-giu-on-dinh-ty-gia-2026.chn', category: 'finance' },
+      { title: 'Châu Âu thông qua khung hạ tầng năng lượng sạch giai đoạn 2027', source: 'Reuters', url: 'https://www.reuters.com/world/europe/clean-energy-2027', category: 'world' },
+      { title: 'NVIDIA công bố chip AI tiết kiệm điện mới cho trung tâm dữ liệu', source: 'VnExpress', url: 'https://vnexpress.net/nvidia-chip-ai-moi-2026.html', category: 'tech' },
+      { title: 'Cổ phiếu FPT bứt phá nhờ doanh thu xuất khẩu phần mềm Nhật Bản', source: 'CafeF', url: 'https://cafef.vn/co-phieu-fpt-but-pha.chn', category: 'finance' },
+      { title: 'Tin rác RSS dài chưa chuẩn hóa cần bị chặn', source: 'Google News', url: 'https://news.google.com/rss/articles/' + 'A'.repeat(140), category: 'world' },
+      { title: '', source: 'Broken', url: 'https://example.com/empty', category: 'world' },
+    ];
+
+    const topNews = morningBriefingService.selectTopBriefingNews(rawNews, 3);
+    const categories = new Set(topNews.map((n) => n.category));
+    const openaiDupCount = topNews.filter((n) => n.title.includes('OpenAI')).length;
+    const noBadRss = topNews.every((n) => !n.url.includes('news.google.com/rss/articles/'));
+    const newsOk =
+      topNews.length === 3 &&
+      openaiDupCount === 1 &&
+      categories.has('tech') &&
+      categories.has('economy') &&
+      noBadRss;
+
+    const passed = symbolsOk && newsOk;
+    results.push({
+      name: 'Test_Day21_Personalized_Market_And_News_Dedup',
+      input: 'Memory Vault có NVDA & ETH + 8 tin (2 tin trùng tiêu đề, 1 URL RSS rác, 1 tiêu đề rỗng)',
+      mode: 'DAY21_MARKET_NEWS_DEDUP',
+      output: [
+        `symbols=${JSON.stringify(symbols)}`,
+        `topNewsCount=${topNews.length}, categories=${JSON.stringify([...categories])}`,
+        `openaiDupCount=${openaiDupCount}, noBadRss=${noBadRss}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Ưu tiên chuẩn NVDA/ETH lên đầu watchlist (${symbols.join(', ')}) và lọc đúng 3 tin đã khử trùng, cân bằng Tech/Economy/World`
+        : 'Thất bại: Chưa ưu tiên mã cá nhân hóa hoặc lọc trùng/cân bằng tin tức sai',
+    });
+  }
+
+  // TEST 105: Test_Day21_Pending_Tasks_And_Wmo_Weather
+  {
+    const nowMs = Date.parse('2026-12-02T01:05:00.000Z');
+    const mockSessions = [
+      {
+        id: 'sess-noise',
+        title: 'test',
+        updatedAt: nowMs - 10 * 60 * 1000,
+        notebookId: 'default-notebook',
+        messages: [
+          { id: 'm1', role: 'user', text: 'test', timestamp: nowMs - 10 * 60 * 1000 },
+          { id: 'm2', role: 'model', text: 'ok', timestamp: nowMs - 9 * 60 * 1000 },
+        ],
+      },
+      {
+        id: 'sess-real-math',
+        title: 'Ôn Giải tích 2 tích phân bội',
+        updatedAt: nowMs - 2 * 60 * 60 * 1000,
+        notebookId: 'default-notebook',
+        messages: [
+          { id: 'm3', role: 'user', text: 'Giải thích lại đổi biến tọa độ cực trong tích phân bội 2?', timestamp: nowMs - 2 * 60 * 60 * 1000 },
+          { id: 'm4', role: 'model', text: 'Jacobian r dr dtheta...', timestamp: nowMs - 119 * 60 * 1000 },
+        ],
+      },
+    ];
+    const mockVault = {
+      schemaVersion: 2,
+      favorites: [],
+      activeProjects: ['Hoàn thiện Tomorrow v4.17'],
+      habits: [],
+      recentContext: [],
+      studySubjects: [
+        { id: 's1', subject: 'Vật lý đại cương 2', level: 'weak', focusTopic: 'Điện từ trường Maxwell', updatedAt: '2026-12-01' },
+      ],
+      financeGoals: [],
+      moodHistory: [],
+      updatedAt: nowMs,
+    };
+
+    const tasks = morningBriefingService.extractPendingBriefingTasks(
+      mockSessions,
+      mockVault,
+      'default-notebook',
+      3
+    );
+    const hasNoise = tasks.some((t) => t.targetSessionId === 'sess-noise' || t.title.toLowerCase() === 'test');
+    const mathTask = tasks.find((t) => t.targetSessionId === 'sess-real-math');
+    const studyTask = tasks.find((t) => t.kind === 'study' && t.title.includes('Vật lý đại cương 2'));
+    const tasksOk = tasks.length <= 3 && !hasNoise && Boolean(mathTask) && Boolean(studyTask);
+
+    const openMeteoMock = {
+      current: { temperature_2m: 21.6, relative_humidity_2m: 78, weather_code: 61 },
+      daily: {
+        weather_code: [61],
+        temperature_2m_min: [18.2],
+        temperature_2m_max: [24.8],
+        precipitation_probability_max: [55],
+      },
+    };
+    const weather = morningBriefingService.mapWmoCodeToBriefingWeather(openMeteoMock, 'Hà Nội');
+    const weatherOk =
+      weather.status === 'ok' &&
+      weather.city === 'Hà Nội' &&
+      weather.currentTempC === 22 &&
+      weather.minTempC === 18 &&
+      weather.maxTempC === 25 &&
+      weather.rainProbPct === 55 &&
+      weather.conditionLabel === 'Mưa rào nhẹ' &&
+      typeof weather.advice === 'string' &&
+      weather.advice.length > 10;
+
+    const passed = tasksOk && weatherOk;
+    results.push({
+      name: 'Test_Day21_Pending_Tasks_And_Wmo_Weather',
+      input: 'CHAT_SESSIONS_V2 (nhiễu "test" + phiên thật) + studySubjects yếu + Open-Meteo WMO 61 Hà Nội',
+      mode: 'DAY21_TASKS_AND_WEATHER',
+      output: [
+        `tasks=${tasks.length}, hasNoise=${hasNoise}, mathTarget=${mathTask?.targetSessionId}`,
+        `weather=${weather.currentTempC}C (${weather.minTempC}-${weather.maxTempC}C), ${weather.conditionLabel}, rain=${weather.rainProbPct}%`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Lọc sạch phiên nhiễu "test", gắn đúng targetSessionId cho phiên Giải tích 2 + môn yếu, ánh xạ chuẩn Open-Meteo WMO 61 tiếng Việt'
+        : 'Thất bại: Lọt phiên nhiễu, thiếu targetSessionId hoặc ánh xạ thời tiết Open-Meteo sai',
+    });
+  }
+
+  // TEST 106: Test_Day21_Partial_Failure_Graceful_And_ContextBudget
+  {
+    morningBriefingService.clearMorningBriefingCache();
+    const payload = await morningBriefingService.fetchMorningBriefing({
+      sessions: [
+        {
+          id: 'sess-algo',
+          title: 'Ôn Cấu trúc dữ liệu đồ thị Dijkstra',
+          updatedAt: Date.now() - 3600 * 1000,
+          notebookId: 'default-notebook',
+          messages: [
+            { id: 'a1', role: 'user', text: 'So sánh Dijkstra và Bellman-Ford?', timestamp: Date.now() - 3600 * 1000 },
+            { id: 'a2', role: 'model', text: 'Dijkstra dùng trọng số không âm...', timestamp: Date.now() - 3590 * 1000 },
+          ],
+        },
+      ],
+      memoryVault: null,
+      activeNotebookId: 'default-notebook',
+      now: new Date('2026-12-02T01:05:00.000Z'),
+      fetchers: {
+        fetchWeather: async () => ({
+          current: { temperature_2m: 23, relative_humidity_2m: 65, weather_code: 0 },
+          daily: { weather_code: [0], temperature_2m_min: [19], temperature_2m_max: [27], precipitation_probability_max: [10] },
+        }),
+        fetchNews: async () => {
+          throw new Error('NEWS_SOURCE_TIMEOUT');
+        },
+        fetchMarket: async () => [
+          { symbol: 'BTC', label: 'Bitcoin', priceDisplay: '$96,420', changePct: 2.15, source: 'CoinGecko' },
+          { symbol: 'USD/VND', label: 'USD/VND', priceDisplay: '25,450 ₫', changePct: null, source: 'ExchangeRate' },
+          { symbol: 'FPT', label: 'FPT Corp', priceDisplay: '132,500 ₫', changePct: 1.4, source: 'Yahoo Finance' },
+        ],
+      },
+    });
+
+    const contextTag = morningBriefingService.buildMorningBriefingContextTag(payload, 900);
+    const payloadBytes = JSON.stringify(payload).length;
+    const partialOk =
+      payload.weather.status === 'ok' &&
+      payload.marketWatch.length === 3 &&
+      payload.pendingItems.length >= 1 &&
+      payload.topNews.length === 0 &&
+      Array.isArray(payload.partialWarnings) &&
+      payload.partialWarnings.length >= 1;
+    const budgetOk =
+      contextTag.startsWith('[MORNING_BRIEFING_CONTEXT:') &&
+      contextTag.endsWith(']') &&
+      contextTag.length <= 900 &&
+      payloadBytes <= 2500;
+    const noConflictFollowUp =
+      webSearchService.shouldTriggerWebSearch('chiều nay ra ngoài có cần áo mưa không?', false, true) === false;
+
+    const passed = partialOk && budgetOk && noConflictFollowUp;
+    results.push({
+      name: 'Test_Day21_Partial_Failure_Graceful_And_ContextBudget',
+      input: 'Nguồn News timeout/lỗi trong fetchMorningBriefing + kiểm tra contextTag <= 900 chars & storage <= 2.5KB',
+      mode: 'DAY21_PARTIAL_FAILURE_BUDGET',
+      output: [
+        `weather=${payload.weather.status}, market=${payload.marketWatch.length}, tasks=${payload.pendingItems.length}, news=${payload.topNews.length}`,
+        `warnings=${JSON.stringify(payload.partialWarnings)}`,
+        `contextTagLen=${contextTag.length}/900, payloadBytes=${payloadBytes}/2500`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Không crash khi 1 nguồn lỗi, 3 khối còn lại hiển thị đủ + có partialWarnings, contextTag=${contextTag.length} <= 900 ký tự, storage=${payloadBytes}B <= 2500B`
+        : 'Thất bại: Xử lý lỗi cục bộ chưa an toàn hoặc vượt ngân sách contextTag/storage',
+    });
+  }
+
+  // TEST 107: Test_Day21_PromptBudget_StorageKeys_And_4ServerlessSlots
+  {
+    const prev102Passed = results.slice(0, 102).every((r) => r.passed);
+    const words = (aiService.SYSTEM_INSTRUCTION || '').trim().split(/\s+/).filter(Boolean);
+    const wordCount = words.length;
+    const budgetOk = wordCount > 0 && wordCount < 450;
+
+    const chatStorageSrc = fs.readFileSync(path.join(__dirname, 'storage/chatStorage.ts'), 'utf8');
+    const notebookStorageSrc = fs.readFileSync(path.join(__dirname, 'storage/notebookStorage.ts'), 'utf8');
+    const themeSrc = fs.readFileSync(path.join(__dirname, 'constants/theme.ts'), 'utf8');
+    const quotaSrc = fs.readFileSync(path.join(__dirname, 'services/quotaShield.ts'), 'utf8');
+    const briefingSrc = fs.readFileSync(path.join(__dirname, 'services/morningBriefingService.ts'), 'utf8');
+    const storageKeysOk =
+      chatStorageSrc.includes("'CHAT_SESSIONS_V2'") &&
+      chatStorageSrc.includes("'USER_MEMORY_PROFILE_V1'") &&
+      themeSrc.includes("'TOMORROW_THEME_MODE'") &&
+      quotaSrc.includes("'TOMORROW_QUOTA_STATS_V1'") &&
+      notebookStorageSrc.includes("'TOMORROW_NOTEBOOKS_V1'") &&
+      !briefingSrc.includes('AsyncStorage.setItem');
+
+    const apiFiles = fs
+      .readdirSync(path.join(__dirname, 'api'))
+      .filter((f) => f.endsWith('.js') && !f.startsWith('_'))
+      .sort();
+    const serverlessOk =
+      apiFiles.length === 5 &&
+      apiFiles.includes('proxy.js') &&
+      apiFiles.includes('search.js') &&
+      apiFiles.includes('news.js') &&
+      apiFiles.includes('market.js') &&
+      apiFiles.includes('research.js');
+
+    const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
+    const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
+    const versionAndUiOk =
+      appSource.includes('Online • v4.17') &&
+      paletteSource.includes('act-morning-briefing') &&
+      fs.existsSync(path.join(__dirname, 'components/MorningBriefingCard.tsx'));
+
+    const passed = prev102Passed && budgetOk && storageKeysOk && serverlessOk && versionAndUiOk;
+    results.push({
+      name: 'Test_Day21_PromptBudget_StorageKeys_And_4ServerlessSlots',
+      input: 'Regression 102/102 + SYSTEM_INSTRUCTION < 450 từ + 5 khóa AsyncStorage + 0 endpoint mới trong ./api/ + Online • v4.17',
+      mode: 'DAY21_BUDGET_KEYS_SLOTS',
+      output: [
+        `prev102Passed=${prev102Passed}`,
+        `SYSTEM_INSTRUCTION=${wordCount} words (< 450)`,
+        `storageKeysOk=${storageKeysOk}`,
+        `apiFiles=${JSON.stringify(apiFiles)} (${apiFiles.length}/12, 0 new)`,
+        `versionAndUiOk=${versionAndUiOk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Hồi quy 102/102 PASS, SYSTEM_INSTRUCTION ${wordCount} từ (< 450), 5 khóa AsyncStorage bất biến, 0 endpoint mới (${apiFiles.length}/12), Online • v4.17 sẵn sàng`
+        : 'Thất bại: Vi phạm hồi quy 102 test cũ, ngân sách prompt, 5 khóa storage, số serverless function hoặc thiếu v4.17',
+    });
+  }
+
 // ==================== BÁO CÁO BẢNG TỔNG KẾT VÀ GHI FILE JSON ====================
-console.log('\n📊 BẢNG ĐIỂM KIỂM THỬ 102 SCENARIOS (TOMORROW V4.16.1 — ONLINE • V4.16.1 — DEEP URL & LOCAL PDF READER + USER LINK HOTFIX):');
+console.log('\n📊 BẢNG ĐIỂM KIỂM THỬ 107 SCENARIOS (TOMORROW V4.17 — ONLINE • V4.17 — MORNING BRIEFING HUD 0-TOKEN):');
 console.log('-'.repeat(75));
 results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
@@ -5964,12 +6288,22 @@ day19Results.forEach((r, idx) => {
 });
 console.log('='.repeat(75));
 
-console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 20 (DEEP URL & LOCAL PDF READER — V4.16):');
+console.log('\n📊 BẢNG ĐIỂM 6 KỊCH BẢN NGÀY 20 (DEEP URL & LOCAL PDF READER + HOTFIX — V4.16.1):');
 console.log('='.repeat(75));
-const day20Results = results.slice(96);
+const day20Results = results.slice(96, 102);
 day20Results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
   console.log(`${icon} [DAY20  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
+  console.log(`   Chi tiết: ${r.details}`);
+});
+console.log('='.repeat(75));
+
+console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 21 (MORNING BRIEFING HUD 0-TOKEN — V4.17):');
+console.log('='.repeat(75));
+const day21Results = results.slice(102);
+day21Results.forEach((r, idx) => {
+  const icon = r.passed ? '✅' : '❌';
+  console.log(`${icon} [DAY21  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
   console.log(`   Chi tiết: ${r.details}`);
 });
 console.log('='.repeat(75));
@@ -5983,9 +6317,9 @@ console.log('='.repeat(75));
 
 // Ghi file training_results.json
 const reportData = {
-  version: 'v4.16.1',
+  version: 'v4.17',
   timestamp: new Date().toISOString(),
-  architecture: 'Tomorrow v4.16.1 — Day 20 Hotfix (High-Contrast White Links & Safe Wrapping in User ChatBubble + Deep URL & Local PDF Reader)',
+  architecture: 'Tomorrow v4.17 — Day 21 (0-Token Parallel Morning Briefing HUD, Personalized Watchlist & Pending Tasks, Deep URL & Session Handoffs)',
   totalScore,
   maxScore,
   allPassed,
@@ -5999,6 +6333,7 @@ const reportData = {
   day18Scenarios: day18Results,
   day19Scenarios: day19Results,
   day20Scenarios: day20Results,
+  day21Scenarios: day21Results,
   liveEvaluations: liveEvaluations.length > 0 ? liveEvaluations : undefined,
 };
 

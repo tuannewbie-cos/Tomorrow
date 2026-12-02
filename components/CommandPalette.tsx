@@ -65,6 +65,7 @@ export interface CommandPaletteProps {
   onTriggerMarketTicker?: () => void;
   onTriggerDeepResearch?: () => void;
   onTriggerPdfReader?: () => void;
+  onTriggerMorningBriefing?: () => void;
   isSplitPanes?: boolean;
   theme: ThemeColors;
   themeMode: ThemeMode;
@@ -96,6 +97,7 @@ export interface PaletteItem {
     | 'market_ticker'
     | 'deep_research'
     | 'pdf_reader'
+    | 'morning_briefing'
     | 'recall_turn';
   sessionId?: string;
   notebookId?: string;
@@ -176,6 +178,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onTriggerMarketTicker,
   onTriggerDeepResearch,
   onTriggerPdfReader,
+  onTriggerMorningBriefing,
   isSplitPanes = false,
   theme,
   themeMode,
@@ -341,6 +344,19 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         },
       },
       {
+        id: 'act-morning-briefing',
+        type: 'action',
+        title: '☀️ Báo cáo Sáng J.A.R.V.I.S. (Morning Briefing HUD)',
+        subtitle: 'Tổng hợp song song 0-token: Thời tiết Hà Nội, 3 tin nóng, thị trường & việc dang dở',
+        badge: 'HUD',
+        iconType: 'morning_briefing',
+        group: 'actions',
+        action: () => {
+          onClose();
+          onTriggerMorningBriefing?.();
+        },
+      },
+      {
         id: 'act-news-radar',
         type: 'action',
         title: '📡 Quét Tin tức Thế giới & VN (News Radar)',
@@ -406,7 +422,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         },
       },
     ],
-    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
+    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
   );
 
   // Nhóm Các Phiên Gần Đây (hiển thị khi chưa tìm kiếm)
@@ -771,6 +787,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         return <Microscope size={16} color={isSelected ? activeColor : '#8B5CF6'} />;
       case 'pdf_reader':
         return <FileText size={16} color={isSelected ? activeColor : theme.textPrimary} />;
+      case 'morning_briefing':
+        return <Sun size={16} color={isSelected ? activeColor : '#F59E0B'} />;
       case 'recall_turn':
         return <Clock size={15} color={isSelected ? activeColor : theme.textSecondary} />;
       case 'session':

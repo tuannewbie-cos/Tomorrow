@@ -57,6 +57,10 @@ import {
   getWebFormatDirective,
 } from './personaRouter';
 import {
+  buildMorningBriefingContextTag,
+  isBriefingFollowUpQuestion,
+} from './morningBriefingService';
+import {
   selectDynamicFewShot,
   FewShotCluster,
   FewShotExample,
@@ -3644,7 +3648,8 @@ async function doSendMessageToTomorrow(
   externalSignal?: AbortSignal,
   proactiveContextTag?: string,
   quotedSelection?: { text: string; messageId: string },
-  attachedPdf?: ParsedPdfDocument | null
+  attachedPdf?: ParsedPdfDocument | null,
+  briefingContextTag?: string
 ): Promise<AIResponsePayload> {
   if (externalSignal?.aborted) {
     return {
@@ -3746,12 +3751,28 @@ async function doSendMessageToTomorrow(
       }
     }
 
-    // 0. TRA CỨU WEB THỜI GIAN THỰC (Nếu cần hoặc người dùng ép buộc; bỏ qua nếu DEEP_READER đã xử lý trọn vẹn)
+    // 0C. CẦU NỐI NGỮ CẢNH BÁO CÁO SÁNG (Ngày 21 — Morning Briefing Context Bridge)
+    let effectiveBriefingTag = (briefingContextTag || '').trim().slice(0, 900);
+    let recentBriefingSources: WebSource[] = [];
+    if (!effectiveBriefingTag && Array.isArray(recentChats) && recentChats.length > 0) {
+      // Kiểm tra 2 lượt gần nhất (tối đa 4 tin nhắn cuối) xem có thẻ briefingPayload không
+      const recentWindow = recentChats.slice(-5);
+      const recentBriefingMsg = [...recentWindow].reverse().find((m) => Boolean(m?.briefingPayload));
+      if (recentBriefingMsg?.briefingPayload && isBriefingFollowUpQuestion(userText)) {
+        effectiveBriefingTag = buildMorningBriefingContextTag(recentBriefingMsg.briefingPayload, 900);
+        recentBriefingSources = (recentBriefingMsg.briefingPayload.topNews || [])
+          .filter((n) => n?.url)
+          .map((n) => ({ title: n.title, url: n.url, source: n.source }));
+      }
+    }
+    const hasBriefingContext = Boolean(effectiveBriefingTag);
+
+    // 0. TRA CỨU WEB THỜI GIAN THỰC (Nếu cần hoặc người dùng ép buộc; bỏ qua nếu DEEP_READER hoặc Morning Briefing đã xử lý trọn vẹn)
     let webSearchContext: any = { searched: false, query: '', formattedContext: '', sources: [] };
     const shouldSkipExternalWeb = isDeepReaderTurn && !deepRoute.alsoNeedsExternalWeb && !forceWebSearch;
     const needsWebSearch =
       !shouldSkipExternalWeb &&
-      (shouldTriggerWebSearch(userText, forceWebSearch) || shouldSearchForQuote);
+      (shouldTriggerWebSearch(userText, forceWebSearch, hasBriefingContext) || shouldSearchForQuote);
 
     if (needsWebSearch) {
       try {
@@ -3786,6 +3807,13 @@ async function doSendMessageToTomorrow(
     }
 
     // Đảm bảo matchedSource đứng đầu mảng sources nếu đã khớp chuẩn từ tin nhắn gốc
+    if (recentBriefingSources.length > 0 && (!webSearchContext.sources || webSearchContext.sources.length === 0)) {
+      webSearchContext = {
+        ...webSearchContext,
+        sources: recentBriefingSources.slice(0, 3),
+      };
+    }
+
     if (quotedMatch?.matchedSource?.url) {
       const topMatched = {
         title: quotedMatch.matchedSource.title,
@@ -3866,6 +3894,10 @@ async function doSendMessageToTomorrow(
       if (directive.intentMode !== 'WEB_INTEL') {
         directive.intentMode = 'WEB_INTEL';
       }
+    } else if (hasBriefingContext) {
+      directive.dynamicMaxTokens = Math.max(directive.dynamicMaxTokens, 1400);
+      directive.temperature = Math.min(directive.temperature ?? 0.35, 0.35);
+      directive.intentMode = 'EXPERT_JARVIS';
     }
 
     const dualPersona = isDeepReaderTurn
@@ -3881,6 +3913,15 @@ async function doSendMessageToTomorrow(
               ? directive.dualPersona.outputFormat
               : 'DEEP_CITE',
           webTopic: 'URL_READER',
+        })
+      : hasBriefingContext
+      ? resolveDualPersona({
+          intentMode: 'EXPERT_JARVIS',
+          expertDomain: directive.domain || 'GENERAL',
+          psychProfile: directive.psych,
+          chrono,
+          hasImage,
+          userText,
         })
       : quotedMatch && directive.dualPersona?.persona !== 'JARVIS_LAB'
         ? resolveDualPersona({
@@ -3966,8 +4007,11 @@ async function doSendMessageToTomorrow(
     }
 
     const quotePrefix = quotedSelectionTag ? `${quotedSelectionTag}\n\n` : '';
+    const briefingPrefix = effectiveBriefingTag
+      ? `${effectiveBriefingTag}\n[BRIEFING_RULE: Trả lời ngắn gọn, sắc bén theo đúng dữ liệu trong [MORNING_BRIEFING_CONTEXT] (tối đa 3 gạch đầu dòng nếu là nhận định tổng hợp), tuyệt đối không bịa thêm số liệu.]\n\n`
+      : '';
 
-    let finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${quotePrefix}${userText}\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
+    let finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${briefingPrefix}${quotePrefix}${userText}\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
     if (isDeepReaderTurn && deepReaderSlice.formattedContext) {
       const extraWebBlock =
         webSearchContext.searched && webSearchContext.formattedContext
@@ -4368,7 +4412,8 @@ export async function sendMessageToTomorrow(
   externalSignal?: AbortSignal,
   proactiveContextTag?: string,
   quotedSelection?: { text: string; messageId: string },
-  attachedPdf?: ParsedPdfDocument | null
+  attachedPdf?: ParsedPdfDocument | null,
+  briefingContextTag?: string
 ): Promise<AIResponsePayload> {
   if (externalSignal?.aborted) {
     return {
@@ -4401,7 +4446,8 @@ export async function sendMessageToTomorrow(
       externalSignal,
       proactiveContextTag,
       quotedSelection,
-      attachedPdf
+      attachedPdf,
+      briefingContextTag
     );
   } finally {
     releaseAISlot();

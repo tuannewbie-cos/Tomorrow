@@ -44,6 +44,12 @@ import {
   generateProactiveGreeting,
   ProactiveGreetingPayload,
 } from './services/proactiveGreetingService';
+import {
+  fetchMorningBriefing,
+  isMorningBriefingIntent,
+  buildMorningBriefingContextTag,
+  MorningBriefingPayload,
+} from './services/morningBriefingService';
 import { ChatBubble } from './components/ChatBubble';
 import { ColdGreeting } from './components/ColdGreeting';
 import { TomorrowGlyph, getTimeBasedGreeting } from './components/TomorrowGlyph';
@@ -150,6 +156,11 @@ interface ChatPaneViewProps {
   proactiveGreeting?: ProactiveGreetingPayload;
   isStorageHydrated?: boolean;
   onResumeSession?: (paneId: string, targetSessionId: string) => void;
+  onTriggerMorningBriefing?: (paneId: string) => void;
+  onRefreshBriefing?: (paneId: string, sessionId: string, messageId: string) => void;
+  onDeepReadUrl?: (paneId: string, url: string, title: string) => void;
+  onAskJarvisCommentary?: (paneId: string, payload: MorningBriefingPayload) => void;
+  refreshingBriefingMsgId?: string | null;
   onScroll: (e: any) => void;
   onScrollDownPress: () => void;
   setFlatListRef: (r: FlatList<ChatMessage> | null) => void;
@@ -178,6 +189,11 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
   proactiveGreeting,
   isStorageHydrated = true,
   onResumeSession,
+  onTriggerMorningBriefing,
+  onRefreshBriefing,
+  onDeepReadUrl,
+  onAskJarvisCommentary,
+  refreshingBriefingMsgId = null,
   statusText,
   isDropdownOpen,
   showScrollDown,
@@ -204,6 +220,10 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
 }) => {
   const hasPaneHistory = paneMessages.length > 0;
   const isQuadOrDenseSplit = totalPanes >= 3;
+  const isMorningHours = (() => {
+    const h = new Date().getHours();
+    return h >= 5 && h < 12;
+  })();
   const [isDragOver, setIsDragOver] = useState(false);
   const dragDepthRef = useRef(0);
 
@@ -601,6 +621,35 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
                               )}
                             </Pressable>
                           )}
+                          {isMorningHours && !!onTriggerMorningBriefing && (
+                            <Pressable
+                              onPress={() => onTriggerMorningBriefing(pane.id)}
+                              hitSlop={6}
+                              style={({ hovered, pressed }: any) => [
+                                styles.proactiveActionLink,
+                                {
+                                  opacity: pressed ? 0.6 : hovered ? 1 : 0.82,
+                                },
+                                Platform.OS === 'web' && ({ cursor: 'pointer' } as any),
+                              ]}
+                            >
+                              {({ hovered }: any) => (
+                                <Text
+                                  style={[
+                                    styles.proactiveActionLinkText,
+                                    {
+                                      fontSize: isQuadOrDenseSplit ? 12 : (isSplitMode ? 12.5 : 13.5),
+                                      lineHeight: isQuadOrDenseSplit ? 17 : 19,
+                                      color: theme.mode === 'dark' ? '#E4E4E7' : '#27272A',
+                                      textDecorationLine: hovered ? 'underline' : 'none',
+                                    },
+                                  ]}
+                                >
+                                  Báo cáo sáng ↗
+                                </Text>
+                              )}
+                            </Pressable>
+                          )}
                         </View>
                       )}
                     </>
@@ -647,6 +696,21 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
                   theme={theme}
                   compact={isSplitMode}
                   isSplitMode={isSplitMode}
+                  isRefreshingBriefing={refreshingBriefingMsgId === item.id}
+                  onRefreshBriefing={
+                    pane.sessionId && onRefreshBriefing
+                      ? (msgId) => onRefreshBriefing(pane.id, pane.sessionId!, msgId)
+                      : undefined
+                  }
+                  onDeepReadUrl={
+                    onDeepReadUrl ? (url, title) => onDeepReadUrl(pane.id, url, title) : undefined
+                  }
+                  onOpenSession={
+                    onResumeSession ? (targetSessId) => onResumeSession(pane.id, targetSessId) : undefined
+                  }
+                  onAskJarvisCommentary={
+                    onAskJarvisCommentary ? (payload) => onAskJarvisCommentary(pane.id, payload) : undefined
+                  }
                 />
               )}
               style={styles.flatListStyle}
@@ -905,6 +969,7 @@ export default function App() {
   const isCommandPaletteOpenRef = useRef<boolean>(false);
   const currentSessionTurnIdRef = useRef<number>(0);
   const [isDraggingImage, setIsDraggingImage] = useState<boolean>(false);
+  const [refreshingBriefingMsgId, setRefreshingBriefingMsgId] = useState<string | null>(null);
 
   const panesRef = useRef<ChatPane[]>(panes);
   panesRef.current = panes;
@@ -1227,6 +1292,184 @@ export default function App() {
     setIsLoading(false);
   }, []);
 
+  // 2A. BÁO CÁO SÁNG SONG SONG 0-TOKEN (Ngày 21 — Morning Briefing HUD)
+  const triggerMorningBriefing = useCallback(async (targetPaneId: string, customUserPrompt?: string) => {
+    const pane = panesRef.current.find((p) => p.id === targetPaneId) || panesRef.current[0];
+    if (!pane) return;
+
+    let targetSessionId = pane.sessionId;
+    if (!targetSessionId) {
+      targetSessionId = `session-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    }
+    if (inFlightSessionsRef.current.has(targetSessionId)) {
+      return;
+    }
+    inFlightSessionsRef.current.add(targetSessionId);
+
+    const promptText = (customUserPrompt || 'Báo cáo sáng').trim();
+    const userMsg: ChatMessage = {
+      id: `usr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      role: 'user',
+      sender: 'user',
+      text: promptText,
+      timestamp: Date.now(),
+    };
+
+    const currentSess = sessionsRef.current.find((s) => s.id === targetSessionId);
+    const existingMessages = currentSess ? currentSess.messages || [] : [];
+    const updatedMessages = [...existingMessages, userMsg];
+    const sessionTitle =
+      currentSess && !isPlaceholderOrNoiseTitle(currentSess.title)
+        ? currentSess.title
+        : 'Báo cáo Sáng J.A.R.V.I.S.';
+
+    setPanes((prevPanes) => {
+      const nextPanes = prevPanes.map((p) =>
+        p.id === targetPaneId ? { ...p, sessionId: targetSessionId } : p
+      );
+      panesRef.current = nextPanes;
+      saveNotebookWorkspace(activeNotebookIdRef.current, nextPanes, targetPaneId);
+      return nextPanes;
+    });
+
+    setSessions((prevSessions) => {
+      const sessIndex = prevSessions.findIndex((s) => s.id === targetSessionId);
+      const updatedSess: ChatSession =
+        sessIndex !== -1
+          ? {
+              ...prevSessions[sessIndex],
+              title: sessionTitle,
+              updatedAt: Date.now(),
+              messages: updatedMessages,
+              notebookId: prevSessions[sessIndex].notebookId || activeNotebookIdRef.current || DEFAULT_NOTEBOOK_ID,
+            }
+          : {
+              id: targetSessionId!,
+              title: sessionTitle,
+              updatedAt: Date.now(),
+              messages: updatedMessages,
+              notebookId: activeNotebookIdRef.current || DEFAULT_NOTEBOOK_ID,
+            };
+      const nextSessions = [updatedSess, ...prevSessions.filter((s) => s.id !== targetSessionId)];
+      sessionsRef.current = nextSessions;
+      saveSessions(nextSessions);
+      return nextSessions;
+    });
+
+    setTypingSessionIds((prev) => ({ ...prev, [targetSessionId!]: true }));
+    setTypingStatusBySession((prev) => ({
+      ...prev,
+      [targetSessionId!]: '☀️ Đang tổng hợp Báo cáo Sáng...',
+    }));
+    setSearchingWebBySession((prev) => ({ ...prev, [targetSessionId!]: false }));
+
+    const scrollTimer = setTimeout(() => {
+      flatListRefs.current[targetPaneId]?.scrollToEnd({ animated: true });
+    }, 20);
+    addSessionTimer(targetSessionId, scrollTimer);
+
+    try {
+      const payload = await fetchMorningBriefing({
+        sessions: sessionsRef.current.filter((s) => s.id !== targetSessionId),
+        memoryVault: userMemoryRef.current,
+        activeNotebookId: activeNotebookIdRef.current,
+      });
+
+      const newsSources = (payload.topNews || [])
+        .filter((n) => n?.url)
+        .map((n) => ({
+          title: n.title,
+          url: n.url,
+          source: n.source,
+          publishedAt: n.publishedAt,
+        }));
+
+      const aiMsg: ChatMessage = {
+        id: `ai-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        role: 'model',
+        sender: 'ai',
+        text: payload.greetingLine,
+        timestamp: Date.now(),
+        briefingPayload: payload,
+        sources: newsSources.length > 0 ? newsSources : undefined,
+      };
+
+      setSessions((prevSessions) => {
+        const nextSessions = prevSessions.map((s) =>
+          s.id === targetSessionId
+            ? { ...s, updatedAt: Date.now(), messages: [...s.messages, aiMsg] }
+            : s
+        );
+        sessionsRef.current = nextSessions;
+        saveSessions(nextSessions);
+        return nextSessions;
+      });
+
+      const endScroll = setTimeout(() => {
+        flatListRefs.current[targetPaneId]?.scrollToEnd({ animated: true });
+      }, 60);
+      addSessionTimer(targetSessionId, endScroll);
+    } catch (err) {
+      console.warn('[MorningBriefing] Lỗi tổng hợp báo cáo sáng:', err);
+    } finally {
+      inFlightSessionsRef.current.delete(targetSessionId);
+      setTypingSessionIds((prev) => {
+        const copy = { ...prev };
+        delete copy[targetSessionId!];
+        return copy;
+      });
+      setTypingStatusBySession((prev) => ({ ...prev, [targetSessionId!]: undefined }));
+    }
+  }, [addSessionTimer]);
+
+  const handleRefreshBriefing = useCallback(async (_paneId: string, sessionId: string, messageId: string) => {
+    setRefreshingBriefingMsgId(messageId);
+    try {
+      const payload = await fetchMorningBriefing({
+        sessions: sessionsRef.current.filter((s) => s.id !== sessionId),
+        memoryVault: userMemoryRef.current,
+        activeNotebookId: activeNotebookIdRef.current,
+        forceRefresh: true,
+      });
+
+      const newsSources = (payload.topNews || [])
+        .filter((n) => n?.url)
+        .map((n) => ({
+          title: n.title,
+          url: n.url,
+          source: n.source,
+          publishedAt: n.publishedAt,
+        }));
+
+      setSessions((prevSessions) => {
+        const nextSessions = prevSessions.map((s) => {
+          if (s.id !== sessionId) return s;
+          return {
+            ...s,
+            updatedAt: Date.now(),
+            messages: s.messages.map((m) =>
+              m.id === messageId
+                ? {
+                    ...m,
+                    text: payload.greetingLine,
+                    briefingPayload: payload,
+                    sources: newsSources.length > 0 ? newsSources : m.sources,
+                  }
+                : m
+            ),
+          };
+        });
+        sessionsRef.current = nextSessions;
+        saveSessions(nextSessions);
+        return nextSessions;
+      });
+    } catch (err) {
+      console.warn('[MorningBriefing] Lỗi làm mới báo cáo sáng:', err);
+    } finally {
+      setRefreshingBriefingMsgId(null);
+    }
+  }, []);
+
   // 2. XỬ LÝ GỬI TIN NHẮN THEO TỪNG PANE (CÔ LẬP THEO TARGET SESSION ID)
   const handleSendMessageInPane = async (
     paneId: string,
@@ -1235,7 +1478,8 @@ export default function App() {
     imageUri?: string,
     forceWebSearch?: boolean,
     telemetry?: KeystrokeTelemetry,
-    quotedSelection?: QuotedSelection | null
+    quotedSelection?: QuotedSelection | null,
+    briefingContextTagOverride?: string
   ) => {
     const targetPaneId = paneId;
     const activeQuote = quotedSelection ?? quotedByPaneId[targetPaneId] ?? null;
@@ -1249,6 +1493,20 @@ export default function App() {
         : null;
     if (activePdf) {
       setPendingPdfByPaneId((prev) => ({ ...prev, [targetPaneId]: null }));
+    }
+
+    // Định tuyến nhanh 0-token cho Morning Briefing HUD khi gõ tự nhiên
+    if (
+      !briefingContextTagOverride &&
+      !imageBase64 &&
+      !imageUri &&
+      !activePdf &&
+      !activeQuote &&
+      !forceWebSearch &&
+      isMorningBriefingIntent(text)
+    ) {
+      await triggerMorningBriefing(targetPaneId, text);
+      return;
     }
     const explicitUrls = extractExplicitUrls(text);
     const hasExplicitUrl = explicitUrls.length > 0;
@@ -1444,7 +1702,8 @@ export default function App() {
         abortController.signal,
         firstTurnProactiveTag,
         activeQuote ? { text: activeQuote.text, messageId: activeQuote.messageId } : undefined,
-        activePdf
+        activePdf,
+        briefingContextTagOverride
       );
 
       const isDeepOrVision = Boolean(
@@ -2505,7 +2764,7 @@ export default function App() {
               <Text style={[styles.headerTitle, { color: themeMode === 'dark' ? '#FFFFFF' : '#09090B' }]}>Tomorrow</Text>
               <View style={[styles.liveBadge, { backgroundColor: theme.liveBadgeBg }]}>
                 <Dot size={18} color={theme.liveBadgeText} />
-                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.16.1</Text>
+                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.17</Text>
               </View>
             </View>
           </View>
@@ -2640,6 +2899,30 @@ export default function App() {
                     proactiveGreeting={proactiveGreetingByPane[pane.id]}
                     isStorageHydrated={isStorageHydrated}
                     onResumeSession={(pId, targetSessId) => handleSwitchSessionInPane(pId, targetSessId)}
+                    onTriggerMorningBriefing={(pId) => triggerMorningBriefing(pId)}
+                    onRefreshBriefing={handleRefreshBriefing}
+                    onDeepReadUrl={(pId, url) =>
+                      handleSendMessageInPane(
+                        pId,
+                        `Đọc sâu và tóm tắt 5 ý cốt lõi bài viết này: ${url}`,
+                        undefined,
+                        undefined,
+                        false
+                      )
+                    }
+                    onAskJarvisCommentary={(pId, payload) =>
+                      handleSendMessageInPane(
+                        pId,
+                        'Bình luận nhanh 3 gạch đầu dòng sắc gọn từ Báo cáo Sáng trên (liên kết tin tức, thị trường và ưu tiên việc trong ngày).',
+                        undefined,
+                        undefined,
+                        false,
+                        undefined,
+                        null,
+                        buildMorningBriefingContextTag(payload, 900)
+                      )
+                    }
+                    refreshingBriefingMsgId={refreshingBriefingMsgId}
                     statusText={statusText}
                     isDropdownOpen={openDropdownPaneId === pane.id}
                     showScrollDown={!!scrollDownByPane[pane.id]}
@@ -2717,6 +3000,11 @@ export default function App() {
           onToggleSplitPanes={handleToggleSplitPanes}
           onOpenMemoryVault={() => setIsMemoryVaultOpen(true)}
           onOpenBackupRestore={() => setIsBackupRestoreOpen(true)}
+          onTriggerMorningBriefing={() => {
+            setIsCommandPaletteOpen(false);
+            const targetId = activePaneIdRef.current || panesRef.current[0]?.id || 'pane-1';
+            triggerMorningBriefing(targetId);
+          }}
           onTriggerNewsRadar={() => {
             setIsCommandPaletteOpen(false);
             handleSendMessage('Điểm tin tức Thế giới & Việt Nam mới nhất hôm nay', undefined, undefined, true);
