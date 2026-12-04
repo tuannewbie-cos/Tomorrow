@@ -226,6 +226,19 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
           </Text>
         ) : null}
 
+        {/* Dòng xác thực đơn sắc siêu mảnh cho Financial Statement Analyzer cục bộ (Ngày 23) */}
+        {isAI && !hasBriefingCard && !message.quantMeta?.verified && message.financialMeta?.verified ? (
+          <Text
+            style={[
+              styles.quantVerifiedLine,
+              { color: theme.textMuted },
+            ]}
+            numberOfLines={1}
+          >
+            ✓ Đã kiểm toán cục bộ • Financial Statement Analyzer
+          </Text>
+        ) : null}
+
         {/* Nội dung tin nhắn Rich Markdown (Code Blocks, Data Tables, Math, Headings, Links, Lists) */}
         {messageText && !hasBriefingCard ? (
           <RichMarkdownView
@@ -338,6 +351,8 @@ export const ChatBubble = React.memo(ChatBubbleBase, (prevProps, nextProps) => {
     prevProps.message.imageBase64 === nextProps.message.imageBase64 &&
     prevProps.message.quotedText === nextProps.message.quotedText &&
     prevProps.message.briefingPayload === nextProps.message.briefingPayload &&
+    prevProps.message.quantMeta === nextProps.message.quantMeta &&
+    prevProps.message.financialMeta === nextProps.message.financialMeta &&
     prevProps.isRefreshingBriefing === nextProps.isRefreshingBriefing &&
     prevProps.paneId === nextProps.paneId &&
     prevProps.isDesktop === nextProps.isDesktop &&

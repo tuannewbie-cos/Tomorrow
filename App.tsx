@@ -52,6 +52,8 @@ import {
 } from './services/morningBriefingService';
 import { ChatBubble } from './components/ChatBubble';
 import { QuantCalculatorModal } from './components/QuantCalculatorModal';
+import { FinancialAnalyzerModal } from './components/FinancialAnalyzerModal';
+import type { FinancialAnalysisResult } from './services/financialStatementService';
 import { ColdGreeting } from './components/ColdGreeting';
 import { TomorrowGlyph, getTimeBasedGreeting } from './components/TomorrowGlyph';
 import { PromptBox, PromptBoxRef, PendingPdfState } from './components/PromptBox';
@@ -833,6 +835,7 @@ export default function App() {
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState<boolean>(false);
   const [isMemoryVaultOpen, setIsMemoryVaultOpen] = useState<boolean>(false);
   const [isQuantModalOpen, setIsQuantModalOpen] = useState<boolean>(false);
+  const [isFinancialAnalyzerOpen, setIsFinancialAnalyzerOpen] = useState<boolean>(false);
   const [isBackupRestoreOpen, setIsBackupRestoreOpen] = useState<boolean>(false);
 
   // HỆ THỐNG SỔ GHI CHÚ (NOTEBOOKS) VÀ WORKSPACE ĐA TAB
@@ -1481,7 +1484,8 @@ export default function App() {
     forceWebSearch?: boolean,
     telemetry?: KeystrokeTelemetry,
     quotedSelection?: QuotedSelection | null,
-    briefingContextTagOverride?: string
+    briefingContextTagOverride?: string,
+    precomputedFinancialResult?: FinancialAnalysisResult | null
   ) => {
     const targetPaneId = paneId;
     const activeQuote = quotedSelection ?? quotedByPaneId[targetPaneId] ?? null;
@@ -1705,7 +1709,8 @@ export default function App() {
         firstTurnProactiveTag,
         activeQuote ? { text: activeQuote.text, messageId: activeQuote.messageId } : undefined,
         activePdf,
-        briefingContextTagOverride
+        briefingContextTagOverride,
+        precomputedFinancialResult
       );
 
       const isDeepOrVision = Boolean(
@@ -1794,6 +1799,7 @@ export default function App() {
           sources: isLastReply ? aiResponse.sources : undefined,
           searchQuery: isLastReply ? aiResponse.searchQuery : undefined,
           quantMeta: index === 0 ? aiResponse.quantMeta : undefined,
+          financialMeta: index === 0 ? aiResponse.financialMeta : undefined,
         };
 
         currentHistory = [...currentHistory, aiMsg];
@@ -1920,7 +1926,8 @@ export default function App() {
     imageUri?: string,
     forceWebSearch?: boolean,
     telemetry?: KeystrokeTelemetry,
-    quotedSelection?: QuotedSelection | null
+    quotedSelection?: QuotedSelection | null,
+    precomputedFinancialResult?: FinancialAnalysisResult | null
   ) => {
     return handleSendMessageInPane(
       activePaneIdRef.current,
@@ -1929,7 +1936,9 @@ export default function App() {
       imageUri,
       forceWebSearch,
       telemetry,
-      quotedSelection
+      quotedSelection,
+      undefined,
+      precomputedFinancialResult
     );
   };
 
@@ -2767,7 +2776,7 @@ export default function App() {
               <Text style={[styles.headerTitle, { color: themeMode === 'dark' ? '#FFFFFF' : '#09090B' }]}>Tomorrow</Text>
               <View style={[styles.liveBadge, { backgroundColor: theme.liveBadgeBg }]}>
                 <Dot size={18} color={theme.liveBadgeText} />
-                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.18</Text>
+                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.19</Text>
               </View>
             </View>
           </View>
@@ -3004,6 +3013,7 @@ export default function App() {
           onOpenMemoryVault={() => setIsMemoryVaultOpen(true)}
           onOpenBackupRestore={() => setIsBackupRestoreOpen(true)}
           onOpenQuantCalculator={() => setIsQuantModalOpen(true)}
+          onOpenFinancialAnalyzer={() => setIsFinancialAnalyzerOpen(true)}
           onTriggerMorningBriefing={() => {
             setIsCommandPaletteOpen(false);
             const targetId = activePaneIdRef.current || panesRef.current[0]?.id || 'pane-1';
@@ -3062,6 +3072,17 @@ export default function App() {
           themeMode={themeMode}
           onAnalyzeQuantResult={(promptText) => {
             handleSendMessage(promptText);
+          }}
+        />
+
+        {/* Modal Phân tích Báo cáo Tài chính 0-token (Ngày 23) */}
+        <FinancialAnalyzerModal
+          visible={isFinancialAnalyzerOpen}
+          onClose={() => setIsFinancialAnalyzerOpen(false)}
+          theme={theme}
+          themeMode={themeMode}
+          onAnalyzeWithJarvis={(promptText, result) => {
+            handleSendMessage(promptText, undefined, undefined, false, undefined, undefined, result);
           }}
         />
 

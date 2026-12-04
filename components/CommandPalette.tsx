@@ -32,6 +32,7 @@ import {
   Microscope,
   FileText,
   Calculator,
+  BarChart3,
 } from 'lucide-react-native';
 import { ChatSession, UserMemoryProfile } from '../types/chat';
 import { ThemeColors, ThemeMode } from '../constants/theme';
@@ -68,6 +69,7 @@ export interface CommandPaletteProps {
   onTriggerPdfReader?: () => void;
   onTriggerMorningBriefing?: () => void;
   onOpenQuantCalculator?: () => void;
+  onOpenFinancialAnalyzer?: () => void;
   isSplitPanes?: boolean;
   theme: ThemeColors;
   themeMode: ThemeMode;
@@ -101,6 +103,7 @@ export interface PaletteItem {
     | 'pdf_reader'
     | 'morning_briefing'
     | 'quant_calculator'
+    | 'financial_analyzer'
     | 'recall_turn';
   sessionId?: string;
   notebookId?: string;
@@ -183,6 +186,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onTriggerPdfReader,
   onTriggerMorningBriefing,
   onOpenQuantCalculator,
+  onOpenFinancialAnalyzer,
   isSplitPanes = false,
   theme,
   themeMode,
@@ -374,6 +378,19 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         },
       },
       {
+        id: 'act-financial-analyzer',
+        type: 'action',
+        title: '📊 Phân tích Báo cáo Tài chính (Financial Analyzer)',
+        subtitle: 'Định giá P/E, P/B, sinh lời ROE/ROA, phân rã DuPont, đòn bẩy & dòng tiền (0-token)',
+        badge: 'BCTC',
+        iconType: 'financial_analyzer',
+        group: 'actions',
+        action: () => {
+          onClose();
+          onOpenFinancialAnalyzer?.();
+        },
+      },
+      {
         id: 'act-news-radar',
         type: 'action',
         title: '📡 Quét Tin tức Thế giới & VN (News Radar)',
@@ -439,7 +456,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         },
       },
     ],
-    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
+    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
   );
 
   // Nhóm Các Phiên Gần Đây (hiển thị khi chưa tìm kiếm)
@@ -618,6 +635,23 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       const researchAction = quickActions.find((a) => a.id === 'act-deep-research');
       if (researchAction && !matchedActions.includes(researchAction)) {
         matchedActions.push(researchAction);
+      }
+    }
+    if (
+      'phân tích báo cáo tài chính financial analyzer statement bctc dupont roe roa pe pb định giá bảng cân đối'.includes(q) ||
+      'bctc'.includes(q) ||
+      'bao cao tai chinh'.includes(q) ||
+      'báo cáo tài chính'.includes(q) ||
+      'financial'.includes(q) ||
+      'analyzer'.includes(q) ||
+      'dupont'.includes(q) ||
+      'roe'.includes(q) ||
+      'roa'.includes(q) ||
+      'dinh gia'.includes(q)
+    ) {
+      const finAction = quickActions.find((a) => a.id === 'act-financial-analyzer');
+      if (finAction && !matchedActions.includes(finAction)) {
+        matchedActions.push(finAction);
       }
     }
 
@@ -808,6 +842,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         return <Sun size={16} color={isSelected ? activeColor : '#F59E0B'} />;
       case 'quant_calculator':
         return <Calculator size={16} color={isSelected ? activeColor : theme.textPrimary} />;
+      case 'financial_analyzer':
+        return <BarChart3 size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'recall_turn':
         return <Clock size={15} color={isSelected ? activeColor : theme.textSecondary} />;
       case 'session':

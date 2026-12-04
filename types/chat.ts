@@ -37,6 +37,13 @@ export interface QuantMessageMeta {
   verified: true;
 }
 
+export interface FinancialAnalysisMeta {
+  entityLabel: string;
+  healthScore: number | null;
+  rating: string;
+  verified: true;
+}
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'model';
@@ -56,6 +63,7 @@ export interface ChatMessage {
   attachmentMeta?: ChatAttachmentMeta;
   briefingPayload?: MorningBriefingPayload;
   quantMeta?: QuantMessageMeta;
+  financialMeta?: FinancialAnalysisMeta;
 }
 
 export interface StudySubject {

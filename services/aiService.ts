@@ -1,4 +1,4 @@
-import { ChatMessage, EmotionData, UserMemoryProfile, WebSource, UserMemoryVault, StructuredMemoryVault, ChatSession, QuantMessageMeta } from '../types/chat';
+import { ChatMessage, EmotionData, UserMemoryProfile, WebSource, UserMemoryVault, StructuredMemoryVault, ChatSession, QuantMessageMeta, FinancialAnalysisMeta } from '../types/chat';
 import { Notebook } from '../storage/notebookStorage';
 import { JarvisIntent, ConversationState } from '../types/jarvis';
 import {
@@ -97,6 +97,19 @@ import {
   buildQuantPromptSlice,
   QuantPipelineResult,
 } from './quantIntentRouter';
+import {
+  analyzeFinancialStatement,
+  FinancialAnalysisResult,
+  FinancialStatementInput,
+} from './financialStatementService';
+import {
+  detectFinancialAnalysisIntent,
+  buildFinancialAnalysisContextTag,
+  parseFinancialMetricsFromText,
+  extractStatementFromPdfDoc,
+} from './financialStatementParser';
+import { fetchHubEndpoint } from './edgeProxyService';
+import { MarketApiResponse, normalizeStockSymbol } from './marketTickerService';
 
 export {
   isPlaceholderOrNoiseTitle,
@@ -162,6 +175,11 @@ export {
   detectAndParseQuantQuery,
   buildQuantPromptSlice,
   buildDeepReaderPromptSlice,
+  analyzeFinancialStatement,
+  detectFinancialAnalysisIntent,
+  buildFinancialAnalysisContextTag,
+  parseFinancialMetricsFromText,
+  extractStatementFromPdfDoc,
 };
 import { recordApiUsage, setOpenAICircuitBreakerState } from './quotaShield';
 
@@ -454,6 +472,7 @@ export interface AIResponsePayload {
   isWebSearched?: boolean;
   isCancelled?: boolean;
   quantMeta?: QuantMessageMeta;
+  financialMeta?: FinancialAnalysisMeta;
   // Các trường tương thích ngược nếu module cũ có tham chiếu
   reply?: string;
   emotion?: EmotionData;
@@ -3659,7 +3678,8 @@ async function doSendMessageToTomorrow(
   proactiveContextTag?: string,
   quotedSelection?: { text: string; messageId: string },
   attachedPdf?: ParsedPdfDocument | null,
-  briefingContextTag?: string
+  briefingContextTag?: string,
+  precomputedFinancialResult?: FinancialAnalysisResult | null
 ): Promise<AIResponsePayload> {
   if (externalSignal?.aborted) {
     return {
@@ -3778,9 +3798,9 @@ async function doSendMessageToTomorrow(
     const hasBriefingContext = Boolean(effectiveBriefingTag);
 
     // 0D. ĐỘNG CƠ TÀI CHÍNH ĐỊNH LƯỢNG CỤC BỘ (Ngày 22 — Quant Calculator Engine 0-Hallucination)
-    // Chạy trước Web Search (bỏ qua nếu đang đọc PDF/URL, Briefing hoặc câu quá ngắn)
+    // Chạy trước Web Search (bỏ qua nếu đang đọc PDF/URL, Briefing, precomputed Financial hoặc câu quá ngắn)
     let quantPipelineResult: QuantPipelineResult | null = null;
-    if (!isDeepReaderTurn && !attachedPdf && !hasBriefingContext && userText.trim().length >= 8) {
+    if (!precomputedFinancialResult && !isDeepReaderTurn && !attachedPdf && !hasBriefingContext && userText.trim().length >= 8) {
       try {
         quantPipelineResult = await runLocalQuantPipeline(userText);
       } catch (e: any) {
@@ -3789,11 +3809,76 @@ async function doSendMessageToTomorrow(
     }
     const hasQuantContext = Boolean(quantPipelineResult && quantPipelineResult.matched);
 
-    // 0. TRA CỨU WEB THỜI GIAN THỰC (Nếu cần hoặc người dùng ép buộc; bỏ qua nếu DEEP_READER, Quant Engine hoặc Morning Briefing đã xử lý trọn vẹn)
+    // 0E. ĐỘNG CƠ PHÂN TÍCH BÁO CÁO TÀI CHÍNH CỤC BỘ (Ngày 23 — Financial Statement Analyzer < 3ms, 0-token)
+    let financialResult: FinancialAnalysisResult | null = precomputedFinancialResult ?? null;
+    let financialAnalysisTag = '';
+    let financialMeta: FinancialAnalysisMeta | undefined = undefined;
+    let financialSources: WebSource[] = [];
+
+    if (!financialResult && !hasQuantContext && !hasBriefingContext) {
+      try {
+        const sessionHasPdf = getSessionDocuments(effectiveSessionId).some((d) => d.kind === 'pdf');
+        const finIntent = detectFinancialAnalysisIntent({
+          userText,
+          attachedPdfDoc: attachedPdf,
+          hasSessionPdf: sessionHasPdf,
+        });
+        if (finIntent.shouldAnalyze && finIntent.input) {
+          let enrichedInput: FinancialStatementInput = { ...finIntent.input };
+          if (finIntent.needsLiveSharePrice && finIntent.ticker) {
+            try {
+              const normSym = normalizeStockSymbol(finIntent.ticker) || finIntent.ticker;
+              const liveRes = await fetchHubEndpoint<MarketApiResponse>(
+                `/api/market?category=stocks&symbols=${encodeURIComponent(normSym)}`,
+                { method: 'GET', timeoutMs: 3500, ttlMs: 60_000 }
+              );
+              const quote = liveRes.ok && liveRes.data?.ok ? liveRes.data.items?.[0] : undefined;
+              if (quote && typeof quote.price === 'number' && Number.isFinite(quote.price) && quote.price > 0) {
+                enrichedInput = { ...enrichedInput, sharePrice: quote.price };
+                if (quote.sourceUrl) {
+                  financialSources = [
+                    {
+                      title: `${quote.symbol} — ${quote.source}`,
+                      url: quote.sourceUrl,
+                      source: quote.source,
+                    },
+                  ];
+                }
+              }
+            } catch {
+              // Ignore live share price errors smoothly — never block local statement analysis
+            }
+          }
+          financialResult = analyzeFinancialStatement(enrichedInput);
+        }
+      } catch (e: any) {
+        console.warn('[FinancialAnalyzer] Lỗi bộ phân tích BCTC cục bộ:', e?.message || e);
+      }
+    }
+
+    const hasFinancialAnalysis = Boolean(financialResult);
+    if (financialResult) {
+      financialAnalysisTag = buildFinancialAnalysisContextTag(financialResult, 1500);
+      const inp = financialResult.normalizedInput;
+      const entityLabel = [inp.ticker, inp.companyName].filter(Boolean).join(' - ') || 'BCTC';
+      financialMeta = {
+        entityLabel,
+        healthScore: financialResult.healthScore,
+        rating: financialResult.rating,
+        verified: true,
+      };
+    }
+
+    // 0. TRA CỨU WEB THỜI GIAN THỰC (Nếu cần hoặc người dùng ép buộc; bỏ qua nếu DEEP_READER, Quant Engine, Financial Analyzer hoặc Morning Briefing đã xử lý trọn vẹn)
     let webSearchContext: any = { searched: false, query: '', formattedContext: '', sources: [] };
+    const asksLatestNewsCompare =
+      /\b(tin tức mới|tin tuc moi|so sánh thị trường|so sanh thi truong|diễn biến mới nhất|dien bien moi nhat)\b/i.test(
+        userText
+      );
     const shouldSkipExternalWeb =
       (isDeepReaderTurn && !deepRoute.alsoNeedsExternalWeb && !forceWebSearch) ||
-      (hasQuantContext && !forceWebSearch);
+      (hasQuantContext && !forceWebSearch) ||
+      (hasFinancialAnalysis && !forceWebSearch && !asksLatestNewsCompare);
     const needsWebSearch =
       !shouldSkipExternalWeb &&
       (shouldTriggerWebSearch(userText, forceWebSearch, hasBriefingContext, hasQuantContext) || shouldSearchForQuote);
@@ -3903,8 +3988,16 @@ async function doSendMessageToTomorrow(
     if (isDeepReaderTurn) {
       directive.dynamicMaxTokens = Math.max(directive.dynamicMaxTokens, 2000);
       directive.dynamicTimeout = Math.max(directive.dynamicTimeout || 25000, 32000);
-      directive.temperature = Math.min(directive.temperature ?? 0.3, 0.3);
+      directive.temperature = Math.min(directive.temperature ?? 0.3, hasFinancialAnalysis ? 0.25 : 0.3);
       directive.intentMode = 'WEB_INTEL';
+      if (hasFinancialAnalysis) {
+        directive.domain = 'FINANCE_QUANT';
+      }
+    } else if (hasFinancialAnalysis) {
+      directive.dynamicMaxTokens = Math.max(directive.dynamicMaxTokens, 2000);
+      directive.temperature = Math.min(directive.temperature ?? 0.25, 0.25);
+      directive.intentMode = 'EXPERT_JARVIS';
+      directive.domain = 'FINANCE_QUANT';
     } else if (isLiveMarketData) {
       directive.dynamicMaxTokens = 1600;
       directive.temperature = 0.25;
@@ -3932,16 +4025,28 @@ async function doSendMessageToTomorrow(
     const dualPersona = isDeepReaderTurn
       ? resolveDualPersona({
           intentMode: 'WEB_INTEL',
-          expertDomain: directive.domain || 'GENERAL',
+          expertDomain: hasFinancialAnalysis ? 'FINANCE_QUANT' : directive.domain || 'GENERAL',
           psychProfile: directive.psych,
           chrono,
           hasImage,
           userText,
           outputFormat:
-            directive.dualPersona?.outputFormat && directive.dualPersona.outputFormat !== 'STANDARD'
+            hasFinancialAnalysis
+              ? 'TABLE'
+              : directive.dualPersona?.outputFormat && directive.dualPersona.outputFormat !== 'STANDARD'
               ? directive.dualPersona.outputFormat
               : 'DEEP_CITE',
           webTopic: 'URL_READER',
+        })
+      : hasFinancialAnalysis
+      ? resolveDualPersona({
+          intentMode: 'EXPERT_JARVIS',
+          expertDomain: 'FINANCE_QUANT',
+          psychProfile: directive.psych,
+          chrono,
+          hasImage,
+          userText,
+          outputFormat: 'TABLE',
         })
       : hasBriefingContext
       ? resolveDualPersona({
@@ -4053,14 +4158,18 @@ async function doSendMessageToTomorrow(
       hasQuantContext && quantPipelineResult?.promptSlice
         ? `${quantPipelineResult.promptSlice}\n[QUANT_RULE: Trả lời trọn vẹn trong ĐÚNG 1 bong bóng sạch sẽ (mảng "replies" có đúng 1 phần tử). Giữ chính xác tuyệt đối mọi con số trong [QUANT_ENGINE_RESULT].]\n\n`
         : '';
+    const financialPrefix =
+      hasFinancialAnalysis && financialAnalysisTag
+        ? `${financialAnalysisTag}\n[FINANCIAL_RULE: Trả lời trọn vẹn trong ĐÚNG 1 bong bóng sạch sẽ (mảng "replies" có đúng 1 phần tử). Bắt buộc giữ nguyên chính xác 100% các con số trong [FINANCIAL_ANALYSIS_RESULT].]\n\n`
+        : '';
 
-    let finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${briefingPrefix}${quantPrefix}${quotePrefix}${userText}\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
+    let finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${briefingPrefix}${quantPrefix}${financialPrefix}${quotePrefix}${userText}\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
     if (isDeepReaderTurn && deepReaderSlice.formattedContext) {
       const extraWebBlock =
         webSearchContext.searched && webSearchContext.formattedContext
           ? `\n\n${webSearchContext.formattedContext}`
           : '';
-      finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${quotePrefix}${deepReaderSlice.formattedContext}${extraWebBlock}\n\n[CÂU HỎI / TIN NHẮN CỦA NGƯỜI DÙNG]:\n${userText}\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
+      finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${financialPrefix}${quotePrefix}${deepReaderSlice.formattedContext}${extraWebBlock}\n\n[CÂU HỎI / TIN NHẮN CỦA NGƯỜI DÙNG]:\n${userText}\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
     } else if (webSearchContext.searched && webSearchContext.formattedContext) {
       if (isLiveMarketData) {
         finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${quotePrefix}${webSearchContext.formattedContext}\n\n[CÂU HỎI / TIN NHẮN CỦA NGƯỜI DÙNG]:\n${userText}\n\n[QUY TẮC BẮT BUỘC KHI CÓ DỮ LIỆU THỊ TRƯỜNG THỰC]:\n- Dùng chính xác số liệu trong [LIVE_MARKET_DATA] ở trên để trả lời trọn vẹn trong 1 bong bóng duy nhất (mảng "replies" có đúng 1 phần tử).\n- Trình bày bảng Markdown gọn sắc (Mã/Tài sản | Giá hiện tại | Biến động | Nguồn) và ghi rõ giờ cập nhật GMT+7.\n- Nếu có EXACT_FX_CONVERSION đã tính sẵn, bắt buộc dùng đúng con số đó.\n- Nếu có SJC_FEED_UNAVAILABLE, ghi rõ chỉ có giá vàng thế giới & mức quy đổi tham khảo, CẤM tự bịa giá SJC.\n- KHÔNG xả link URL thô dài vì cụm Nguồn trích dẫn đã gắn tự động bên dưới.\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
@@ -4244,12 +4353,17 @@ async function doSendMessageToTomorrow(
           if (quantPipelineResult?.quantMeta) {
             parsed.quantMeta = quantPipelineResult.quantMeta;
           }
+          if (financialMeta) {
+            parsed.financialMeta = financialMeta;
+          }
           if (webSearchContext.searched) {
             parsed.sources = webSearchContext.sources;
             parsed.searchQuery = webSearchContext.query;
             parsed.isWebSearched = true;
           } else if (quantPipelineResult?.sources && quantPipelineResult.sources.length > 0) {
             parsed.sources = quantPipelineResult.sources;
+          } else if (financialSources.length > 0) {
+            parsed.sources = financialSources;
           }
           return parsed;
         }
@@ -4349,6 +4463,9 @@ async function doSendMessageToTomorrow(
           if (quantPipelineResult?.quantMeta) {
             parsed.quantMeta = quantPipelineResult.quantMeta;
           }
+          if (financialMeta) {
+            parsed.financialMeta = financialMeta;
+          }
           if (webSearchContext.searched) {
             const allSources = [...(webSearchContext.sources || [])];
             if (rawRes.groundingSources && rawRes.groundingSources.length > 0) {
@@ -4359,6 +4476,8 @@ async function doSendMessageToTomorrow(
             parsed.isWebSearched = true;
           } else if (quantPipelineResult?.sources && quantPipelineResult.sources.length > 0) {
             parsed.sources = quantPipelineResult.sources;
+          } else if (financialSources.length > 0) {
+            parsed.sources = financialSources;
           }
           return parsed;
         }
@@ -4466,7 +4585,8 @@ export async function sendMessageToTomorrow(
   proactiveContextTag?: string,
   quotedSelection?: { text: string; messageId: string },
   attachedPdf?: ParsedPdfDocument | null,
-  briefingContextTag?: string
+  briefingContextTag?: string,
+  precomputedFinancialResult?: FinancialAnalysisResult | null
 ): Promise<AIResponsePayload> {
   if (externalSignal?.aborted) {
     return {
@@ -4500,7 +4620,8 @@ export async function sendMessageToTomorrow(
       proactiveContextTag,
       quotedSelection,
       attachedPdf,
-      briefingContextTag
+      briefingContextTag,
+      precomputedFinancialResult
     );
   } finally {
     releaseAISlot();
