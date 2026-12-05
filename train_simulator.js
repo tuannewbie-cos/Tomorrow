@@ -5488,7 +5488,7 @@ async function runAllTests() {
 
     const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
-    const versionOk = /Online • v4\.(15|16(\.1)?|17|18|19)/.test(appSource);
+    const versionOk = /Online • v4\.(15|16(\.1)?|17|18|19|20)/.test(appSource);
     const paletteOk = paletteSource.includes('act-deep-research') && paletteSource.includes('onTriggerDeepResearch');
 
     const passed = prevAllPassed && budgetOk && functionCountOk && versionOk && paletteOk;
@@ -5795,7 +5795,7 @@ async function runAllTests() {
 
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(16(\.1)?|17|18|19)/.test(appSource) &&
+      /Online • v4\.(16(\.1)?|17|18|19|20)/.test(appSource) &&
       paletteSource.includes('act-pdf-reader') &&
       fs.existsSync(path.join(__dirname, 'public/pdf.worker.min.mjs'));
 
@@ -5853,7 +5853,7 @@ async function runAllTests() {
       extracted[0] === 'https://arxiv.org/abs/1706.03762' &&
       rawSample.includes(extracted[0]);
 
-    const versionHotfixOk = /Online • v4\.(16\.1|17|18|19)/.test(appSrc);
+    const versionHotfixOk = /Online • v4\.(16\.1|17|18|19|20)/.test(appSrc);
     const passed = contrastOk && preservesUrlInUserMsg && versionHotfixOk;
     results.push({
       name: 'Test_Day20_UserBubble_LinkContrast_And_Preservation',
@@ -6172,7 +6172,7 @@ async function runAllTests() {
     const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(17|18|19)/.test(appSource) &&
+      /Online • v4\.(17|18|19|20)/.test(appSource) &&
       paletteSource.includes('act-morning-briefing') &&
       fs.existsSync(path.join(__dirname, 'components/MorningBriefingCard.tsx'));
 
@@ -6485,7 +6485,7 @@ async function runAllTests() {
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(18|19)/.test(appSource) &&
+      /Online • v4\.(18|19|20)/.test(appSource) &&
       paletteSource.includes('act-quant-calculator') &&
       fs.existsSync(path.join(__dirname, 'components/QuantCalculatorModal.tsx')) &&
       bubbleSource.includes('message.quantMeta');
@@ -6802,7 +6802,7 @@ async function runAllTests() {
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const versionAndUiOk =
-      appSource.includes('Online • v4.19') &&
+      /Online • v4\.(19|20)/.test(appSource) &&
       paletteSource.includes('act-financial-analyzer') &&
       fs.existsSync(path.join(__dirname, 'components/FinancialAnalyzerModal.tsx')) &&
       bubbleSource.includes('message.financialMeta');
@@ -6827,8 +6827,334 @@ async function runAllTests() {
     });
   }
 
+  // ==================== BỘ KIỂM THỬ NGÀY 24: INTERACTIVE CHART CARDS HUD (V4.20) ====================
+  const techIndicator = loadTsModule(path.join(__dirname, 'services/technicalIndicatorService.ts'));
+  const chartService = loadTsModule(path.join(__dirname, 'services/marketChartService.ts'));
+
+  // TEST 118: Test_Day24_SMA_EMA_Accuracy
+  {
+    const linearPrices = [10, 12, 14, 16, 18, 20, 22];
+    const sma3 = techIndicator.calculateSMA(linearPrices, 3);
+    const ema3 = techIndicator.calculateEMA(linearPrices, 3);
+    const expectedSma = [null, null, 12, 14, 16, 18, 20];
+    const smaExact =
+      sma3.length === expectedSma.length &&
+      sma3.every((v, i) => v === expectedSma[i]);
+
+    // Non-linear series to verify exact EMA recursion k = 2/(3+1) = 0.5 seeded at SMA(3)
+    const nonLinear = [10, 11, 13, 12, 15, 18];
+    const emaNl = techIndicator.calculateEMA(nonLinear, 3);
+    // idx2: (10+11+13)/3 = 11.333333...
+    // idx3: 12*0.5 + 11.333333...*0.5 = 11.666666...
+    // idx4: 15*0.5 + 11.666666...*0.5 = 13.333333...
+    // idx5: 18*0.5 + 13.333333...*0.5 = 15.666666...
+    const emaLinearExact =
+      ema3[0] === null &&
+      ema3[1] === null &&
+      ema3[2] === 12 &&
+      ema3[3] === 14 &&
+      ema3[4] === 16 &&
+      ema3[5] === 18 &&
+      ema3[6] === 20;
+    const emaNlExact =
+      emaNl[0] === null &&
+      emaNl[1] === null &&
+      Math.abs(emaNl[2] - 11.3333) < 0.001 &&
+      Math.abs(emaNl[3] - 11.6667) < 0.001 &&
+      Math.abs(emaNl[4] - 13.3333) < 0.001 &&
+      Math.abs(emaNl[5] - 15.6667) < 0.001;
+
+    const passed = smaExact && emaLinearExact && emaNlExact;
+    results.push({
+      name: 'Test_Day24_SMA_EMA_Accuracy',
+      input: 'calculateSMA & calculateEMA với [10,12,14,16,18,20,22] và [10,11,13,12,15,18] (period=3)',
+      mode: 'DAY24_SMA_EMA_ACCURACY',
+      output: [
+        `sma3=${JSON.stringify(sma3)}`,
+        `ema3=${JSON.stringify(ema3)}`,
+        `emaNonLinear=${JSON.stringify(emaNl)}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'calculateSMA & calculateEMA khớp chính xác 100% chuỗi tuyến tính và phi tuyến (khởi tạo SMA đầu tiên, hệ số k=2/(n+1))'
+        : 'Thất bại: Sai giá trị SMA hoặc EMA',
+    });
+  }
+
+  // TEST 119: Test_Day24_Wilder_RSI_And_EdgeCases
+  {
+    const rising = Array.from({ length: 20 }, (_, i) => 100 + i * 2);
+    const falling = Array.from({ length: 20 }, (_, i) => 200 - i * 2);
+    const flat = Array.from({ length: 20 }, () => 150);
+    // Standard Wilder oscillation sequence (20 closes)
+    const oscillating = [
+      44, 44.34, 44.09, 43.61, 44.33, 44.83, 45.1, 45.42, 45.84, 46.08,
+      45.89, 46.03, 45.61, 46.28, 46.28, 46.0, 46.03, 46.41, 46.22, 45.64,
+    ];
+
+    const rsiUp = techIndicator.calculateRSI(rising, 14);
+    const rsiDown = techIndicator.calculateRSI(falling, 14);
+    const rsiFlat = techIndicator.calculateRSI(flat, 14);
+    const rsiOsc = techIndicator.calculateRSI(oscillating, 14);
+
+    const lastUp = rsiUp[rsiUp.length - 1];
+    const lastDown = rsiDown[rsiDown.length - 1];
+    const lastFlat = rsiFlat[rsiFlat.length - 1];
+    const firstOsc = rsiOsc[14];
+    const lastOsc = rsiOsc[rsiOsc.length - 1];
+
+    // Manual Wilder check for oscillating series
+    let gSum = 0;
+    let lSum = 0;
+    for (let i = 1; i <= 14; i += 1) {
+      const d = oscillating[i] - oscillating[i - 1];
+      if (d > 0) gSum += d;
+      else lSum += -d;
+    }
+    let ag = gSum / 14;
+    let al = lSum / 14;
+    const expectedFirst = 100 - 100 / (1 + ag / al);
+    for (let i = 15; i < oscillating.length; i += 1) {
+      const d = oscillating[i] - oscillating[i - 1];
+      ag = (ag * 13 + (d > 0 ? d : 0)) / 14;
+      al = (al * 13 + (d < 0 ? -d : 0)) / 14;
+    }
+    const expectedLast = 100 - 100 / (1 + ag / al);
+
+    const upOk = lastUp === 100 && techIndicator.classifyRsiZone(lastUp) === 'OVERBOUGHT';
+    const downOk = lastDown === 0 && techIndicator.classifyRsiZone(lastDown) === 'OVERSOLD';
+    const flatOk = lastFlat === 50 && techIndicator.classifyRsiZone(lastFlat) === 'NEUTRAL';
+    const oscOk =
+      rsiOsc[13] === null &&
+      typeof firstOsc === 'number' &&
+      typeof lastOsc === 'number' &&
+      lastOsc > 0 &&
+      lastOsc < 100 &&
+      Math.abs(firstOsc - expectedFirst) < 0.05 &&
+      Math.abs(lastOsc - expectedLast) < 0.05 &&
+      techIndicator.classifyRsiZone(lastOsc) === 'NEUTRAL';
+
+    const passed = upOk && downOk && flatOk && oscOk;
+    results.push({
+      name: 'Test_Day24_Wilder_RSI_And_EdgeCases',
+      input: 'RSI(14) Wilder: (a) tăng 20 phiên, (b) giảm 20 phiên, (c) đi ngang, (d) dao động chuẩn',
+      mode: 'DAY24_WILDER_RSI_EDGECASES',
+      output: [
+        `up=${lastUp} (${techIndicator.classifyRsiZone(lastUp)})`,
+        `down=${lastDown} (${techIndicator.classifyRsiZone(lastDown)})`,
+        `flat=${lastFlat} (${techIndicator.classifyRsiZone(lastFlat)})`,
+        `osc[14]=${firstOsc} (exp ${expectedFirst.toFixed(2)}), osc[19]=${lastOsc} (exp ${expectedLast.toFixed(2)})`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Wilder RSI(14) chuẩn 100% trên cả 4 kịch bản: tăng->100 (OVERBOUGHT), giảm->0 (OVERSOLD), ngang->50 (NEUTRAL), dao động khớp công thức Wilder'
+        : 'Thất bại: Sai công thức Wilder RSI hoặc xử lý ca biên',
+    });
+  }
+
+  // TEST 120: Test_Day24_Chart_Intent_Routing_And_Exclusions
+  {
+    const fptMatch = chartService.detectChartCardIntent('vẽ biểu đồ cổ phiếu FPT 3 tháng có MA20 và RSI');
+    const btcMatch = chartService.detectChartCardIntent('phân tích kỹ thuật chart bitcoin 6 tháng');
+    const goldMatch = chartService.detectChartCardIntent('đồ thị giá vàng 1 tháng');
+
+    const conceptExcl = chartService.detectChartCardIntent('RSI là gì?');
+    const quantExcl = chartService.detectChartCardIntent('Mỗi tháng góp 2tr lãi 10%/năm');
+    const bctcExcl = chartService.detectChartCardIntent('Phân tích BCTC doanh thu 12.500 tỷ LNST 1.800 tỷ');
+    const briefingExcl = chartService.detectChartCardIntent('báo cáo sáng');
+    const stopExcl = chartService.detectChartCardIntent('okk');
+
+    const fptOk =
+      fptMatch?.symbol === 'FPT.VN' &&
+      fptMatch?.range === '3mo' &&
+      fptMatch?.wantsCommentary === false;
+    const btcOk =
+      btcMatch?.symbol === 'BTC' &&
+      btcMatch?.range === '6mo' &&
+      btcMatch?.wantsCommentary === true;
+    const goldOk =
+      goldMatch?.symbol === 'GC=F' &&
+      goldMatch?.range === '1mo' &&
+      goldMatch?.wantsCommentary === false;
+    const exclOk =
+      conceptExcl === null &&
+      quantExcl === null &&
+      bctcExcl === null &&
+      briefingExcl === null &&
+      stopExcl === null;
+
+    const passed = fptOk && btcOk && goldOk && exclOk;
+    results.push({
+      name: 'Test_Day24_Chart_Intent_Routing_And_Exclusions',
+      input: 'FPT 3M / BTC PTKT 6M / Vàng 1M vs loại trừ RSI là gì / Quant Ngày 22 / BCTC Ngày 23 / Briefing Ngày 21 / STOP_SIGNAL',
+      mode: 'DAY24_CHART_INTENT_ROUTING',
+      output: [
+        `fpt=${JSON.stringify(fptMatch)}`,
+        `btc=${JSON.stringify(btcMatch)}`,
+        `gold=${JSON.stringify(goldMatch)}`,
+        `exclusionsAllNull=${exclOk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Định tuyến chuẩn FPT.VN (0-token), BTC (PTKT + commentary), GC=F (1M) và chặn tuyệt đối 5 ca loại trừ cũ'
+        : 'Thất bại: Sai nhận diện symbol/range/wantsCommentary hoặc tranh giành module cũ',
+    });
+  }
+
+  // TEST 121: Test_Day24_SVG_Geometry_Safety_And_StorageBudget
+  {
+    const nowMs = Date.now();
+    const dayMs = 86_400_000;
+    const candles150 = Array.from({ length: 150 }, (_, i) => {
+      const price = 120_000 + Math.sin(i / 7) * 8_000 + i * 120;
+      return {
+        t: nowMs - (150 - i) * dayMs,
+        o: price - 300,
+        h: price + 900,
+        l: price - 800,
+        c: price,
+        v: 1_500_000 + i * 10_000,
+      };
+    });
+
+    const hudPayload = techIndicator.buildChartHudPayload({
+      symbol: 'FPT.VN',
+      displayName: 'FPT Corp (FPT)',
+      assetType: 'vn_stock',
+      currency: 'VND',
+      range: '6mo',
+      candles: candles150,
+      source: { title: 'Yahoo Finance (FPT.VN)', url: 'https://finance.yahoo.com/quote/FPT.VN', domain: 'finance.yahoo.com' },
+    });
+
+    const jsonBytes = JSON.stringify(hudPayload).length;
+    const geom = techIndicator.buildSvgChartGeometry(hudPayload.points, 640, 220);
+    const geomCombined = `${geom.pricePath}|${geom.areaPath}|${geom.ma20Path}|${geom.ma50Path}|${geom.rsiPath}`;
+
+    // Flat price edge case (min === max)
+    const flatCandles = Array.from({ length: 60 }, (_, i) => ({
+      t: nowMs - (60 - i) * dayMs,
+      o: 50_000,
+      h: 50_000,
+      l: 50_000,
+      c: 50_000,
+      v: 100_000,
+    }));
+    const flatPayload = techIndicator.buildChartHudPayload({
+      symbol: 'FLAT.VN',
+      displayName: 'Flat Stock',
+      assetType: 'vn_stock',
+      currency: 'VND',
+      range: '3mo',
+      candles: flatCandles,
+    });
+    const flatGeom = techIndicator.buildSvgChartGeometry(flatPayload.points, 640, 220);
+    const flatCombined = `${flatGeom.pricePath}|${flatGeom.areaPath}|${flatGeom.ma20Path}|${flatGeom.ma50Path}|${flatGeom.rsiPath}`;
+
+    const contextTag = techIndicator.buildTechnicalChartContextTag(hudPayload, 900);
+
+    const pointsOk = hudPayload.points.length > 0 && hudPayload.points.length <= 90;
+    const storageBudgetOk = jsonBytes < 6144;
+    const geomSafe =
+      geom.pricePath.startsWith('M ') &&
+      !/NaN|Infinity/.test(geomCombined) &&
+      flatGeom.pricePath.startsWith('M ') &&
+      !/NaN|Infinity/.test(flatCombined);
+    const tagOk =
+      contextTag.startsWith('[MARKET_CHART_HUD:') &&
+      contextTag.endsWith(']') &&
+      contextTag.length <= 900;
+
+    const passed = pointsOk && storageBudgetOk && geomSafe && tagOk;
+    results.push({
+      name: 'Test_Day24_SVG_Geometry_Safety_And_StorageBudget',
+      input: '150 nến OHLCV + ca biên giá đi ngang (min===max) -> nén <=90 điểm, JSON <6KB, SVG không NaN/Infinity, tag <=900',
+      mode: 'DAY24_SVG_SAFETY_BUDGET',
+      output: [
+        `points=${hudPayload.points.length}/90`,
+        `jsonBytes=${jsonBytes}/6144`,
+        `geomSafe=${geomSafe} (flatSafe=${!/NaN|Infinity/.test(flatCombined)})`,
+        `contextTagLen=${contextTag.length}/900`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Nén gọn ${hudPayload.points.length} điểm (${jsonBytes}B < 6KB), hình học SVG sạch 0 NaN/Infinity kể cả khi giá đi ngang, contextTag=${contextTag.length}<=900 ký tự`
+        : 'Thất bại: Vượt ngưỡng 90 điểm / 6KB JSON, sinh NaN/Infinity hoặc vượt 900 ký tự contextTag',
+    });
+  }
+
+  // TEST 122: Test_Day24_PromptBudget_StorageKeys_And_4ServerlessSlots
+  {
+    const prev117Passed = results.slice(0, 117).every((r) => r.passed);
+    const words = (aiService.SYSTEM_INSTRUCTION || '').trim().split(/\s+/).filter(Boolean);
+    const wordCount = words.length;
+    const budgetOk = wordCount > 0 && wordCount < 450;
+
+    const chatStorageSrc = fs.readFileSync(path.join(__dirname, 'storage/chatStorage.ts'), 'utf8');
+    const notebookStorageSrc = fs.readFileSync(path.join(__dirname, 'storage/notebookStorage.ts'), 'utf8');
+    const themeSrc = fs.readFileSync(path.join(__dirname, 'constants/theme.ts'), 'utf8');
+    const quotaSrc = fs.readFileSync(path.join(__dirname, 'services/quotaShield.ts'), 'utf8');
+    const techSrc = fs.readFileSync(path.join(__dirname, 'services/technicalIndicatorService.ts'), 'utf8');
+    const chartSvcSrc = fs.readFileSync(path.join(__dirname, 'services/marketChartService.ts'), 'utf8');
+    const storageKeysOk =
+      chatStorageSrc.includes("'CHAT_SESSIONS_V2'") &&
+      chatStorageSrc.includes("'USER_MEMORY_PROFILE_V1'") &&
+      themeSrc.includes("'TOMORROW_THEME_MODE'") &&
+      quotaSrc.includes("'TOMORROW_QUOTA_STATS_V1'") &&
+      notebookStorageSrc.includes("'TOMORROW_NOTEBOOKS_V1'") &&
+      !techSrc.includes('AsyncStorage') &&
+      !chartSvcSrc.includes('AsyncStorage');
+
+    const apiFiles = fs
+      .readdirSync(path.join(__dirname, 'api'))
+      .filter((f) => f.endsWith('.js') && !f.startsWith('_'))
+      .sort();
+    const marketApiSrc = fs.readFileSync(path.join(__dirname, 'api/market.js'), 'utf8');
+    const serverlessOk =
+      apiFiles.length === 5 &&
+      apiFiles.includes('proxy.js') &&
+      apiFiles.includes('search.js') &&
+      apiFiles.includes('news.js') &&
+      apiFiles.includes('market.js') &&
+      apiFiles.includes('research.js') &&
+      fs.existsSync(path.join(__dirname, 'api/_lib/marketChart.js')) &&
+      marketApiSrc.includes("rawAction === 'chart'");
+
+    const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
+    const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
+    const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
+    const versionAndUiOk =
+      appSource.includes('Online • v4.20') &&
+      paletteSource.includes('act-market-chart') &&
+      fs.existsSync(path.join(__dirname, 'components/MarketChartCard.tsx')) &&
+      bubbleSource.includes('message.chartPayload');
+
+    const passed = prev117Passed && budgetOk && storageKeysOk && serverlessOk && versionAndUiOk;
+    results.push({
+      name: 'Test_Day24_PromptBudget_StorageKeys_And_4ServerlessSlots',
+      input: 'Regression 117/117 + SYSTEM_INSTRUCTION < 450 từ + 5 khóa AsyncStorage + 0 endpoint mới trong ./api/ + Online • v4.20',
+      mode: 'DAY24_BUDGET_KEYS_SLOTS',
+      output: [
+        `prev117Passed=${prev117Passed}`,
+        `SYSTEM_INSTRUCTION=${wordCount} words (< 450)`,
+        `storageKeysOk=${storageKeysOk}`,
+        `apiFiles=${JSON.stringify(apiFiles)} (${apiFiles.length}/12, 0 new)`,
+        `versionAndUiOk=${versionAndUiOk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Hồi quy 117/117 PASS, SYSTEM_INSTRUCTION ${wordCount} từ (< 450), 5 khóa AsyncStorage bất biến, 0 endpoint mới (${apiFiles.length}/12 + action=chart), Online • v4.20 & MarketChartCard sẵn sàng`
+        : 'Thất bại: Vi phạm hồi quy 117 test cũ, ngân sách prompt, 5 khóa storage, số serverless function hoặc thiếu v4.20',
+    });
+  }
+
 // ==================== BÁO CÁO BẢNG TỔNG KẾT VÀ GHI FILE JSON ====================
-console.log('\n📊 BẢNG ĐIỂM KIỂM THỬ 117 SCENARIOS (TOMORROW V4.19 — ONLINE • V4.19 — FINANCIAL STATEMENT ANALYZER):');
+console.log('\n📊 BẢNG ĐIỂM KIỂM THỬ 122 SCENARIOS (TOMORROW V4.20 — ONLINE • V4.20 — INTERACTIVE CHART CARDS HUD):');
 console.log('-'.repeat(75));
 results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
@@ -6951,10 +7277,20 @@ console.log('='.repeat(75));
 
 console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 23 (FINANCIAL STATEMENT ANALYZER — V4.19):');
 console.log('='.repeat(75));
-const day23Results = results.slice(112);
+const day23Results = results.slice(112, 117);
 day23Results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
   console.log(`${icon} [DAY23  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
+  console.log(`   Chi tiết: ${r.details}`);
+});
+console.log('='.repeat(75));
+
+console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 24 (INTERACTIVE CHART CARDS HUD — V4.20):');
+console.log('='.repeat(75));
+const day24Results = results.slice(117);
+day24Results.forEach((r, idx) => {
+  const icon = r.passed ? '✅' : '❌';
+  console.log(`${icon} [DAY24  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
   console.log(`   Chi tiết: ${r.details}`);
 });
 console.log('='.repeat(75));
@@ -6968,9 +7304,9 @@ console.log('='.repeat(75));
 
 // Ghi file training_results.json
 const reportData = {
-  version: 'v4.19',
+  version: 'v4.20',
   timestamp: new Date().toISOString(),
-  architecture: 'Tomorrow v4.19 — Day 23 (Local Financial Statement Analyzer, DuPont & Sector Risk Engine, VN/PDF Parser, 0-Token Cmd+K Modal)',
+  architecture: 'Tomorrow v4.20 — Day 24 (Interactive SVG Chart Cards HUD, /api/market?action=chart OHLCV, Local SMA/EMA/Wilder-RSI Engine, 0-Token Cmd+K)',
   totalScore,
   maxScore,
   allPassed,
@@ -6987,6 +7323,7 @@ const reportData = {
   day21Scenarios: day21Results,
   day22Scenarios: day22Results,
   day23Scenarios: day23Results,
+  day24Scenarios: day24Results,
   liveEvaluations: liveEvaluations.length > 0 ? liveEvaluations : undefined,
 };
 

@@ -13,6 +13,11 @@ import {
   parseSjcGoldXml,
   parseYahooChartQuote,
 } from './_lib/marketParser.js';
+import {
+  fetchMarketChartData,
+  normalizeChartRange,
+  normalizeChartSymbol,
+} from './_lib/marketChart.js';
 
 const VALID_CATEGORIES = new Set(['overview', 'stocks', 'crypto', 'fx', 'gold']);
 const DEFAULT_FX_TARGETS = ['VND', 'EUR', 'JPY', 'GBP', 'CNY', 'KRW', 'AUD', 'SGD'];
@@ -360,6 +365,53 @@ export default async function handler(req, res) {
       items: [],
       warnings: ['RATE_LIMITED'],
     });
+  }
+
+  // Day 24 (v4.20): OHLCV historical chart branch — GET /api/market?action=chart&symbol=<SYM>&range=<1mo|3mo|6mo|1y>
+  const rawAction = String(req.query?.action || '').trim().toLowerCase();
+  if (rawAction === 'chart') {
+    const rawChartSymbol = String(req.query?.symbol || '').trim();
+    const rawChartRange = String(req.query?.range || '3mo').trim();
+    const descriptor = normalizeChartSymbol(rawChartSymbol);
+    if (!descriptor) {
+      applyCacheHeaders(res, 'NO_STORE', 'BYPASS');
+      return res.status(400).json({
+        ok: false,
+        error: 'INVALID_CHART_SYMBOL',
+        symbol: rawChartSymbol,
+        candles: [],
+      });
+    }
+
+    const rangeSpec = normalizeChartRange(rawChartRange);
+    const chartCacheKey = `market:chart:v4.20:${descriptor.canonical}:${rangeSpec.range}`;
+
+    const { value: chartPayload, cacheStatus: chartCacheStatus } = await getOrSetWarmCache(
+      chartCacheKey,
+      'MARKET_LIVE',
+      async () => {
+        const data = await fetchMarketChartData(descriptor.canonical, rangeSpec.range);
+        if (!data || !data.ok || !Array.isArray(data.candles) || data.candles.length < 2) {
+          return null;
+        }
+        return data;
+      }
+    );
+
+    if (!chartPayload) {
+      applyCacheHeaders(res, 'NO_STORE', 'BYPASS');
+      return res.status(503).json({
+        ok: false,
+        error: 'CHART_UPSTREAM_UNAVAILABLE',
+        symbol: descriptor.canonical,
+        range: rangeSpec.range,
+        candles: [],
+        fetchedAt: new Date().toISOString(),
+      });
+    }
+
+    applyCacheHeaders(res, 'MARKET_LIVE', chartCacheStatus);
+    return res.status(200).json(chartPayload);
   }
 
   const rawCategory = String(req.query?.category || 'overview').trim().toLowerCase();

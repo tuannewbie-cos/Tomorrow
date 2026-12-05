@@ -50,6 +50,17 @@ import {
   buildMorningBriefingContextTag,
   MorningBriefingPayload,
 } from './services/morningBriefingService';
+import {
+  detectChartCardIntent,
+  fetchMarketChartHud,
+  pickDefaultChartSymbolFromMemory,
+} from './services/marketChartService';
+import {
+  buildTechnicalChartContextTag,
+  formatChartPrice,
+  type ChartRange,
+  type MarketChartHudPayload,
+} from './services/technicalIndicatorService';
 import { ChatBubble } from './components/ChatBubble';
 import { QuantCalculatorModal } from './components/QuantCalculatorModal';
 import { FinancialAnalyzerModal } from './components/FinancialAnalyzerModal';
@@ -164,6 +175,10 @@ interface ChatPaneViewProps {
   onDeepReadUrl?: (paneId: string, url: string, title: string) => void;
   onAskJarvisCommentary?: (paneId: string, payload: MorningBriefingPayload) => void;
   refreshingBriefingMsgId?: string | null;
+  onSwitchChartRange?: (paneId: string, sessionId: string, messageId: string, newRange: ChartRange) => void;
+  onSwitchChartSymbol?: (paneId: string, sessionId: string, messageId: string, newSymbol: string) => void;
+  onAskJarvisTechnical?: (paneId: string, payload: MarketChartHudPayload) => void;
+  updatingChartMsgId?: string | null;
   onScroll: (e: any) => void;
   onScrollDownPress: () => void;
   setFlatListRef: (r: FlatList<ChatMessage> | null) => void;
@@ -197,6 +212,10 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
   onDeepReadUrl,
   onAskJarvisCommentary,
   refreshingBriefingMsgId = null,
+  onSwitchChartRange,
+  onSwitchChartSymbol,
+  onAskJarvisTechnical,
+  updatingChartMsgId = null,
   statusText,
   isDropdownOpen,
   showScrollDown,
@@ -714,6 +733,20 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
                   onAskJarvisCommentary={
                     onAskJarvisCommentary ? (payload) => onAskJarvisCommentary(pane.id, payload) : undefined
                   }
+                  isUpdatingChart={updatingChartMsgId === item.id}
+                  onSwitchChartRange={
+                    pane.sessionId && onSwitchChartRange
+                      ? (msgId, newRange) => onSwitchChartRange(pane.id, pane.sessionId!, msgId, newRange)
+                      : undefined
+                  }
+                  onSwitchChartSymbol={
+                    pane.sessionId && onSwitchChartSymbol
+                      ? (msgId, newSymbol) => onSwitchChartSymbol(pane.id, pane.sessionId!, msgId, newSymbol)
+                      : undefined
+                  }
+                  onAskJarvisTechnical={
+                    onAskJarvisTechnical ? (payload) => onAskJarvisTechnical(pane.id, payload) : undefined
+                  }
                 />
               )}
               style={styles.flatListStyle}
@@ -975,6 +1008,7 @@ export default function App() {
   const currentSessionTurnIdRef = useRef<number>(0);
   const [isDraggingImage, setIsDraggingImage] = useState<boolean>(false);
   const [refreshingBriefingMsgId, setRefreshingBriefingMsgId] = useState<string | null>(null);
+  const [updatingChartMsgId, setUpdatingChartMsgId] = useState<string | null>(null);
 
   const panesRef = useRef<ChatPane[]>(panes);
   panesRef.current = panes;
@@ -1475,6 +1509,216 @@ export default function App() {
     }
   }, []);
 
+  // 1.9C BIỂU ĐỒ THỊ TRƯỜNG HUD TƯƠNG TÁC SVG (Ngày 24 — 0-token AI khi xem/đổi mã/đổi khung)
+  const triggerMarketChartCard = useCallback(
+    async (paneId: string, symbol: string, range: ChartRange = '3mo', customUserText?: string) => {
+      const targetPaneId = paneId || activePaneIdRef.current || panesRef.current[0]?.id || 'pane-1';
+      const pane = panesRef.current.find((p) => p.id === targetPaneId) || panesRef.current[0];
+      let targetSessionId = pane?.sessionId;
+      if (!targetSessionId) {
+        targetSessionId = `session-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      }
+      if (inFlightSessionsRef.current.has(targetSessionId)) return;
+      inFlightSessionsRef.current.add(targetSessionId);
+
+      const userLabel = (customUserText || `Biểu đồ ${symbol} (${range.toUpperCase()})`).trim();
+      const userMsg: ChatMessage = {
+        id: `usr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        role: 'user',
+        sender: 'user',
+        text: userLabel,
+        timestamp: Date.now(),
+      };
+
+      const currentSess = sessionsRef.current.find((s) => s.id === targetSessionId);
+      const existingMessages = currentSess ? currentSess.messages || [] : [];
+      const updatedMessages = [...existingMessages, userMsg];
+      const sessionTitle =
+        !currentSess || isPlaceholderOrNoiseTitle(currentSess.title)
+          ? `Biểu đồ ${symbol}`
+          : currentSess.title;
+
+      setPanes((prevPanes) => {
+        const nextPanes = prevPanes.map((p) =>
+          p.id === targetPaneId ? { ...p, sessionId: targetSessionId } : p
+        );
+        panesRef.current = nextPanes;
+        saveNotebookWorkspace(activeNotebookIdRef.current, nextPanes, targetPaneId);
+        return nextPanes;
+      });
+
+      setSessions((prevSessions) => {
+        const existing = prevSessions.find((s) => s.id === targetSessionId);
+        const updatedSess: ChatSession = existing
+          ? {
+              ...existing,
+              title: sessionTitle,
+              updatedAt: Date.now(),
+              messages: updatedMessages,
+            }
+          : {
+              id: targetSessionId!,
+              title: sessionTitle,
+              updatedAt: Date.now(),
+              messages: updatedMessages,
+              notebookId: activeNotebookIdRef.current || DEFAULT_NOTEBOOK_ID,
+            };
+        const nextSessions = [updatedSess, ...prevSessions.filter((s) => s.id !== targetSessionId)];
+        sessionsRef.current = nextSessions;
+        saveSessions(nextSessions);
+        return nextSessions;
+      });
+
+      setTypingSessionIds((prev) => ({ ...prev, [targetSessionId!]: true }));
+      setTypingStatusBySession((prev) => ({
+        ...prev,
+        [targetSessionId!]: `📈 Đang dựng biểu đồ HUD ${symbol}...`,
+      }));
+      setSearchingWebBySession((prev) => ({ ...prev, [targetSessionId!]: false }));
+
+      const scrollTimer = setTimeout(() => {
+        flatListRefs.current[targetPaneId]?.scrollToEnd({ animated: true });
+      }, 20);
+      addSessionTimer(targetSessionId, scrollTimer);
+
+      try {
+        const payload = await fetchMarketChartHud(symbol, range);
+        const sign = payload.changePercent >= 0 ? '+' : '';
+        const telemetryLead = `${payload.displayName} • ${formatChartPrice(payload.currentPrice, payload.currency)} (${sign}${payload.changePercent.toFixed(2)}%) — ${payload.summary.trendLabel}`;
+        const aiMsg: ChatMessage = {
+          id: `ai-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          role: 'model',
+          sender: 'ai',
+          text: telemetryLead,
+          timestamp: Date.now(),
+          chartPayload: payload,
+          sources: payload.source?.url
+            ? [
+                {
+                  title: payload.source.title,
+                  url: payload.source.url,
+                  domain: payload.source.domain,
+                  source: payload.source.title,
+                },
+              ]
+            : undefined,
+        };
+
+        setSessions((prevSessions) => {
+          const nextSessions = prevSessions.map((s) =>
+            s.id === targetSessionId
+              ? { ...s, updatedAt: Date.now(), messages: [...s.messages, aiMsg] }
+              : s
+          );
+          sessionsRef.current = nextSessions;
+          saveSessions(nextSessions);
+          return nextSessions;
+        });
+
+        const endScroll = setTimeout(() => {
+          flatListRefs.current[targetPaneId]?.scrollToEnd({ animated: true });
+        }, 60);
+        addSessionTimer(targetSessionId, endScroll);
+      } catch (err: any) {
+        const fallbackMsg: ChatMessage = {
+          id: `ai-${Date.now()}-chart-err`,
+          role: 'model',
+          sender: 'ai',
+          text: `Hiện chưa tải được dữ liệu OHLCV cho mã **${symbol}** (${err?.message || 'lỗi nguồn dữ liệu'}). Bạn thử mã khác như \`FPT.VN\`, \`BTC\`, \`NVDA\`, \`GC=F\` nhé.`,
+          timestamp: Date.now(),
+        };
+        setSessions((prevSessions) => {
+          const nextSessions = prevSessions.map((s) =>
+            s.id === targetSessionId
+              ? { ...s, updatedAt: Date.now(), messages: [...s.messages, fallbackMsg] }
+              : s
+          );
+          sessionsRef.current = nextSessions;
+          saveSessions(nextSessions);
+          return nextSessions;
+        });
+      } finally {
+        inFlightSessionsRef.current.delete(targetSessionId);
+        setTypingSessionIds((prev) => {
+          const copy = { ...prev };
+          delete copy[targetSessionId!];
+          return copy;
+        });
+        setTypingStatusBySession((prev) => ({ ...prev, [targetSessionId!]: undefined }));
+      }
+    },
+    [addSessionTimer]
+  );
+
+  const handleUpdateChartInMessage = useCallback(
+    async (sessionId: string, messageId: string, nextSymbol: string, nextRange: ChartRange) => {
+      setUpdatingChartMsgId(messageId);
+      try {
+        const payload = await fetchMarketChartHud(nextSymbol, nextRange);
+        const sign = payload.changePercent >= 0 ? '+' : '';
+        const telemetryLead = `${payload.displayName} • ${formatChartPrice(payload.currentPrice, payload.currency)} (${sign}${payload.changePercent.toFixed(2)}%) — ${payload.summary.trendLabel}`;
+
+        setSessions((prevSessions) => {
+          const nextSessions = prevSessions.map((s) => {
+            if (s.id !== sessionId) return s;
+            return {
+              ...s,
+              updatedAt: Date.now(),
+              messages: s.messages.map((m) => {
+                if (m.id !== messageId) return m;
+                const keepLongCommentary = (m.text || '').length > 160;
+                return {
+                  ...m,
+                  text: keepLongCommentary ? m.text : telemetryLead,
+                  chartPayload: payload,
+                  sources: payload.source?.url
+                    ? [
+                        {
+                          title: payload.source.title,
+                          url: payload.source.url,
+                          domain: payload.source.domain,
+                          source: payload.source.title,
+                        },
+                      ]
+                    : m.sources,
+                };
+              }),
+            };
+          });
+          sessionsRef.current = nextSessions;
+          saveSessions(nextSessions);
+          return nextSessions;
+        });
+      } catch (err) {
+        console.warn('[MarketChart] Lỗi cập nhật biểu đồ HUD:', err);
+      } finally {
+        setUpdatingChartMsgId(null);
+      }
+    },
+    []
+  );
+
+  const handleSwitchChartRange = useCallback(
+    async (_paneId: string, sessionId: string, messageId: string, newRange: ChartRange) => {
+      const targetSess = sessionsRef.current.find((s) => s.id === sessionId);
+      const targetMsg = targetSess?.messages?.find((m) => m.id === messageId);
+      const symbol = targetMsg?.chartPayload?.symbol;
+      if (!symbol) return;
+      await handleUpdateChartInMessage(sessionId, messageId, symbol, newRange);
+    },
+    [handleUpdateChartInMessage]
+  );
+
+  const handleSwitchChartSymbol = useCallback(
+    async (_paneId: string, sessionId: string, messageId: string, newSymbol: string) => {
+      const targetSess = sessionsRef.current.find((s) => s.id === sessionId);
+      const targetMsg = targetSess?.messages?.find((m) => m.id === messageId);
+      const currentRange: ChartRange = targetMsg?.chartPayload?.range || '3mo';
+      await handleUpdateChartInMessage(sessionId, messageId, newSymbol, currentRange);
+    },
+    [handleUpdateChartInMessage]
+  );
+
   // 2. XỬ LÝ GỬI TIN NHẮN THEO TỪNG PANE (CÔ LẬP THEO TARGET SESSION ID)
   const handleSendMessageInPane = async (
     paneId: string,
@@ -1485,7 +1729,8 @@ export default function App() {
     telemetry?: KeystrokeTelemetry,
     quotedSelection?: QuotedSelection | null,
     briefingContextTagOverride?: string,
-    precomputedFinancialResult?: FinancialAnalysisResult | null
+    precomputedFinancialResult?: FinancialAnalysisResult | null,
+    chartContextTagOverride?: string
   ) => {
     const targetPaneId = paneId;
     const activeQuote = quotedSelection ?? quotedByPaneId[targetPaneId] ?? null;
@@ -1504,6 +1749,7 @@ export default function App() {
     // Định tuyến nhanh 0-token cho Morning Briefing HUD khi gõ tự nhiên
     if (
       !briefingContextTagOverride &&
+      !chartContextTagOverride &&
       !imageBase64 &&
       !imageUri &&
       !activePdf &&
@@ -1512,6 +1758,24 @@ export default function App() {
       isMorningBriefingIntent(text)
     ) {
       await triggerMorningBriefing(targetPaneId, text);
+      return;
+    }
+
+    // Định tuyến nhanh Biểu đồ Thị trường HUD (Ngày 24 — 0-token AI nếu không yêu cầu bình luận)
+    const chartIntentMatch =
+      !briefingContextTagOverride &&
+      !chartContextTagOverride &&
+      !precomputedFinancialResult &&
+      !imageBase64 &&
+      !imageUri &&
+      !activePdf &&
+      !activeQuote &&
+      !forceWebSearch
+        ? detectChartCardIntent(text)
+        : null;
+
+    if (chartIntentMatch && !chartIntentMatch.wantsCommentary) {
+      await triggerMarketChartCard(targetPaneId, chartIntentMatch.symbol, chartIntentMatch.range, text);
       return;
     }
     const explicitUrls = extractExplicitUrls(text);
@@ -1637,7 +1901,9 @@ export default function App() {
 
     // Đặt trạng thái đang gõ/xử lý theo targetSessionId
     setTypingSessionIds((prev) => ({ ...prev, [targetSessionId]: true }));
-    const initialStatus = activePdf
+    const initialStatus = chartIntentMatch
+      ? `📈 Đang dựng biểu đồ HUD ${chartIntentMatch.symbol}...`
+      : activePdf
       ? '📄 Đang phân tích tài liệu cục bộ...'
       : hasExplicitUrl
       ? '🔗 Đang đọc sâu nội dung trang...'
@@ -1675,6 +1941,23 @@ export default function App() {
           ? (proactiveGreetingByPaneRef.current[targetPaneId]?.contextTag || '').slice(0, 180)
           : undefined;
 
+      // Nếu người dùng vừa yêu cầu biểu đồ kèm phân tích kỹ thuật (wantsCommentary === true):
+      // tải chartPayload trước rồi gắn thẻ [MARKET_CHART_HUD: ...] vào lượt AI
+      let inlineChartPayload: MarketChartHudPayload | undefined = undefined;
+      let effectiveChartContextTag = chartContextTagOverride;
+      if (chartIntentMatch && chartIntentMatch.wantsCommentary) {
+        try {
+          inlineChartPayload = await fetchMarketChartHud(chartIntentMatch.symbol, chartIntentMatch.range);
+          effectiveChartContextTag = buildTechnicalChartContextTag(inlineChartPayload, 900);
+          setTypingStatusBySession((prev) => ({
+            ...prev,
+            [targetSessionId]: '⚡ J.A.R.V.I.S. • Technical Analysis',
+          }));
+        } catch (chartErr) {
+          console.warn('[MarketChart] Không tải được OHLCV cho lượt phân tích kỹ thuật:', chartErr);
+        }
+      }
+
       const aiResponsePromise = sendMessageToTomorrow(
         text,
         userMemoryRef.current,
@@ -1710,7 +1993,8 @@ export default function App() {
         activeQuote ? { text: activeQuote.text, messageId: activeQuote.messageId } : undefined,
         activePdf,
         briefingContextTagOverride,
-        precomputedFinancialResult
+        precomputedFinancialResult,
+        effectiveChartContextTag
       );
 
       const isDeepOrVision = Boolean(
@@ -1789,6 +2073,19 @@ export default function App() {
           ? replyText
           : (flattenReplyToMarkdown(replyText) || 'nghe đây');
 
+        const mergedChartSources = (() => {
+          const base = Array.isArray(aiResponse.sources) ? aiResponse.sources : [];
+          if (!inlineChartPayload?.source?.url) return base.length > 0 ? base : undefined;
+          const chartSrc = {
+            title: inlineChartPayload.source.title,
+            url: inlineChartPayload.source.url,
+            domain: inlineChartPayload.source.domain,
+            source: inlineChartPayload.source.title,
+          };
+          const deduped = [chartSrc, ...base.filter((s: any) => s?.url && s.url !== chartSrc.url)];
+          return deduped;
+        })();
+
         const aiMsg: ChatMessage = {
           id: `ai-${Date.now()}-${index}`,
           role: 'model',
@@ -1796,8 +2093,9 @@ export default function App() {
           text: cleanReplyText,
           timestamp: Date.now(),
           jarvisIntent: aiResponse.jarvis_intent,
-          sources: isLastReply ? aiResponse.sources : undefined,
+          sources: isLastReply ? mergedChartSources : undefined,
           searchQuery: isLastReply ? aiResponse.searchQuery : undefined,
+          chartPayload: index === 0 ? inlineChartPayload : undefined,
           quantMeta: index === 0 ? aiResponse.quantMeta : undefined,
           financialMeta: index === 0 ? aiResponse.financialMeta : undefined,
         };
@@ -2776,7 +3074,7 @@ export default function App() {
               <Text style={[styles.headerTitle, { color: themeMode === 'dark' ? '#FFFFFF' : '#09090B' }]}>Tomorrow</Text>
               <View style={[styles.liveBadge, { backgroundColor: theme.liveBadgeBg }]}>
                 <Dot size={18} color={theme.liveBadgeText} />
-                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.19</Text>
+                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.20</Text>
               </View>
             </View>
           </View>
@@ -2935,6 +3233,23 @@ export default function App() {
                       )
                     }
                     refreshingBriefingMsgId={refreshingBriefingMsgId}
+                    updatingChartMsgId={updatingChartMsgId}
+                    onSwitchChartRange={handleSwitchChartRange}
+                    onSwitchChartSymbol={handleSwitchChartSymbol}
+                    onAskJarvisTechnical={(pId, payload) =>
+                      handleSendMessageInPane(
+                        pId,
+                        `Phân tích kỹ thuật ${payload.displayName} (${payload.symbol}, khung ${payload.range.toUpperCase()}) theo MA20, MA50 và RSI(14) — nêu 3 gạch đầu dòng: Xu hướng MA, Động lượng RSI và Quản trị rủi ro.`,
+                        undefined,
+                        undefined,
+                        false,
+                        undefined,
+                        null,
+                        undefined,
+                        null,
+                        buildTechnicalChartContextTag(payload, 900)
+                      )
+                    }
                     statusText={statusText}
                     isDropdownOpen={openDropdownPaneId === pane.id}
                     showScrollDown={!!scrollDownByPane[pane.id]}
@@ -3014,6 +3329,12 @@ export default function App() {
           onOpenBackupRestore={() => setIsBackupRestoreOpen(true)}
           onOpenQuantCalculator={() => setIsQuantModalOpen(true)}
           onOpenFinancialAnalyzer={() => setIsFinancialAnalyzerOpen(true)}
+          onTriggerMarketChart={() => {
+            setIsCommandPaletteOpen(false);
+            const targetId = activePaneIdRef.current || panesRef.current[0]?.id || 'pane-1';
+            const defaultSym = pickDefaultChartSymbolFromMemory(userMemoryRef.current);
+            triggerMarketChartCard(targetId, defaultSym, '3mo');
+          }}
           onTriggerMorningBriefing={() => {
             setIsCommandPaletteOpen(false);
             const targetId = activePaneIdRef.current || panesRef.current[0]?.id || 'pane-1';

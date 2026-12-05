@@ -5,7 +5,9 @@ import { ThemeColors, DARK_THEME } from '../constants/theme';
 import { Globe, ExternalLink } from 'lucide-react-native';
 import { RichMarkdownView, copyToClipboard, formatCodeForDisplay, normalizeMarkdownFences, resolveChatLinkColor } from './RichMarkdownView';
 import { MorningBriefingCard } from './MorningBriefingCard';
+import { MarketChartCard } from './MarketChartCard';
 import type { MorningBriefingPayload } from '../services/morningBriefingService';
+import type { ChartRange, MarketChartHudPayload } from '../services/technicalIndicatorService';
 export { formatCodeForDisplay, normalizeMarkdownFences, resolveChatLinkColor };
 
 interface ChatBubbleProps {
@@ -21,6 +23,10 @@ interface ChatBubbleProps {
   onOpenSession?: (sessionId: string) => void;
   onAskJarvisCommentary?: (payload: MorningBriefingPayload) => void;
   isRefreshingBriefing?: boolean;
+  onSwitchChartRange?: (messageId: string, newRange: ChartRange) => void;
+  onSwitchChartSymbol?: (messageId: string, newSymbol: string) => void;
+  onAskJarvisTechnical?: (payload: MarketChartHudPayload) => void;
+  isUpdatingChart?: boolean;
 }
 
 const QUANT_CALCULATOR_LABELS: Record<string, string> = {
@@ -46,6 +52,10 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
   onOpenSession,
   onAskJarvisCommentary,
   isRefreshingBriefing = false,
+  onSwitchChartRange,
+  onSwitchChartSymbol,
+  onAskJarvisTechnical,
+  isUpdatingChart = false,
 }) => {
   const { width } = useWindowDimensions();
   const isDesktop = propIsDesktop ?? width >= 768;
@@ -88,12 +98,13 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
       : (isDesktop ? '75%' : '85%');
   }
 
-  // Ép bong bóng chứa Code Block, Bảng hoặc Morning Briefing HUD mở rộng đúng tỷ lệ thay vì tự co hẹp
+  // Ép bong bóng chứa Code Block, Bảng, Morning Briefing HUD hoặc Market Chart HUD mở rộng đúng tỷ lệ
   const hasBriefingCard = Boolean(isAI && message.briefingPayload);
-  const isCodeOrTable = isAI && (hasCodeBlock || hasTable || hasBriefingCard);
+  const hasChartCard = Boolean(isAI && message.chartPayload);
+  const isCodeOrTable = isAI && (hasCodeBlock || hasTable || hasBriefingCard || hasChartCard);
   const codeTableBubbleStyle = isCodeOrTable
     ? {
-        width: compact ? ('96%' as any) : (hasBriefingCard ? ('92%' as any) : ('88%' as any)),
+        width: compact ? ('96%' as any) : (hasBriefingCard || hasChartCard ? ('92%' as any) : ('88%' as any)),
         maxWidth: compact ? ('98%' as any) : 740,
         minWidth: compact ? 240 : 320,
         alignSelf: 'flex-start' as const,
@@ -211,6 +222,29 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
             onOpenSession={onOpenSession}
             onAskJarvisCommentary={onAskJarvisCommentary}
           />
+        ) : null}
+
+        {/* Thẻ Biểu đồ Thị trường HUD Tương tác SVG (Ngày 24 — 0-token, Ember Monochrome) */}
+        {hasChartCard && message.chartPayload ? (
+          <View style={messageText ? { marginBottom: 10 } : undefined}>
+            <MarketChartCard
+              payload={message.chartPayload}
+              theme={theme}
+              compact={compact}
+              isUpdating={isUpdatingChart}
+              onSwitchRange={
+                onSwitchChartRange
+                  ? (newRange) => onSwitchChartRange(message.id, newRange)
+                  : undefined
+              }
+              onSwitchSymbol={
+                onSwitchChartSymbol
+                  ? (newSymbol) => onSwitchChartSymbol(message.id, newSymbol)
+                  : undefined
+              }
+              onAskJarvisTechnical={onAskJarvisTechnical}
+            />
+          </View>
         ) : null}
 
         {/* Dòng xác thực đơn sắc siêu mảnh cho Quant Engine cục bộ (Ngày 22) */}
@@ -351,9 +385,11 @@ export const ChatBubble = React.memo(ChatBubbleBase, (prevProps, nextProps) => {
     prevProps.message.imageBase64 === nextProps.message.imageBase64 &&
     prevProps.message.quotedText === nextProps.message.quotedText &&
     prevProps.message.briefingPayload === nextProps.message.briefingPayload &&
+    prevProps.message.chartPayload === nextProps.message.chartPayload &&
     prevProps.message.quantMeta === nextProps.message.quantMeta &&
     prevProps.message.financialMeta === nextProps.message.financialMeta &&
     prevProps.isRefreshingBriefing === nextProps.isRefreshingBriefing &&
+    prevProps.isUpdatingChart === nextProps.isUpdatingChart &&
     prevProps.paneId === nextProps.paneId &&
     prevProps.isDesktop === nextProps.isDesktop &&
     prevProps.compact === nextProps.compact &&

@@ -33,6 +33,7 @@ import {
   FileText,
   Calculator,
   BarChart3,
+  Activity,
 } from 'lucide-react-native';
 import { ChatSession, UserMemoryProfile } from '../types/chat';
 import { ThemeColors, ThemeMode } from '../constants/theme';
@@ -70,6 +71,7 @@ export interface CommandPaletteProps {
   onTriggerMorningBriefing?: () => void;
   onOpenQuantCalculator?: () => void;
   onOpenFinancialAnalyzer?: () => void;
+  onTriggerMarketChart?: () => void;
   isSplitPanes?: boolean;
   theme: ThemeColors;
   themeMode: ThemeMode;
@@ -104,6 +106,7 @@ export interface PaletteItem {
     | 'morning_briefing'
     | 'quant_calculator'
     | 'financial_analyzer'
+    | 'market_chart'
     | 'recall_turn';
   sessionId?: string;
   notebookId?: string;
@@ -187,6 +190,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onTriggerMorningBriefing,
   onOpenQuantCalculator,
   onOpenFinancialAnalyzer,
+  onTriggerMarketChart,
   isSplitPanes = false,
   theme,
   themeMode,
@@ -388,6 +392,19 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         action: () => {
           onClose();
           onOpenFinancialAnalyzer?.();
+        },
+      },
+      {
+        id: 'act-market-chart',
+        type: 'action',
+        title: '📈 Biểu đồ Thị trường HUD (MA / RSI SVG)',
+        subtitle: 'Biểu đồ SVG tương tác kèm MA20, MA50 & RSI(14) tính cục bộ (0-token)',
+        badge: 'Chart',
+        iconType: 'market_chart',
+        group: 'actions',
+        action: () => {
+          onClose();
+          onTriggerMarketChart?.();
         },
       },
       {
@@ -654,6 +671,24 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         matchedActions.push(finAction);
       }
     }
+    if (
+      'biểu đồ thị trường hud ma rsi svg đồ thị kỹ thuật chart ma20 ma50 nến'.includes(q) ||
+      'chart'.includes(q) ||
+      'bieu do'.includes(q) ||
+      'biểu đồ'.includes(q) ||
+      'do thi'.includes(q) ||
+      'đồ thị'.includes(q) ||
+      'rsi'.includes(q) ||
+      'ma20'.includes(q) ||
+      'ma50'.includes(q) ||
+      'ky thuat'.includes(q) ||
+      'kỹ thuật'.includes(q)
+    ) {
+      const chartAction = quickActions.find((a) => a.id === 'act-market-chart');
+      if (chartAction && !matchedActions.includes(chartAction)) {
+        matchedActions.push(chartAction);
+      }
+    }
 
     const matchedSessions: PaletteItem[] = [];
 
@@ -844,6 +879,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         return <Calculator size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'financial_analyzer':
         return <BarChart3 size={16} color={isSelected ? activeColor : theme.textPrimary} />;
+      case 'market_chart':
+        return <Activity size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'recall_turn':
         return <Clock size={15} color={isSelected ? activeColor : theme.textSecondary} />;
       case 'session':

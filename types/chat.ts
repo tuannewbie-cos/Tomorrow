@@ -1,4 +1,5 @@
 import type { MorningBriefingPayload } from '../services/morningBriefingService';
+import type { MarketChartHudPayload } from '../services/technicalIndicatorService';
 
 export interface EmotionData {
   emoji: string;
@@ -62,6 +63,7 @@ export interface ChatMessage {
   quotedMessageId?: string;
   attachmentMeta?: ChatAttachmentMeta;
   briefingPayload?: MorningBriefingPayload;
+  chartPayload?: MarketChartHudPayload;
   quantMeta?: QuantMessageMeta;
   financialMeta?: FinancialAnalysisMeta;
 }

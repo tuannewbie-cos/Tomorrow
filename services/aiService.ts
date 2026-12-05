@@ -3679,7 +3679,8 @@ async function doSendMessageToTomorrow(
   quotedSelection?: { text: string; messageId: string },
   attachedPdf?: ParsedPdfDocument | null,
   briefingContextTag?: string,
-  precomputedFinancialResult?: FinancialAnalysisResult | null
+  precomputedFinancialResult?: FinancialAnalysisResult | null,
+  chartContextTag?: string
 ): Promise<AIResponsePayload> {
   if (externalSignal?.aborted) {
     return {
@@ -3796,11 +3797,20 @@ async function doSendMessageToTomorrow(
       }
     }
     const hasBriefingContext = Boolean(effectiveBriefingTag);
+    const effectiveChartTag = (chartContextTag || '').trim().slice(0, 900);
+    const hasChartContext = Boolean(effectiveChartTag);
 
     // 0D. ĐỘNG CƠ TÀI CHÍNH ĐỊNH LƯỢNG CỤC BỘ (Ngày 22 — Quant Calculator Engine 0-Hallucination)
-    // Chạy trước Web Search (bỏ qua nếu đang đọc PDF/URL, Briefing, precomputed Financial hoặc câu quá ngắn)
+    // Chạy trước Web Search (bỏ qua nếu đang đọc PDF/URL, Briefing, Chart HUD, precomputed Financial hoặc câu quá ngắn)
     let quantPipelineResult: QuantPipelineResult | null = null;
-    if (!precomputedFinancialResult && !isDeepReaderTurn && !attachedPdf && !hasBriefingContext && userText.trim().length >= 8) {
+    if (
+      !precomputedFinancialResult &&
+      !isDeepReaderTurn &&
+      !attachedPdf &&
+      !hasBriefingContext &&
+      !hasChartContext &&
+      userText.trim().length >= 8
+    ) {
       try {
         quantPipelineResult = await runLocalQuantPipeline(userText);
       } catch (e: any) {
@@ -3815,7 +3825,7 @@ async function doSendMessageToTomorrow(
     let financialMeta: FinancialAnalysisMeta | undefined = undefined;
     let financialSources: WebSource[] = [];
 
-    if (!financialResult && !hasQuantContext && !hasBriefingContext) {
+    if (!financialResult && !hasQuantContext && !hasBriefingContext && !hasChartContext) {
       try {
         const sessionHasPdf = getSessionDocuments(effectiveSessionId).some((d) => d.kind === 'pdf');
         const finIntent = detectFinancialAnalysisIntent({
@@ -3878,6 +3888,7 @@ async function doSendMessageToTomorrow(
     const shouldSkipExternalWeb =
       (isDeepReaderTurn && !deepRoute.alsoNeedsExternalWeb && !forceWebSearch) ||
       (hasQuantContext && !forceWebSearch) ||
+      (hasChartContext && !forceWebSearch) ||
       (hasFinancialAnalysis && !forceWebSearch && !asksLatestNewsCompare);
     const needsWebSearch =
       !shouldSkipExternalWeb &&
@@ -4011,6 +4022,11 @@ async function doSendMessageToTomorrow(
       if (directive.intentMode !== 'WEB_INTEL') {
         directive.intentMode = 'WEB_INTEL';
       }
+    } else if (hasChartContext) {
+      directive.dynamicMaxTokens = Math.max(directive.dynamicMaxTokens, 1400);
+      directive.temperature = Math.min(directive.temperature ?? 0.3, 0.3);
+      directive.intentMode = 'EXPERT_JARVIS';
+      directive.domain = 'FINANCE_QUANT';
     } else if (hasBriefingContext) {
       directive.dynamicMaxTokens = Math.max(directive.dynamicMaxTokens, 1400);
       directive.temperature = Math.min(directive.temperature ?? 0.35, 0.35);
@@ -4047,6 +4063,15 @@ async function doSendMessageToTomorrow(
           hasImage,
           userText,
           outputFormat: 'TABLE',
+        })
+      : hasChartContext
+      ? resolveDualPersona({
+          intentMode: 'EXPERT_JARVIS',
+          expertDomain: 'FINANCE_QUANT',
+          psychProfile: directive.psych,
+          chrono,
+          hasImage,
+          userText,
         })
       : hasBriefingContext
       ? resolveDualPersona({
@@ -4162,8 +4187,12 @@ async function doSendMessageToTomorrow(
       hasFinancialAnalysis && financialAnalysisTag
         ? `${financialAnalysisTag}\n[FINANCIAL_RULE: Trả lời trọn vẹn trong ĐÚNG 1 bong bóng sạch sẽ (mảng "replies" có đúng 1 phần tử). Bắt buộc giữ nguyên chính xác 100% các con số trong [FINANCIAL_ANALYSIS_RESULT].]\n\n`
         : '';
+    const chartPrefix =
+      hasChartContext && effectiveChartTag
+        ? `${effectiveChartTag}\n[CHART_HUD_RULE: Trả lời trọn vẹn trong ĐÚNG 1 bong bóng sạch sẽ (mảng "replies" có đúng 1 phần tử). Phân tích kỹ thuật 2 chiều (cơ hội & rủi ro) gồm đúng 3 gạch đầu dòng sắc gọn (Xu hướng MA, Động lượng RSI, Quản trị rủi ro) bám chính xác 100% số liệu trong [MARKET_CHART_HUD]; không bịa số, không phán chắc thắng.]\n\n`
+        : '';
 
-    let finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${briefingPrefix}${quantPrefix}${financialPrefix}${quotePrefix}${userText}\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
+    let finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${briefingPrefix}${quantPrefix}${financialPrefix}${chartPrefix}${quotePrefix}${userText}\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
     if (isDeepReaderTurn && deepReaderSlice.formattedContext) {
       const extraWebBlock =
         webSearchContext.searched && webSearchContext.formattedContext
@@ -4586,7 +4615,8 @@ export async function sendMessageToTomorrow(
   quotedSelection?: { text: string; messageId: string },
   attachedPdf?: ParsedPdfDocument | null,
   briefingContextTag?: string,
-  precomputedFinancialResult?: FinancialAnalysisResult | null
+  precomputedFinancialResult?: FinancialAnalysisResult | null,
+  chartContextTag?: string
 ): Promise<AIResponsePayload> {
   if (externalSignal?.aborted) {
     return {
@@ -4621,7 +4651,8 @@ export async function sendMessageToTomorrow(
       quotedSelection,
       attachedPdf,
       briefingContextTag,
-      precomputedFinancialResult
+      precomputedFinancialResult,
+      chartContextTag
     );
   } finally {
     releaseAISlot();
