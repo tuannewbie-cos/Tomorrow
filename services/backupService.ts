@@ -34,6 +34,11 @@ import {
   migrateAndNormalizeVault,
 } from './memoryVaultService';
 import { buildChronoContext } from './chronoService';
+import {
+  normalizeStudentBudgetState,
+  MAX_BUDGET_TRANSACTIONS,
+  type StudentBudgetState,
+} from './studentBudgetService';
 
 export const BACKUP_APP_NAME = 'Tomorrow' as const;
 export const BACKUP_SCHEMA_VERSION = 1 as const;
@@ -511,6 +516,33 @@ function mergeVaults(
     if (moodHistory.length >= 5) break;
   }
 
+  // Gộp budgetTracker (Ngày 25): chọn hạn mức mới hơn và gộp giao dịch khử trùng theo id (tối đa 250)
+  let mergedBudgetTracker: StudentBudgetState | undefined;
+  const curBudget = normalizeStudentBudgetState(currentVault.budgetTracker);
+  const bakBudget = normalizeStudentBudgetState(backupVault.budgetTracker);
+  if (curBudget || bakBudget) {
+    const newer =
+      curBudget && bakBudget
+        ? (curBudget.updatedAt >= bakBudget.updatedAt ? curBudget : bakBudget)
+        : (curBudget || bakBudget)!;
+    const txMap = new Map<string, StudentBudgetState['transactions'][number]>();
+    for (const tx of [...(curBudget?.transactions || []), ...(bakBudget?.transactions || [])]) {
+      if (!tx || !tx.id) continue;
+      if (!txMap.has(tx.id)) {
+        txMap.set(tx.id, tx);
+      }
+    }
+    const mergedTxs = Array.from(txMap.values())
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .slice(0, MAX_BUDGET_TRANSACTIONS);
+    mergedBudgetTracker = {
+      monthlyLimitVnd: newer.monthlyLimitVnd,
+      ...(newer.categoryLimitsVnd ? { categoryLimitsVnd: { ...newer.categoryLimitsVnd } } : {}),
+      transactions: mergedTxs,
+      updatedAt: Math.max(curBudget?.updatedAt || 0, bakBudget?.updatedAt || 0, Date.now()),
+    };
+  }
+
   return {
     schemaVersion: 2,
     pronouns,
@@ -521,6 +553,7 @@ function mergeVaults(
     studySubjects,
     financeGoals,
     moodHistory,
+    ...(mergedBudgetTracker ? { budgetTracker: mergedBudgetTracker } : {}),
     updatedAt: Math.max(currentVault.updatedAt || 0, backupVault.updatedAt || 0, Date.now()),
   };
 }

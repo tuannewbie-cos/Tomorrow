@@ -209,6 +209,7 @@ export function updateProfileWithVault(
     studySubjects: normVault.studySubjects,
     financeGoals: normVault.financeGoals,
     moodHistory: normVault.moodHistory,
+    ...(normVault.budgetTracker ? { budgetTracker: normVault.budgetTracker } : {}),
     schemaVersion: 2,
     lastActiveDate: new Date().toISOString(),
   };
@@ -621,6 +622,9 @@ export async function loadUserMemoryProfile(): Promise<UserMemoryProfile> {
     parsed.studySubjects = normVault.studySubjects;
     parsed.financeGoals = normVault.financeGoals;
     parsed.moodHistory = normVault.moodHistory;
+    if (normVault.budgetTracker) {
+      parsed.budgetTracker = normVault.budgetTracker;
+    }
     parsed.schemaVersion = 2;
     const cleaned = cleanNightNotesFromMemory(parsed);
     return cleaned;

@@ -64,7 +64,18 @@ import {
 import { ChatBubble } from './components/ChatBubble';
 import { QuantCalculatorModal } from './components/QuantCalculatorModal';
 import { FinancialAnalyzerModal } from './components/FinancialAnalyzerModal';
+import { StudentBudgetModal } from './components/StudentBudgetModal';
 import type { FinancialAnalysisResult } from './services/financialStatementService';
+import {
+  detectAndParseStudentBudget,
+  applyBudgetActionToState,
+  removeBudgetTransactions,
+  computeMonthlyBudgetSummary,
+  buildStudentBudgetContextTag,
+  type StudentBudgetState,
+  type StudentBudgetMessagePayload,
+} from './services/studentBudgetService';
+import { migrateAndNormalizeVault } from './services/memoryVaultService';
 import { ColdGreeting } from './components/ColdGreeting';
 import { TomorrowGlyph, getTimeBasedGreeting } from './components/TomorrowGlyph';
 import { PromptBox, PromptBoxRef, PendingPdfState } from './components/PromptBox';
@@ -179,6 +190,8 @@ interface ChatPaneViewProps {
   onSwitchChartSymbol?: (paneId: string, sessionId: string, messageId: string, newSymbol: string) => void;
   onAskJarvisTechnical?: (paneId: string, payload: MarketChartHudPayload) => void;
   updatingChartMsgId?: string | null;
+  onOpenBudgetModal?: () => void;
+  onUndoBudgetTransactions?: (sessionId: string, messageId: string, txIds: string[]) => void;
   onScroll: (e: any) => void;
   onScrollDownPress: () => void;
   setFlatListRef: (r: FlatList<ChatMessage> | null) => void;
@@ -216,6 +229,8 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
   onSwitchChartSymbol,
   onAskJarvisTechnical,
   updatingChartMsgId = null,
+  onOpenBudgetModal,
+  onUndoBudgetTransactions,
   statusText,
   isDropdownOpen,
   showScrollDown,
@@ -747,6 +762,12 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
                   onAskJarvisTechnical={
                     onAskJarvisTechnical ? (payload) => onAskJarvisTechnical(pane.id, payload) : undefined
                   }
+                  onOpenBudgetModal={onOpenBudgetModal}
+                  onUndoBudgetTransactions={
+                    pane.sessionId && onUndoBudgetTransactions
+                      ? (msgId, txIds) => onUndoBudgetTransactions(pane.sessionId!, msgId, txIds)
+                      : undefined
+                  }
                 />
               )}
               style={styles.flatListStyle}
@@ -869,6 +890,7 @@ export default function App() {
   const [isMemoryVaultOpen, setIsMemoryVaultOpen] = useState<boolean>(false);
   const [isQuantModalOpen, setIsQuantModalOpen] = useState<boolean>(false);
   const [isFinancialAnalyzerOpen, setIsFinancialAnalyzerOpen] = useState<boolean>(false);
+  const [isStudentBudgetOpen, setIsStudentBudgetOpen] = useState<boolean>(false);
   const [isBackupRestoreOpen, setIsBackupRestoreOpen] = useState<boolean>(false);
 
   // HỆ THỐNG SỔ GHI CHÚ (NOTEBOOKS) VÀ WORKSPACE ĐA TAB
@@ -1719,6 +1741,71 @@ export default function App() {
     [handleUpdateChartInMessage]
   );
 
+  // Cập nhật Student Budget Tracker trực tiếp trong USER_MEMORY_PROFILE_V1 (Ngày 25)
+  const handleUpdateBudgetState = useCallback((nextBudgetState: StudentBudgetState) => {
+    const currentMem = userMemoryRef.current;
+    const baseVault = migrateAndNormalizeVault(currentMem.vault || currentMem);
+    const updatedVault: StructuredMemoryVault = {
+      ...baseVault,
+      budgetTracker: nextBudgetState,
+      updatedAt: Date.now(),
+    };
+    const nextProfile: UserMemoryProfile = {
+      ...currentMem,
+      vault: updatedVault,
+      budgetTracker: nextBudgetState,
+      studySubjects: updatedVault.studySubjects,
+      financeGoals: updatedVault.financeGoals,
+      moodHistory: updatedVault.moodHistory,
+      schemaVersion: 2,
+      lastActiveDate: new Date().toISOString(),
+    };
+    userMemoryRef.current = nextProfile;
+    setUserMemory(nextProfile);
+    saveUserMemoryProfile(nextProfile);
+  }, []);
+
+  // Hoàn tác 1 chạm các giao dịch vừa ghi từ thẻ StudentBudgetCard trong chat
+  const handleUndoBudgetTransactions = useCallback(
+    (sessionId: string, messageId: string, txIds: string[]) => {
+      if (!txIds || txIds.length === 0) return;
+      const currentMem = userMemoryRef.current;
+      const baseVault = migrateAndNormalizeVault(currentMem.vault || currentMem);
+      const nextBudgetState = removeBudgetTransactions(baseVault.budgetTracker, txIds);
+      handleUpdateBudgetState(nextBudgetState);
+
+      setSessions((prevSessions) => {
+        const nextSessions = prevSessions.map((sess) => {
+          if (sess.id !== sessionId) return sess;
+          return {
+            ...sess,
+            messages: (sess.messages || []).map((msg) => {
+              if (msg.id !== messageId || !msg.budgetSummary) return msg;
+              const recomputed = computeMonthlyBudgetSummary(
+                nextBudgetState,
+                msg.budgetSummary.monthKey,
+                new Date(),
+                baseVault.financeGoals
+              );
+              return {
+                ...msg,
+                budgetSummary: {
+                  ...msg.budgetSummary,
+                  summary: recomputed,
+                  undone: true,
+                },
+              };
+            }),
+          };
+        });
+        sessionsRef.current = nextSessions;
+        saveSessions(nextSessions);
+        return nextSessions;
+      });
+    },
+    [handleUpdateBudgetState]
+  );
+
   // 2. XỬ LÝ GỬI TIN NHẮN THEO TỪNG PANE (CÔ LẬP THEO TARGET SESSION ID)
   const handleSendMessageInPane = async (
     paneId: string,
@@ -1730,7 +1817,8 @@ export default function App() {
     quotedSelection?: QuotedSelection | null,
     briefingContextTagOverride?: string,
     precomputedFinancialResult?: FinancialAnalysisResult | null,
-    chartContextTagOverride?: string
+    chartContextTagOverride?: string,
+    budgetContextTagOverride?: string
   ) => {
     const targetPaneId = paneId;
     const activeQuote = quotedSelection ?? quotedByPaneId[targetPaneId] ?? null;
@@ -1958,13 +2046,59 @@ export default function App() {
         }
       }
 
+      // Ngày 25: Nhận diện & xử lý Student Budget Tracker cục bộ trước khi gửi API
+      let inlineBudgetSummary: StudentBudgetMessagePayload | undefined = undefined;
+      let effectiveBudgetContextTag = budgetContextTagOverride;
+      if (
+        !effectiveBudgetContextTag &&
+        !briefingContextTagOverride &&
+        !effectiveChartContextTag &&
+        !precomputedFinancialResult &&
+        !effectiveImage &&
+        !activePdf &&
+        !activeQuote &&
+        !forceWebSearch
+      ) {
+        const parsedBudget = detectAndParseStudentBudget(text, new Date());
+        if (parsedBudget) {
+          const currentVault = migrateAndNormalizeVault(userMemoryRef.current.vault || userMemoryRef.current);
+          const applied = applyBudgetActionToState(currentVault.budgetTracker, parsedBudget, new Date());
+          if (
+            applied.newlyLogged.length > 0 ||
+            applied.updatedLimitVnd !== undefined ||
+            applied.updatedCategoryLimit !== undefined
+          ) {
+            handleUpdateBudgetState(applied.nextState);
+          }
+          const budgetSummaryStats = computeMonthlyBudgetSummary(
+            applied.nextState,
+            parsedBudget.monthKey,
+            new Date(),
+            currentVault.financeGoals
+          );
+          inlineBudgetSummary = {
+            action: parsedBudget.action,
+            monthKey: parsedBudget.monthKey,
+            newlyLogged: applied.newlyLogged,
+            updatedLimitVnd: applied.updatedLimitVnd,
+            updatedCategoryLimit: applied.updatedCategoryLimit,
+            summary: budgetSummaryStats,
+          };
+          effectiveBudgetContextTag = buildStudentBudgetContextTag(
+            budgetSummaryStats,
+            applied.newlyLogged,
+            900
+          );
+        }
+      }
+
       const aiResponsePromise = sendMessageToTomorrow(
         text,
         userMemoryRef.current,
         updatedMessages,
         effectiveImage,
         previousSessionMessages,
-        forceWebSearch,
+        effectiveBudgetContextTag ? false : forceWebSearch,
         (isSearching) => {
           setSearchingWebBySession((prev) => ({ ...prev, [targetSessionId]: isSearching }));
           setTypingStatusBySession((prev) => ({
@@ -1994,7 +2128,8 @@ export default function App() {
         activePdf,
         briefingContextTagOverride,
         precomputedFinancialResult,
-        effectiveChartContextTag
+        effectiveChartContextTag,
+        effectiveBudgetContextTag
       );
 
       const isDeepOrVision = Boolean(
@@ -2096,6 +2231,7 @@ export default function App() {
           sources: isLastReply ? mergedChartSources : undefined,
           searchQuery: isLastReply ? aiResponse.searchQuery : undefined,
           chartPayload: index === 0 ? inlineChartPayload : undefined,
+          budgetSummary: index === 0 ? inlineBudgetSummary : undefined,
           quantMeta: index === 0 ? aiResponse.quantMeta : undefined,
           financialMeta: index === 0 ? aiResponse.financialMeta : undefined,
         };
@@ -3074,7 +3210,7 @@ export default function App() {
               <Text style={[styles.headerTitle, { color: themeMode === 'dark' ? '#FFFFFF' : '#09090B' }]}>Tomorrow</Text>
               <View style={[styles.liveBadge, { backgroundColor: theme.liveBadgeBg }]}>
                 <Dot size={18} color={theme.liveBadgeText} />
-                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.20</Text>
+                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.21</Text>
               </View>
             </View>
           </View>
@@ -3250,6 +3386,8 @@ export default function App() {
                         buildTechnicalChartContextTag(payload, 900)
                       )
                     }
+                    onOpenBudgetModal={() => setIsStudentBudgetOpen(true)}
+                    onUndoBudgetTransactions={handleUndoBudgetTransactions}
                     statusText={statusText}
                     isDropdownOpen={openDropdownPaneId === pane.id}
                     showScrollDown={!!scrollDownByPane[pane.id]}
@@ -3329,6 +3467,7 @@ export default function App() {
           onOpenBackupRestore={() => setIsBackupRestoreOpen(true)}
           onOpenQuantCalculator={() => setIsQuantModalOpen(true)}
           onOpenFinancialAnalyzer={() => setIsFinancialAnalyzerOpen(true)}
+          onOpenStudentBudget={() => setIsStudentBudgetOpen(true)}
           onTriggerMarketChart={() => {
             setIsCommandPaletteOpen(false);
             const targetId = activePaneIdRef.current || panesRef.current[0]?.id || 'pane-1';
@@ -3407,6 +3546,32 @@ export default function App() {
           }}
         />
 
+        {/* Modal Sổ Chi Tiêu Sinh Viên 0-token (Ngày 25) */}
+        <StudentBudgetModal
+          visible={isStudentBudgetOpen}
+          onClose={() => setIsStudentBudgetOpen(false)}
+          theme={theme}
+          themeMode={themeMode}
+          budgetState={(userMemory.vault as StructuredMemoryVault | undefined)?.budgetTracker || userMemory.budgetTracker}
+          financeGoals={(userMemory.vault as StructuredMemoryVault | undefined)?.financeGoals || userMemory.financeGoals}
+          onUpdateBudgetState={handleUpdateBudgetState}
+          onAskJarvisOptimize={(promptText, budgetTag) => {
+            handleSendMessageInPane(
+              activePaneIdRef.current,
+              promptText,
+              undefined,
+              undefined,
+              false,
+              undefined,
+              null,
+              undefined,
+              null,
+              undefined,
+              budgetTag
+            );
+          }}
+        />
+
         {/* Modal Quản lý Hồ sơ Tri thức Đa chiều (Memory Vault) */}
         <MemoryVaultModal
           visible={isMemoryVaultOpen}
@@ -3415,16 +3580,25 @@ export default function App() {
           themeMode={themeMode}
           vault={userMemory.vault as StructuredMemoryVault}
           onUpdateVault={(updatedVault) => {
+            const preservedBudget =
+              updatedVault.budgetTracker ??
+              (userMemory.vault as StructuredMemoryVault | undefined)?.budgetTracker ??
+              userMemory.budgetTracker;
+            const mergedVault: StructuredMemoryVault = {
+              ...updatedVault,
+              ...(preservedBudget ? { budgetTracker: preservedBudget } : {}),
+            };
             const newProfile: UserMemoryProfile = {
               ...userMemory,
-              vault: updatedVault,
-              interests: updatedVault.favorites,
-              currentProject: updatedVault.activeProjects[0] || userMemory.currentProject,
-              habits: updatedVault.habits,
-              summary: Array.isArray(updatedVault.recentContext) ? updatedVault.recentContext[0] || '' : updatedVault.recentContext,
-              studySubjects: updatedVault.studySubjects,
-              financeGoals: updatedVault.financeGoals,
-              moodHistory: updatedVault.moodHistory,
+              vault: mergedVault,
+              interests: mergedVault.favorites,
+              currentProject: mergedVault.activeProjects[0] || userMemory.currentProject,
+              habits: mergedVault.habits,
+              summary: Array.isArray(mergedVault.recentContext) ? mergedVault.recentContext[0] || '' : mergedVault.recentContext,
+              studySubjects: mergedVault.studySubjects,
+              financeGoals: mergedVault.financeGoals,
+              moodHistory: mergedVault.moodHistory,
+              ...(preservedBudget ? { budgetTracker: preservedBudget } : {}),
               lastActiveDate: new Date().toISOString(),
             };
             setUserMemory(newProfile);

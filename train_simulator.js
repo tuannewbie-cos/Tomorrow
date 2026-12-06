@@ -5488,7 +5488,7 @@ async function runAllTests() {
 
     const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
-    const versionOk = /Online • v4\.(15|16(\.1)?|17|18|19|20)/.test(appSource);
+    const versionOk = /Online • v4\.(15|16(\.1)?|17|18|19|20|21)/.test(appSource);
     const paletteOk = paletteSource.includes('act-deep-research') && paletteSource.includes('onTriggerDeepResearch');
 
     const passed = prevAllPassed && budgetOk && functionCountOk && versionOk && paletteOk;
@@ -5795,7 +5795,7 @@ async function runAllTests() {
 
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(16(\.1)?|17|18|19|20)/.test(appSource) &&
+      /Online • v4\.(16(\.1)?|17|18|19|20|21)/.test(appSource) &&
       paletteSource.includes('act-pdf-reader') &&
       fs.existsSync(path.join(__dirname, 'public/pdf.worker.min.mjs'));
 
@@ -5853,7 +5853,7 @@ async function runAllTests() {
       extracted[0] === 'https://arxiv.org/abs/1706.03762' &&
       rawSample.includes(extracted[0]);
 
-    const versionHotfixOk = /Online • v4\.(16\.1|17|18|19|20)/.test(appSrc);
+    const versionHotfixOk = /Online • v4\.(16\.1|17|18|19|20|21)/.test(appSrc);
     const passed = contrastOk && preservesUrlInUserMsg && versionHotfixOk;
     results.push({
       name: 'Test_Day20_UserBubble_LinkContrast_And_Preservation',
@@ -6172,7 +6172,7 @@ async function runAllTests() {
     const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(17|18|19|20)/.test(appSource) &&
+      /Online • v4\.(17|18|19|20|21)/.test(appSource) &&
       paletteSource.includes('act-morning-briefing') &&
       fs.existsSync(path.join(__dirname, 'components/MorningBriefingCard.tsx'));
 
@@ -6485,7 +6485,7 @@ async function runAllTests() {
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(18|19|20)/.test(appSource) &&
+      /Online • v4\.(18|19|20|21)/.test(appSource) &&
       paletteSource.includes('act-quant-calculator') &&
       fs.existsSync(path.join(__dirname, 'components/QuantCalculatorModal.tsx')) &&
       bubbleSource.includes('message.quantMeta');
@@ -6802,7 +6802,7 @@ async function runAllTests() {
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(19|20)/.test(appSource) &&
+      /Online • v4\.(19|20|21)/.test(appSource) &&
       paletteSource.includes('act-financial-analyzer') &&
       fs.existsSync(path.join(__dirname, 'components/FinancialAnalyzerModal.tsx')) &&
       bubbleSource.includes('message.financialMeta');
@@ -7128,7 +7128,7 @@ async function runAllTests() {
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const versionAndUiOk =
-      appSource.includes('Online • v4.20') &&
+      /Online • v4\.(20|21)/.test(appSource) &&
       paletteSource.includes('act-market-chart') &&
       fs.existsSync(path.join(__dirname, 'components/MarketChartCard.tsx')) &&
       bubbleSource.includes('message.chartPayload');
@@ -7153,8 +7153,329 @@ async function runAllTests() {
     });
   }
 
+  // ==================== BỘ KIỂM THỬ NGÀY 25: STUDENT BUDGET TRACKER (V4.21) ====================
+  const budgetSvc = loadTsModule(path.join(__dirname, 'services/studentBudgetService.ts'));
+
+  // TEST 123: Test_Day25_Vietnamese_NL_Amount_And_MultiItem_Parser
+  {
+    const fixedDate = new Date(2026, 10, 10, 10, 0, 0); // 2026-11-10
+    const multiParsed = budgetSvc.detectAndParseStudentBudget(
+      'sáng ăn phở 35k, trưa trà sữa 28k, đổ xăng 50k',
+      fixedDate
+    );
+    const txs = multiParsed?.transactions || [];
+    const multiOk =
+      multiParsed?.action === 'log_transactions' &&
+      txs.length === 3 &&
+      txs[0].category === 'food' &&
+      txs[0].amountVnd === 35000 &&
+      txs[1].category === 'food' &&
+      txs[1].amountVnd === 28000 &&
+      txs[2].category === 'transport' &&
+      txs[2].amountVnd === 50000;
+
+    const amt1tr2 = budgetSvc.parseVietnameseVndAmount('1tr2');
+    const amt1_2tr = budgetSvc.parseVietnameseVndAmount('1,2tr');
+    const amt1cu2 = budgetSvc.parseVietnameseVndAmount('1 củ 2');
+    const amt35k5 = budgetSvc.parseVietnameseVndAmount('35k5');
+    const amt150k = budgetSvc.parseVietnameseVndAmount('150.000đ');
+    const amt250k = budgetSvc.parseVietnameseVndAmount('250000 đồng');
+    const nonMoneyNull =
+      budgetSvc.parseVietnameseVndAmount('7h30') === null &&
+      budgetSvc.parseVietnameseVndAmount('25/12') === null &&
+      budgetSvc.parseVietnameseVndAmount('10%') === null &&
+      budgetSvc.parseVietnameseVndAmount('2 ly') === null;
+
+    const amountsOk =
+      amt1tr2 === 1200000 &&
+      amt1_2tr === 1200000 &&
+      amt1cu2 === 1200000 &&
+      amt35k5 === 35500 &&
+      amt150k === 150000 &&
+      amt250k === 250000 &&
+      nonMoneyNull;
+
+    const incomeParsed = budgetSvc.detectAndParseStudentBudget('nhận trợ cấp 3tr', fixedDate);
+    const incomeOk =
+      incomeParsed?.action === 'log_transactions' &&
+      incomeParsed?.transactions?.length === 1 &&
+      incomeParsed.transactions[0].type === 'income' &&
+      incomeParsed.transactions[0].category === 'income' &&
+      incomeParsed.transactions[0].amountVnd === 3000000;
+
+    const passed = multiOk && amountsOk && incomeOk;
+    results.push({
+      name: 'Test_Day25_Vietnamese_NL_Amount_And_MultiItem_Parser',
+      input: 'sáng ăn phở 35k, trưa trà sữa 28k, đổ xăng 50k + 1tr2/150.000đ/35k5 + nhận trợ cấp 3tr',
+      mode: 'DAY25_NL_AMOUNT_MULTI_PARSER',
+      output: [
+        `multiCount=${txs.length} (${txs.map((t) => `${t.category}:${t.amountVnd}`).join(', ')})`,
+        `1tr2=${amt1tr2}, 35k5=${amt35k5}, 150.000đ=${amt150k}, nonMoneyNull=${nonMoneyNull}`,
+        `incomeType=${incomeParsed?.transactions?.[0]?.type}, incomeAmt=${incomeParsed?.transactions?.[0]?.amountVnd}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Tách chuẩn 3 giao dịch (food 35k, food 28k, transport 50k), chuẩn hóa 1tr2/35k5/150.000đ, bỏ qua giờ/ngày/%/số lượng, nhận diện chuẩn thu nhập 3tr'
+        : 'Thất bại: Sai parser số tiền tiếng Việt, tách đa khoản hoặc phân loại thu nhập',
+    });
+  }
+
+  // TEST 124: Test_Day25_Budget_Alerts_Pacing_And_DailySafeSpend
+  {
+    const day10Of30 = new Date(2026, 10, 10, 12, 0, 0); // 2026-11-10 (tháng 11 có 30 ngày, còn 21 ngày tính cả hôm nay)
+    const makeState = (expenseAmt) => ({
+      monthlyLimitVnd: 3000000,
+      transactions: [
+        {
+          id: `tx_test_${expenseAmt}`,
+          type: 'expense',
+          amountVnd: expenseAmt,
+          category: 'food',
+          note: 'Chi tiêu test',
+          dateStr: '2026-11-10',
+          monthKey: '2026-11',
+          createdAt: day10Of30.getTime(),
+        },
+      ],
+      updatedAt: day10Of30.getTime(),
+    });
+
+    const sumSafe = budgetSvc.computeMonthlyBudgetSummary(makeState(600000), '2026-11', day10Of30);
+    const sumFast = budgetSvc.computeMonthlyBudgetSummary(makeState(1800000), '2026-11', day10Of30);
+    const sumWarn = budgetSvc.computeMonthlyBudgetSummary(makeState(2550000), '2026-11', day10Of30);
+    const sumExceed = budgetSvc.computeMonthlyBudgetSummary(makeState(3100000), '2026-11', day10Of30);
+
+    const expectedSafeDaily = Math.round(2400000 / 21);
+    const safeOk = sumSafe.alertLevel === 'safe' && sumSafe.dailySafeSpendVnd === expectedSafeDaily;
+    const fastOk = sumFast.alertLevel === 'pace_fast' && sumFast.usagePct === 60;
+    const warnOk = sumWarn.alertLevel === 'warning_80' && sumWarn.usagePct === 85;
+    const exceedOk = sumExceed.alertLevel === 'exceeded' && sumExceed.dailySafeSpendVnd === 0;
+
+    const passed = safeOk && fastOk && warnOk && exceedOk;
+    results.push({
+      name: 'Test_Day25_Budget_Alerts_Pacing_And_DailySafeSpend',
+      input: 'monthlyLimit=3tr vào ngày 10/30: 600k (safe) / 1.8tr (pace_fast) / 2.55tr (warning_80) / 3.1tr (exceeded)',
+      mode: 'DAY25_ALERTS_PACING_DAILYSAFE',
+      output: [
+        `safe: level=${sumSafe.alertLevel}, daily=${sumSafe.dailySafeSpendVnd} (exp ${expectedSafeDaily})`,
+        `fast: level=${sumFast.alertLevel}, usage=${sumFast.usagePct}%`,
+        `warn: level=${sumWarn.alertLevel}, usage=${sumWarn.usagePct}%`,
+        `exceed: level=${sumExceed.alertLevel}, daily=${sumExceed.dailySafeSpendVnd}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Phân mức cảnh báo nhịp tiêu chuẩn xác cả 4 ngưỡng (safe/pace_fast/warning_80/exceeded) & dailySafeSpend=${expectedSafeDaily}đ/ngày`
+        : 'Thất bại: Sai logic cảnh báo nhịp tiêu hoặc tính sai mức chi an toàn mỗi ngày',
+    });
+  }
+
+  // TEST 125: Test_Day25_Category_Aggregation_And_GoalSynergy
+  {
+    const now = new Date(2026, 10, 15, 9, 0, 0);
+    // Tạo 265 giao dịch để kiểm tra khóa trần 250 giao dịch
+    const bulkTxs = Array.from({ length: 265 }, (_, idx) => ({
+      id: `tx_bulk_${idx}`,
+      type: idx === 264 ? 'income' : 'expense',
+      amountVnd: idx === 264 ? 4000000 : idx === 263 ? 1200000 : idx === 262 ? 500000 : 10000,
+      category: idx === 264 ? 'income' : idx === 263 ? 'housing' : idx === 262 ? 'food' : 'transport',
+      note: `Khoản ${idx}`,
+      dateStr: idx >= 262 ? '2026-11-15' : '2026-10-10',
+      monthKey: idx >= 262 ? '2026-11' : '2026-10',
+      createdAt: now.getTime() - (265 - idx) * 1000,
+    }));
+
+    const normalized = budgetSvc.normalizeStudentBudgetState({
+      monthlyLimitVnd: 3500000,
+      transactions: bulkTxs,
+      updatedAt: now.getTime(),
+    });
+    const capOk = Boolean(normalized && normalized.transactions.length === 250);
+
+    // Kiểm tra tương thích ngược & bảo toàn qua migrateAndNormalizeVault (USER_MEMORY_PROFILE_V1)
+    const migratedWithBudget = memoryVault.migrateAndNormalizeVault({
+      schemaVersion: 2,
+      favorites: ['Dark Mode'],
+      activeProjects: ['Tomorrow'],
+      habits: [],
+      recentContext: [],
+      studySubjects: [],
+      financeGoals: [
+        { id: 'fg1', goal: 'Quỹ dự phòng sinh viên', targetAmount: '10tr', horizon: 'mid', updatedAt: '2026-11-01' },
+      ],
+      moodHistory: [],
+      budgetTracker: normalized,
+      updatedAt: now.getTime(),
+    });
+    const migratedLegacyNoBudget = memoryVault.migrateAndNormalizeVault({
+      schemaVersion: 2,
+      favorites: ['Legacy'],
+      activeProjects: [],
+      habits: [],
+      recentContext: [],
+      studySubjects: [],
+      financeGoals: [],
+      moodHistory: [],
+    });
+    const vaultCompatOk =
+      Boolean(migratedWithBudget.budgetTracker) &&
+      migratedWithBudget.budgetTracker.transactions.length === 250 &&
+      migratedWithBudget.budgetTracker.monthlyLimitVnd === 3500000 &&
+      migratedLegacyNoBudget.budgetTracker === undefined;
+
+    const summary = budgetSvc.computeMonthlyBudgetSummary(
+      migratedWithBudget.budgetTracker,
+      '2026-11',
+      now,
+      migratedWithBudget.financeGoals
+    );
+    const aggOk =
+      summary.totalIncomeVnd === 4000000 &&
+      summary.totalExpenseVnd === 1700000 &&
+      summary.netCashflowVnd === 2300000 &&
+      summary.categoryBreakdown.length === 2 &&
+      summary.categoryBreakdown[0].category === 'housing' &&
+      summary.categoryBreakdown[0].amountVnd === 1200000 &&
+      summary.categoryBreakdown[1].category === 'food' &&
+      summary.categoryBreakdown[1].amountVnd === 500000;
+
+    const synergyOk =
+      typeof summary.goalSynergyNote === 'string' &&
+      summary.goalSynergyNote.includes('Quỹ dự phòng sinh viên') &&
+      summary.goalSynergyNote.includes('5 tháng');
+
+    const contextTag = budgetSvc.buildStudentBudgetContextTag(summary, [bulkTxs[263]], 900);
+    const tagOk =
+      contextTag.startsWith('[STUDENT_BUDGET_CONTEXT:') &&
+      contextTag.endsWith(']') &&
+      contextTag.length <= 900;
+
+    const passed = capOk && vaultCompatOk && aggOk && synergyOk && tagOk;
+    results.push({
+      name: 'Test_Day25_Category_Aggregation_And_GoalSynergy',
+      input: '265 giao dịch -> khóa trần 250 + migrateAndNormalizeVault + gom nhóm danh mục + mục tiêu quỹ dự phòng 10tr',
+      mode: 'DAY25_AGGREGATION_GOAL_SYNERGY',
+      output: [
+        `cap=${normalized?.transactions?.length}/250, vaultCompatOk=${vaultCompatOk}`,
+        `breakdown=${JSON.stringify(summary.categoryBreakdown.map((c) => `${c.category}:${c.amountVnd}`))}`,
+        `goalSynergy=${summary.goalSynergyNote}`,
+        `contextTagLen=${contextTag.length}/900`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Khóa trần 250 giao dịch chuẩn, tương thích 100% USER_MEMORY_PROFILE_V1, gom nhóm đúng thứ tự & liên kết mục tiêu 10tr (tag ${contextTag.length} <= 900 ký tự)`
+        : 'Thất bại: Lỗi khóa trần 250 giao dịch, migrate vault, gom nhóm danh mục hoặc goalSynergyNote',
+    });
+  }
+
+  // TEST 126: Test_Day25_Intent_Exclusion_AntiCollision
+  {
+    const quantExcl = budgetSvc.detectAndParseStudentBudget('Mỗi tháng góp 2tr lãi 10%/năm trong 5 năm');
+    const bctcExcl = budgetSvc.detectAndParseStudentBudget('doanh thu 12.500 tỷ, LNST 1.800 tỷ');
+    const chartExcl = budgetSvc.detectAndParseStudentBudget('vẽ biểu đồ FPT 3 tháng');
+    const goalExcl = budgetSvc.detectAndParseStudentBudget('mục tiêu tiết kiệm 15tr mua laptop');
+    const stopExcl = budgetSvc.detectAndParseStudentBudget('okk');
+    const knowledgeExcl = budgetSvc.detectAndParseStudentBudget('quy tắc 50/30/20 là gì?');
+
+    const limitMatch = budgetSvc.detectAndParseStudentBudget('đặt ngân sách tháng 4tr');
+    const summaryMatch = budgetSvc.detectAndParseStudentBudget('tháng này tiêu bao nhiêu rồi?');
+
+    const exclusionsOk =
+      quantExcl === null &&
+      bctcExcl === null &&
+      chartExcl === null &&
+      goalExcl === null &&
+      stopExcl === null &&
+      knowledgeExcl === null;
+    const actionsOk =
+      limitMatch?.action === 'set_limit' &&
+      limitMatch?.monthlyLimitVnd === 4000000 &&
+      summaryMatch?.action === 'query_summary';
+
+    const passed = exclusionsOk && actionsOk;
+    results.push({
+      name: 'Test_Day25_Intent_Exclusion_AntiCollision',
+      input: 'Chặn Quant/BCTC/Chart/SavingsGoal/STOP_SIGNAL/Knowledge + nhận diện set_limit & query_summary',
+      mode: 'DAY25_ANTI_COLLISION',
+      output: [
+        `exclusionsAllNull=${exclusionsOk}`,
+        `setLimit=${limitMatch?.action}:${limitMatch?.monthlyLimitVnd}`,
+        `querySummary=${summaryMatch?.action}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Chặn tuyệt đối 6 ca xung đột (Quant/BCTC/Chart/Mục tiêu dài hạn/STOP/Kiến thức) và nhận diện chính xác set_limit + query_summary'
+        : 'Thất bại: Bắt nhầm module cũ hoặc bỏ sót hành động set_limit / query_summary',
+    });
+  }
+
+  // TEST 127: Test_Day25_PromptBudget_StorageKeys_And_4ServerlessSlots
+  {
+    const prev122Passed = results.slice(0, 122).every((r) => r.passed);
+    const words = (aiService.SYSTEM_INSTRUCTION || '').trim().split(/\s+/).filter(Boolean);
+    const wordCount = words.length;
+    const budgetOk = wordCount > 0 && wordCount < 450;
+
+    const chatStorageSrc = fs.readFileSync(path.join(__dirname, 'storage/chatStorage.ts'), 'utf8');
+    const notebookStorageSrc = fs.readFileSync(path.join(__dirname, 'storage/notebookStorage.ts'), 'utf8');
+    const themeSrc = fs.readFileSync(path.join(__dirname, 'constants/theme.ts'), 'utf8');
+    const quotaSrc = fs.readFileSync(path.join(__dirname, 'services/quotaShield.ts'), 'utf8');
+    const budgetSvcSrc = fs.readFileSync(path.join(__dirname, 'services/studentBudgetService.ts'), 'utf8');
+    const storageKeysOk =
+      chatStorageSrc.includes("'CHAT_SESSIONS_V2'") &&
+      chatStorageSrc.includes("'USER_MEMORY_PROFILE_V1'") &&
+      themeSrc.includes("'TOMORROW_THEME_MODE'") &&
+      quotaSrc.includes("'TOMORROW_QUOTA_STATS_V1'") &&
+      notebookStorageSrc.includes("'TOMORROW_NOTEBOOKS_V1'") &&
+      !budgetSvcSrc.includes('AsyncStorage');
+
+    const apiFiles = fs
+      .readdirSync(path.join(__dirname, 'api'))
+      .filter((f) => f.endsWith('.js') && !f.startsWith('_'))
+      .sort();
+    const serverlessOk =
+      apiFiles.length === 5 &&
+      apiFiles.includes('proxy.js') &&
+      apiFiles.includes('search.js') &&
+      apiFiles.includes('news.js') &&
+      apiFiles.includes('market.js') &&
+      apiFiles.includes('research.js');
+
+    const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
+    const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
+    const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
+    const versionAndUiOk =
+      appSource.includes('Online • v4.21') &&
+      paletteSource.includes('act-student-budget') &&
+      fs.existsSync(path.join(__dirname, 'components/StudentBudgetCard.tsx')) &&
+      fs.existsSync(path.join(__dirname, 'components/StudentBudgetModal.tsx')) &&
+      bubbleSource.includes('message.budgetSummary');
+
+    const passed = prev122Passed && budgetOk && storageKeysOk && serverlessOk && versionAndUiOk;
+    results.push({
+      name: 'Test_Day25_PromptBudget_StorageKeys_And_4ServerlessSlots',
+      input: 'Regression 122/122 + SYSTEM_INSTRUCTION < 450 từ + 5 khóa AsyncStorage + 0 endpoint mới trong ./api/ + Online • v4.21',
+      mode: 'DAY25_BUDGET_KEYS_SLOTS',
+      output: [
+        `prev122Passed=${prev122Passed}`,
+        `SYSTEM_INSTRUCTION=${wordCount} words (< 450)`,
+        `storageKeysOk=${storageKeysOk}`,
+        `apiFiles=${JSON.stringify(apiFiles)} (${apiFiles.length}/12, 0 new)`,
+        `versionAndUiOk=${versionAndUiOk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Hồi quy 122/122 PASS, SYSTEM_INSTRUCTION ${wordCount} từ (< 450), 5 khóa AsyncStorage bất biến (lưu trong USER_MEMORY_PROFILE_V1), 0 endpoint mới (${apiFiles.length}/12), Online • v4.21 & StudentBudgetCard/Modal sẵn sàng`
+        : 'Thất bại: Vi phạm hồi quy 122 test cũ, ngân sách prompt, 5 khóa storage, số serverless function hoặc thiếu v4.21',
+    });
+  }
+
 // ==================== BÁO CÁO BẢNG TỔNG KẾT VÀ GHI FILE JSON ====================
-console.log('\n📊 BẢNG ĐIỂM KIỂM THỬ 122 SCENARIOS (TOMORROW V4.20 — ONLINE • V4.20 — INTERACTIVE CHART CARDS HUD):');
+console.log('\n📊 BẢNG ĐIỂM KIỂM THỬ 127 SCENARIOS (TOMORROW V4.21 — ONLINE • V4.21 — STUDENT BUDGET TRACKER):');
 console.log('-'.repeat(75));
 results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
@@ -7287,10 +7608,20 @@ console.log('='.repeat(75));
 
 console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 24 (INTERACTIVE CHART CARDS HUD — V4.20):');
 console.log('='.repeat(75));
-const day24Results = results.slice(117);
+const day24Results = results.slice(117, 122);
 day24Results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
   console.log(`${icon} [DAY24  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
+  console.log(`   Chi tiết: ${r.details}`);
+});
+console.log('='.repeat(75));
+
+console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 25 (STUDENT BUDGET TRACKER — V4.21):');
+console.log('='.repeat(75));
+const day25Results = results.slice(122);
+day25Results.forEach((r, idx) => {
+  const icon = r.passed ? '✅' : '❌';
+  console.log(`${icon} [DAY25  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
   console.log(`   Chi tiết: ${r.details}`);
 });
 console.log('='.repeat(75));
@@ -7304,9 +7635,9 @@ console.log('='.repeat(75));
 
 // Ghi file training_results.json
 const reportData = {
-  version: 'v4.20',
+  version: 'v4.21',
   timestamp: new Date().toISOString(),
-  architecture: 'Tomorrow v4.20 — Day 24 (Interactive SVG Chart Cards HUD, /api/market?action=chart OHLCV, Local SMA/EMA/Wilder-RSI Engine, 0-Token Cmd+K)',
+  architecture: 'Tomorrow v4.21 — Day 25 (Local Student Budget Tracker, Vietnamese NL Expense/Income Parser, Burn-Rate Pacing Alerts, Inline Receipt HUD Card, 0-Token Cmd+K Modal)',
   totalScore,
   maxScore,
   allPassed,
@@ -7324,6 +7655,7 @@ const reportData = {
   day22Scenarios: day22Results,
   day23Scenarios: day23Results,
   day24Scenarios: day24Results,
+  day25Scenarios: day25Results,
   liveEvaluations: liveEvaluations.length > 0 ? liveEvaluations : undefined,
 };
 

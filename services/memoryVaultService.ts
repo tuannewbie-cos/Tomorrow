@@ -18,6 +18,7 @@ import {
   UserMemoryProfile,
 } from '../types/chat';
 import { MicroPsychProfile } from './microPsychProfiler';
+import { normalizeStudentBudgetState } from './studentBudgetService';
 
 export const VAULT_STORAGE_KEY = 'USER_MEMORY_PROFILE_V1';
 
@@ -116,6 +117,7 @@ export function migrateAndNormalizeVault(raw: any, chrono?: any): StructuredMemo
       studySubjects: v.studySubjects || src.studySubjects || [],
       financeGoals: v.financeGoals || src.financeGoals || [],
       moodHistory: v.moodHistory || src.moodHistory || [],
+      budgetTracker: v.budgetTracker ?? src.budgetTracker,
     };
   }
 
@@ -200,7 +202,8 @@ export function migrateAndNormalizeVault(raw: any, chrono?: any): StructuredMemo
     });
   }
 
-  // Khóa trần số lượng phần tử theo quy chuẩn Ngày 11
+  // Khóa trần số lượng phần tử theo quy chuẩn Ngày 11 & bảo toàn budgetTracker (Ngày 25)
+  const budgetTracker = normalizeStudentBudgetState(src.budgetTracker);
   return {
     schemaVersion: 2,
     pronouns,
@@ -211,6 +214,7 @@ export function migrateAndNormalizeVault(raw: any, chrono?: any): StructuredMemo
     studySubjects: studySubjects.slice(0, 6),
     financeGoals: financeGoals.slice(0, 5),
     moodHistory: moodHistory.slice(0, 5),
+    ...(budgetTracker ? { budgetTracker } : {}),
     updatedAt: typeof src.updatedAt === 'number' ? src.updatedAt : Date.now(),
   };
 }
@@ -262,6 +266,7 @@ export function mergeMemoryIntoVault(
     studySubjects: [...current.studySubjects],
     financeGoals: [...current.financeGoals],
     moodHistory: [...current.moodHistory],
+    ...(current.budgetTracker ? { budgetTracker: current.budgetTracker } : {}),
     updatedAt: Date.now(),
   };
 
@@ -702,6 +707,7 @@ export async function saveStructuredVault(vault: StructuredMemoryVault): Promise
       studySubjects: vault.studySubjects,
       financeGoals: vault.financeGoals,
       moodHistory: vault.moodHistory,
+      ...(vault.budgetTracker ? { budgetTracker: vault.budgetTracker } : {}),
     };
 
     await AsyncStorage.setItem(VAULT_STORAGE_KEY, JSON.stringify(updatedProfile));

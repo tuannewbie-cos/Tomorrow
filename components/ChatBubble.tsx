@@ -6,6 +6,7 @@ import { Globe, ExternalLink } from 'lucide-react-native';
 import { RichMarkdownView, copyToClipboard, formatCodeForDisplay, normalizeMarkdownFences, resolveChatLinkColor } from './RichMarkdownView';
 import { MorningBriefingCard } from './MorningBriefingCard';
 import { MarketChartCard } from './MarketChartCard';
+import { StudentBudgetCard } from './StudentBudgetCard';
 import type { MorningBriefingPayload } from '../services/morningBriefingService';
 import type { ChartRange, MarketChartHudPayload } from '../services/technicalIndicatorService';
 export { formatCodeForDisplay, normalizeMarkdownFences, resolveChatLinkColor };
@@ -27,6 +28,8 @@ interface ChatBubbleProps {
   onSwitchChartSymbol?: (messageId: string, newSymbol: string) => void;
   onAskJarvisTechnical?: (payload: MarketChartHudPayload) => void;
   isUpdatingChart?: boolean;
+  onOpenBudgetModal?: () => void;
+  onUndoBudgetTransactions?: (messageId: string, txIds: string[]) => void;
 }
 
 const QUANT_CALCULATOR_LABELS: Record<string, string> = {
@@ -56,6 +59,8 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
   onSwitchChartSymbol,
   onAskJarvisTechnical,
   isUpdatingChart = false,
+  onOpenBudgetModal,
+  onUndoBudgetTransactions,
 }) => {
   const { width } = useWindowDimensions();
   const isDesktop = propIsDesktop ?? width >= 768;
@@ -98,13 +103,14 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
       : (isDesktop ? '75%' : '85%');
   }
 
-  // Ép bong bóng chứa Code Block, Bảng, Morning Briefing HUD hoặc Market Chart HUD mở rộng đúng tỷ lệ
+  // Ép bong bóng chứa Code Block, Bảng, Morning Briefing HUD, Market Chart HUD hoặc Student Budget HUD mở rộng đúng tỷ lệ
   const hasBriefingCard = Boolean(isAI && message.briefingPayload);
   const hasChartCard = Boolean(isAI && message.chartPayload);
-  const isCodeOrTable = isAI && (hasCodeBlock || hasTable || hasBriefingCard || hasChartCard);
+  const hasBudgetCard = Boolean(isAI && message.budgetSummary);
+  const isCodeOrTable = isAI && (hasCodeBlock || hasTable || hasBriefingCard || hasChartCard || hasBudgetCard);
   const codeTableBubbleStyle = isCodeOrTable
     ? {
-        width: compact ? ('96%' as any) : (hasBriefingCard || hasChartCard ? ('92%' as any) : ('88%' as any)),
+        width: compact ? ('96%' as any) : (hasBriefingCard || hasChartCard || hasBudgetCard ? ('92%' as any) : ('88%' as any)),
         maxWidth: compact ? ('98%' as any) : 740,
         minWidth: compact ? 240 : 320,
         alignSelf: 'flex-start' as const,
@@ -243,6 +249,23 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
                   : undefined
               }
               onAskJarvisTechnical={onAskJarvisTechnical}
+            />
+          </View>
+        ) : null}
+
+        {/* Thẻ Biên lai Chi tiêu Sinh viên HUD (Ngày 25 — 0-token, Ember Monochrome) */}
+        {hasBudgetCard && message.budgetSummary ? (
+          <View style={messageText ? { marginBottom: 10 } : undefined}>
+            <StudentBudgetCard
+              payload={message.budgetSummary}
+              theme={theme}
+              compact={compact}
+              onOpenBudgetModal={onOpenBudgetModal}
+              onUndoLogged={
+                onUndoBudgetTransactions
+                  ? (txIds) => onUndoBudgetTransactions(message.id, txIds)
+                  : undefined
+              }
             />
           </View>
         ) : null}
@@ -386,6 +409,7 @@ export const ChatBubble = React.memo(ChatBubbleBase, (prevProps, nextProps) => {
     prevProps.message.quotedText === nextProps.message.quotedText &&
     prevProps.message.briefingPayload === nextProps.message.briefingPayload &&
     prevProps.message.chartPayload === nextProps.message.chartPayload &&
+    prevProps.message.budgetSummary === nextProps.message.budgetSummary &&
     prevProps.message.quantMeta === nextProps.message.quantMeta &&
     prevProps.message.financialMeta === nextProps.message.financialMeta &&
     prevProps.isRefreshingBriefing === nextProps.isRefreshingBriefing &&

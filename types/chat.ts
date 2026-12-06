@@ -1,5 +1,9 @@
 import type { MorningBriefingPayload } from '../services/morningBriefingService';
 import type { MarketChartHudPayload } from '../services/technicalIndicatorService';
+import type {
+  StudentBudgetState,
+  StudentBudgetMessagePayload,
+} from '../services/studentBudgetService';
 
 export interface EmotionData {
   emoji: string;
@@ -66,6 +70,7 @@ export interface ChatMessage {
   chartPayload?: MarketChartHudPayload;
   quantMeta?: QuantMessageMeta;
   financialMeta?: FinancialAnalysisMeta;
+  budgetSummary?: StudentBudgetMessagePayload;
 }
 
 export interface StudySubject {
@@ -105,6 +110,7 @@ export interface StructuredMemoryVault {
   studySubjects: StudySubject[]; // Tối đa 6 môn học
   financeGoals: FinanceGoal[];   // Tối đa 5 mục tiêu tài chính
   moodHistory: MoodEntry[];      // Tối đa 5 mốc tâm lý theo ngày
+  budgetTracker?: StudentBudgetState; // Ngày 25: Sổ chi tiêu sinh viên (lưu trong USER_MEMORY_PROFILE_V1)
   updatedAt: number;
 }
 
@@ -118,6 +124,7 @@ export interface UserMemoryVault {
   studySubjects?: StudySubject[];
   financeGoals?: FinanceGoal[];
   moodHistory?: MoodEntry[];
+  budgetTracker?: StudentBudgetState;
   updatedAt?: number;
 }
 
@@ -138,6 +145,7 @@ export interface UserMemoryProfile {
   studySubjects?: StudySubject[];
   financeGoals?: FinanceGoal[];
   moodHistory?: MoodEntry[];
+  budgetTracker?: StudentBudgetState;
 }
 
 export interface ChatSession {

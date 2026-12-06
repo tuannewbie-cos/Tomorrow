@@ -34,6 +34,7 @@ import {
   Calculator,
   BarChart3,
   Activity,
+  Wallet,
 } from 'lucide-react-native';
 import { ChatSession, UserMemoryProfile } from '../types/chat';
 import { ThemeColors, ThemeMode } from '../constants/theme';
@@ -72,6 +73,7 @@ export interface CommandPaletteProps {
   onOpenQuantCalculator?: () => void;
   onOpenFinancialAnalyzer?: () => void;
   onTriggerMarketChart?: () => void;
+  onOpenStudentBudget?: () => void;
   isSplitPanes?: boolean;
   theme: ThemeColors;
   themeMode: ThemeMode;
@@ -107,6 +109,7 @@ export interface PaletteItem {
     | 'quant_calculator'
     | 'financial_analyzer'
     | 'market_chart'
+    | 'student_budget'
     | 'recall_turn';
   sessionId?: string;
   notebookId?: string;
@@ -191,6 +194,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onOpenQuantCalculator,
   onOpenFinancialAnalyzer,
   onTriggerMarketChart,
+  onOpenStudentBudget,
   isSplitPanes = false,
   theme,
   themeMode,
@@ -405,6 +409,19 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         action: () => {
           onClose();
           onTriggerMarketChart?.();
+        },
+      },
+      {
+        id: 'act-student-budget',
+        type: 'action',
+        title: '💸 Quản lý Chi tiêu Sinh viên (Budget Tracker)',
+        subtitle: 'Ghi thu-chi tiếng Việt tự nhiên, hạn mức tháng & cảnh báo nhịp tiêu cục bộ (0-token)',
+        badge: 'Budget',
+        iconType: 'student_budget',
+        group: 'actions',
+        action: () => {
+          onClose();
+          onOpenStudentBudget?.();
         },
       },
       {
@@ -689,6 +706,24 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         matchedActions.push(chartAction);
       }
     }
+    if (
+      'quản lý chi tiêu sinh viên budget tracker ngân sách tiền thu chi sổ chi tiêu hạn mức'.includes(q) ||
+      'budget'.includes(q) ||
+      'chi tiêu'.includes(q) ||
+      'chi tieu'.includes(q) ||
+      'ngân sách'.includes(q) ||
+      'ngan sach'.includes(q) ||
+      'tiền'.includes(q) ||
+      'tien'.includes(q) ||
+      'thu chi'.includes(q) ||
+      'sổ chi tiêu'.includes(q) ||
+      'so chi tieu'.includes(q)
+    ) {
+      const budgetAction = quickActions.find((a) => a.id === 'act-student-budget');
+      if (budgetAction && !matchedActions.includes(budgetAction)) {
+        matchedActions.push(budgetAction);
+      }
+    }
 
     const matchedSessions: PaletteItem[] = [];
 
@@ -881,6 +916,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         return <BarChart3 size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'market_chart':
         return <Activity size={16} color={isSelected ? activeColor : theme.textPrimary} />;
+      case 'student_budget':
+        return <Wallet size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'recall_turn':
         return <Clock size={15} color={isSelected ? activeColor : theme.textSecondary} />;
       case 'session':
