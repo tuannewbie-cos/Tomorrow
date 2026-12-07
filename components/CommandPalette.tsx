@@ -35,6 +35,7 @@ import {
   BarChart3,
   Activity,
   Wallet,
+  ShieldCheck,
 } from 'lucide-react-native';
 import { ChatSession, UserMemoryProfile } from '../types/chat';
 import { ThemeColors, ThemeMode } from '../constants/theme';
@@ -74,6 +75,7 @@ export interface CommandPaletteProps {
   onOpenFinancialAnalyzer?: () => void;
   onTriggerMarketChart?: () => void;
   onOpenStudentBudget?: () => void;
+  onTriggerFactCheck?: () => void;
   isSplitPanes?: boolean;
   theme: ThemeColors;
   themeMode: ThemeMode;
@@ -110,6 +112,7 @@ export interface PaletteItem {
     | 'financial_analyzer'
     | 'market_chart'
     | 'student_budget'
+    | 'fact_check'
     | 'recall_turn';
   sessionId?: string;
   notebookId?: string;
@@ -195,6 +198,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onOpenFinancialAnalyzer,
   onTriggerMarketChart,
   onOpenStudentBudget,
+  onTriggerFactCheck,
   isSplitPanes = false,
   theme,
   themeMode,
@@ -425,6 +429,19 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         },
       },
       {
+        id: 'act-fact-check',
+        type: 'action',
+        title: '🛡️ Kiểm chứng Nguồn & Độ tin cậy (Fact Check)',
+        subtitle: 'Xem nhanh trạng thái kiểm chứng phiên hiện tại hoặc đối chiếu số liệu từ nguồn thực',
+        badge: 'Verify',
+        iconType: 'fact_check',
+        group: 'actions',
+        action: () => {
+          onClose();
+          onTriggerFactCheck?.();
+        },
+      },
+      {
         id: 'act-news-radar',
         type: 'action',
         title: '📡 Quét Tin tức Thế giới & VN (News Radar)',
@@ -490,7 +507,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         },
       },
     ],
-    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
+    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
   );
 
   // Nhóm Các Phiên Gần Đây (hiển thị khi chưa tìm kiếm)
@@ -724,6 +741,24 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         matchedActions.push(budgetAction);
       }
     }
+    if (
+      'kiểm chứng nguồn độ tin cậy fact check verify đối chiếu trích dẫn pubchem arxiv'.includes(q) ||
+      'fact'.includes(q) ||
+      'verify'.includes(q) ||
+      'kiem chung'.includes(q) ||
+      'kiểm chứng'.includes(q) ||
+      'tin cay'.includes(q) ||
+      'tin cậy'.includes(q) ||
+      'nguon'.includes(q) ||
+      'nguồn'.includes(q) ||
+      'pubchem'.includes(q) ||
+      'arxiv'.includes(q)
+    ) {
+      const factAction = quickActions.find((a) => a.id === 'act-fact-check');
+      if (factAction && !matchedActions.includes(factAction)) {
+        matchedActions.push(factAction);
+      }
+    }
 
     const matchedSessions: PaletteItem[] = [];
 
@@ -918,6 +953,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         return <Activity size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'student_budget':
         return <Wallet size={16} color={isSelected ? activeColor : theme.textPrimary} />;
+      case 'fact_check':
+        return <ShieldCheck size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'recall_turn':
         return <Clock size={15} color={isSelected ? activeColor : theme.textSecondary} />;
       case 'session':

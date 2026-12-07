@@ -192,6 +192,8 @@ interface ChatPaneViewProps {
   updatingChartMsgId?: string | null;
   onOpenBudgetModal?: () => void;
   onUndoBudgetTransactions?: (sessionId: string, messageId: string, txIds: string[]) => void;
+  onReverifyMessage?: (paneId: string, sessionId: string, messageId: string) => void;
+  expandedFactCheckMsgId?: string | null;
   onScroll: (e: any) => void;
   onScrollDownPress: () => void;
   setFlatListRef: (r: FlatList<ChatMessage> | null) => void;
@@ -231,6 +233,8 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
   updatingChartMsgId = null,
   onOpenBudgetModal,
   onUndoBudgetTransactions,
+  onReverifyMessage,
+  expandedFactCheckMsgId = null,
   statusText,
   isDropdownOpen,
   showScrollDown,
@@ -768,6 +772,12 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
                       ? (msgId, txIds) => onUndoBudgetTransactions(pane.sessionId!, msgId, txIds)
                       : undefined
                   }
+                  onReverifyMessage={
+                    pane.sessionId && onReverifyMessage
+                      ? (msgId) => onReverifyMessage(pane.id, pane.sessionId!, msgId)
+                      : undefined
+                  }
+                  forceExpandFactCheck={expandedFactCheckMsgId === item.id}
                 />
               )}
               style={styles.flatListStyle}
@@ -892,6 +902,7 @@ export default function App() {
   const [isFinancialAnalyzerOpen, setIsFinancialAnalyzerOpen] = useState<boolean>(false);
   const [isStudentBudgetOpen, setIsStudentBudgetOpen] = useState<boolean>(false);
   const [isBackupRestoreOpen, setIsBackupRestoreOpen] = useState<boolean>(false);
+  const [expandedFactCheckMsgId, setExpandedFactCheckMsgId] = useState<string | null>(null);
 
   // HỆ THỐNG SỔ GHI CHÚ (NOTEBOOKS) VÀ WORKSPACE ĐA TAB
   const [notebooks, setNotebooks] = useState<Notebook[]>([DEFAULT_NOTEBOOK]);
@@ -2234,6 +2245,7 @@ export default function App() {
           budgetSummary: index === 0 ? inlineBudgetSummary : undefined,
           quantMeta: index === 0 ? aiResponse.quantMeta : undefined,
           financialMeta: index === 0 ? aiResponse.financialMeta : undefined,
+          factVerification: isLastReply ? aiResponse.factVerification : undefined,
         };
 
         currentHistory = [...currentHistory, aiMsg];
@@ -3210,7 +3222,7 @@ export default function App() {
               <Text style={[styles.headerTitle, { color: themeMode === 'dark' ? '#FFFFFF' : '#09090B' }]}>Tomorrow</Text>
               <View style={[styles.liveBadge, { backgroundColor: theme.liveBadgeBg }]}>
                 <Dot size={18} color={theme.liveBadgeText} />
-                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.21</Text>
+                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.22</Text>
               </View>
             </View>
           </View>
@@ -3388,6 +3400,24 @@ export default function App() {
                     }
                     onOpenBudgetModal={() => setIsStudentBudgetOpen(true)}
                     onUndoBudgetTransactions={handleUndoBudgetTransactions}
+                    onReverifyMessage={(pId, sessId, assistantMsgId) => {
+                      const targetSess = sessionsRef.current.find((s) => s.id === sessId);
+                      const msgs = targetSess?.messages || [];
+                      const aiIdx = msgs.findIndex((m) => m.id === assistantMsgId);
+                      let promptToReverify = '';
+                      if (aiIdx > 0) {
+                        for (let i = aiIdx - 1; i >= 0; i--) {
+                          if (msgs[i].role === 'user' && msgs[i].text?.trim()) {
+                            promptToReverify = msgs[i].text.trim();
+                            break;
+                          }
+                        }
+                      }
+                      if (promptToReverify) {
+                        handleSendMessageInPane(pId, promptToReverify, undefined, undefined, true);
+                      }
+                    }}
+                    expandedFactCheckMsgId={expandedFactCheckMsgId}
                     statusText={statusText}
                     isDropdownOpen={openDropdownPaneId === pane.id}
                     showScrollDown={!!scrollDownByPane[pane.id]}
@@ -3468,6 +3498,30 @@ export default function App() {
           onOpenQuantCalculator={() => setIsQuantModalOpen(true)}
           onOpenFinancialAnalyzer={() => setIsFinancialAnalyzerOpen(true)}
           onOpenStudentBudget={() => setIsStudentBudgetOpen(true)}
+          onTriggerFactCheck={() => {
+            setIsCommandPaletteOpen(false);
+            const targetId = activePaneIdRef.current || panesRef.current[0]?.id || 'pane-1';
+            const activePane = panesRef.current.find((p) => p.id === targetId);
+            const activeSess = activePane?.sessionId
+              ? sessionsRef.current.find((s) => s.id === activePane.sessionId)
+              : undefined;
+            const latestVerifiedMsg = activeSess?.messages
+              ? [...activeSess.messages].reverse().find((m) => m.role === 'model' && Boolean(m.factVerification))
+              : undefined;
+            if (latestVerifiedMsg) {
+              setExpandedFactCheckMsgId(latestVerifiedMsg.id);
+              setTimeout(() => {
+                flatListRefs.current[targetId]?.scrollToEnd({ animated: true });
+              }, 80);
+            } else {
+              setTimeout(() => {
+                inputBarRefs.current[targetId]?.setInputText?.(
+                  'Kiểm chứng số liệu và trích dẫn nguồn gốc cho: '
+                );
+                inputBarRefs.current[targetId]?.focus?.();
+              }, 60);
+            }
+          }}
           onTriggerMarketChart={() => {
             setIsCommandPaletteOpen(false);
             const targetId = activePaneIdRef.current || panesRef.current[0]?.id || 'pane-1';

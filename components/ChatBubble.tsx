@@ -7,6 +7,7 @@ import { RichMarkdownView, copyToClipboard, formatCodeForDisplay, normalizeMarkd
 import { MorningBriefingCard } from './MorningBriefingCard';
 import { MarketChartCard } from './MarketChartCard';
 import { StudentBudgetCard } from './StudentBudgetCard';
+import { FactVerificationBadge } from './FactVerificationBadge';
 import type { MorningBriefingPayload } from '../services/morningBriefingService';
 import type { ChartRange, MarketChartHudPayload } from '../services/technicalIndicatorService';
 export { formatCodeForDisplay, normalizeMarkdownFences, resolveChatLinkColor };
@@ -30,6 +31,8 @@ interface ChatBubbleProps {
   isUpdatingChart?: boolean;
   onOpenBudgetModal?: () => void;
   onUndoBudgetTransactions?: (messageId: string, txIds: string[]) => void;
+  onReverifyMessage?: (messageId: string) => void;
+  forceExpandFactCheck?: boolean;
 }
 
 const QUANT_CALCULATOR_LABELS: Record<string, string> = {
@@ -61,6 +64,8 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
   isUpdatingChart = false,
   onOpenBudgetModal,
   onUndoBudgetTransactions,
+  onReverifyMessage,
+  forceExpandFactCheck = false,
 }) => {
   const { width } = useWindowDimensions();
   const isDesktop = propIsDesktop ?? width >= 768;
@@ -308,6 +313,20 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
           />
         ) : null}
 
+        {/* Thẻ kiểm chứng sự thật & độ tin cậy nguồn đơn sắc Ember (Ngày 26 — chỉ hiện khi có factVerification) */}
+        {isAI && !hasBriefingCard && message.factVerification ? (
+          <FactVerificationBadge
+            report={message.factVerification}
+            theme={theme}
+            compact={compact}
+            forceExpanded={forceExpandFactCheck}
+            onOpenUrl={handleOpenUrl}
+            onReverifyLive={
+              onReverifyMessage ? () => onReverifyMessage(message.id) : undefined
+            }
+          />
+        ) : null}
+
         {/* Footer của bong bóng: Nút Sao chép toàn bộ câu trả lời + Dấu thời gian */}
         <View style={styles.bubbleFooter}>
           {isAI && (messageText.length > 120 || hasRichBlock) && (
@@ -412,6 +431,8 @@ export const ChatBubble = React.memo(ChatBubbleBase, (prevProps, nextProps) => {
     prevProps.message.budgetSummary === nextProps.message.budgetSummary &&
     prevProps.message.quantMeta === nextProps.message.quantMeta &&
     prevProps.message.financialMeta === nextProps.message.financialMeta &&
+    prevProps.message.factVerification === nextProps.message.factVerification &&
+    prevProps.forceExpandFactCheck === nextProps.forceExpandFactCheck &&
     prevProps.isRefreshingBriefing === nextProps.isRefreshingBriefing &&
     prevProps.isUpdatingChart === nextProps.isUpdatingChart &&
     prevProps.paneId === nextProps.paneId &&

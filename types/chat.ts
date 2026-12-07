@@ -4,6 +4,7 @@ import type {
   StudentBudgetState,
   StudentBudgetMessagePayload,
 } from '../services/studentBudgetService';
+import type { FactVerificationReport } from '../services/factVerificationService';
 
 export interface EmotionData {
   emoji: string;
@@ -71,6 +72,7 @@ export interface ChatMessage {
   quantMeta?: QuantMessageMeta;
   financialMeta?: FinancialAnalysisMeta;
   budgetSummary?: StudentBudgetMessagePayload;
+  factVerification?: FactVerificationReport;
 }
 
 export interface StudySubject {

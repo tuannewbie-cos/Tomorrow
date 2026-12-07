@@ -110,6 +110,31 @@ import {
 } from './financialStatementParser';
 import { fetchHubEndpoint } from './edgeProxyService';
 import { MarketApiResponse, normalizeStockSymbol } from './marketTickerService';
+import {
+  VerificationScope,
+  SourceTrustTier,
+  VerificationLevel,
+  VerificationBasis,
+  VerifiedSourceItem,
+  FactVerificationWarning,
+  FactVerificationReport,
+  RawSourceInput,
+  classifyVerificationScope,
+  scoreSourceAuthority,
+  sanitizeVerifiedSources,
+  extractNumericClaims,
+  verifyAssistantResponse,
+  buildFactVerificationDirective,
+  isCleanSourceUrl,
+} from './factVerificationService';
+import {
+  ScienceReferenceProvider,
+  ScienceReferenceQueryMatch,
+  ScienceReferenceBundle,
+  detectScienceReferenceQuery,
+  fetchScienceReference,
+  parseArxivAtomXml,
+} from './scienceReferenceService';
 
 export {
   isPlaceholderOrNoiseTitle,
@@ -180,6 +205,26 @@ export {
   buildFinancialAnalysisContextTag,
   parseFinancialMetricsFromText,
   extractStatementFromPdfDoc,
+  VerificationScope,
+  SourceTrustTier,
+  VerificationLevel,
+  VerificationBasis,
+  VerifiedSourceItem,
+  FactVerificationWarning,
+  FactVerificationReport,
+  classifyVerificationScope,
+  scoreSourceAuthority,
+  sanitizeVerifiedSources,
+  extractNumericClaims,
+  verifyAssistantResponse,
+  buildFactVerificationDirective,
+  isCleanSourceUrl,
+  ScienceReferenceProvider,
+  ScienceReferenceQueryMatch,
+  ScienceReferenceBundle,
+  detectScienceReferenceQuery,
+  fetchScienceReference,
+  parseArxivAtomXml,
 };
 import { recordApiUsage, setOpenAICircuitBreakerState } from './quotaShield';
 
@@ -473,6 +518,7 @@ export interface AIResponsePayload {
   isCancelled?: boolean;
   quantMeta?: QuantMessageMeta;
   financialMeta?: FinancialAnalysisMeta;
+  factVerification?: FactVerificationReport;
   // Các trường tương thích ngược nếu module cũ có tham chiếu
   reply?: string;
   emotion?: EmotionData;
@@ -4149,6 +4195,144 @@ async function doSendMessageToTomorrow(
     const personaTag = `${dualPersona.personaDirectiveTag}\n\n`;
     const playbookTag = dualPersona.domainPlaybook ? `${dualPersona.domainPlaybook}\n\n` : '';
 
+    // 0F. LỚP KIỂM CHỨNG SỰ THẬT & CẦU NỐI TRA CỨU KHOA HỌC 0-PHÍ (Ngày 26 — v4.22)
+    const hasLocalFinanceEngine = Boolean(
+      hasQuantContext || hasFinancialAnalysis || hasChartContext || hasBudgetContext
+    );
+    let verificationScope = classifyVerificationScope({
+      userMessage: userText,
+      personaMode: dualPersona.persona,
+      expertDomain: directive.domain,
+      intentMode: directive.intentMode,
+      hasLocalFinanceEngine,
+      hasLiveMarketData: isLiveMarketData,
+      hasPdfContext: isDeepReaderTurn,
+      hasWebResearch: Boolean(webSearchContext.searched),
+      hasScienceContext: false,
+    });
+
+    let scienceRefBundle: ScienceReferenceBundle = {
+      ok: false,
+      summaryBlock: '',
+      sources: [],
+      evidenceText: '',
+    };
+    const shouldFetchScienceRef =
+      (verificationScope === 'SCIENCE' || verificationScope === 'HYBRID') &&
+      !isDeepReaderTurn &&
+      !hasQuantContext &&
+      !hasFinancialAnalysis &&
+      (!webSearchContext.searched || forceWebSearch);
+
+    if (shouldFetchScienceRef) {
+      try {
+        scienceRefBundle = await fetchScienceReference(userText, { timeoutMs: 3500 });
+      } catch (e: any) {
+        console.warn('[ScienceRef] Lỗi tra cứu khoa học qua /api/proxy:', e?.message || e);
+      }
+    }
+
+    if (scienceRefBundle.ok) {
+      verificationScope = classifyVerificationScope({
+        userMessage: userText,
+        personaMode: dualPersona.persona,
+        expertDomain: directive.domain,
+        intentMode: directive.intentMode,
+        hasLocalFinanceEngine,
+        hasLiveMarketData: isLiveMarketData,
+        hasPdfContext: isDeepReaderTurn,
+        hasWebResearch: Boolean(webSearchContext.searched),
+        hasScienceContext: true,
+      });
+    }
+
+    // Gom EvidenceBundle từ toàn bộ các bộ máy đã chạy trong lượt (Ngày 8–26)
+    const verificationEvidenceParts: string[] = [];
+    const verificationRawSources: RawSourceInput[] = [];
+
+    if (hasQuantContext && quantPipelineResult) {
+      if (quantPipelineResult.promptSlice) verificationEvidenceParts.push(quantPipelineResult.promptSlice);
+      verificationRawSources.push({
+        engineTag: 'local:quant-calculator',
+        title: `Quant Engine (${quantPipelineResult.quantMeta?.headline || 'Tính toán cục bộ'})`,
+      });
+      if (Array.isArray(quantPipelineResult.sources)) {
+        verificationRawSources.push(...quantPipelineResult.sources);
+      }
+    }
+    if (hasFinancialAnalysis && financialAnalysisTag) {
+      verificationEvidenceParts.push(financialAnalysisTag);
+      verificationRawSources.push({
+        engineTag: 'local:financial-analyzer',
+        title: `Financial Statement Analyzer (${financialMeta?.entityLabel || 'BCTC'})`,
+      });
+      if (financialSources.length > 0) {
+        verificationRawSources.push(...financialSources);
+      }
+    }
+    if (hasChartContext && effectiveChartTag) {
+      verificationEvidenceParts.push(effectiveChartTag);
+      verificationRawSources.push({
+        engineTag: 'local:chart-indicators',
+        title: 'Technical Indicator Engine (MA20/MA50/RSI14)',
+      });
+    }
+    if (hasBudgetContext && effectiveBudgetTag) {
+      verificationEvidenceParts.push(effectiveBudgetTag);
+      verificationRawSources.push({
+        engineTag: 'local:student-budget',
+        title: 'Student Budget Tracker (Cục bộ)',
+      });
+    }
+    if (isDeepReaderTurn && deepReaderSlice.formattedContext) {
+      verificationEvidenceParts.push(deepReaderSlice.formattedContext.slice(0, 4000));
+      if (attachedPdf || getSessionDocuments(effectiveSessionId).some((d) => d.kind === 'pdf')) {
+        verificationRawSources.push({
+          engineTag: 'local:pdf-reader',
+          title: attachedPdf ? `PDF: ${attachedPdf.fileName}` : 'Tài liệu PDF cục bộ (pdf.js)',
+        });
+      }
+      if (deepReaderSlice.sources.length > 0) {
+        verificationRawSources.push(...deepReaderSlice.sources);
+      }
+    }
+    if (hasBriefingContext && effectiveBriefingTag) {
+      verificationEvidenceParts.push(effectiveBriefingTag);
+      if (recentBriefingSources.length > 0) {
+        verificationRawSources.push(...recentBriefingSources);
+      }
+    }
+    if (webSearchContext.searched && webSearchContext.formattedContext) {
+      verificationEvidenceParts.push(String(webSearchContext.formattedContext).slice(0, 4000));
+      if (Array.isArray(webSearchContext.sources) && webSearchContext.sources.length > 0) {
+        verificationRawSources.push(...webSearchContext.sources);
+      }
+    }
+    if (scienceRefBundle.ok) {
+      if (scienceRefBundle.evidenceText) {
+        verificationEvidenceParts.push(scienceRefBundle.evidenceText);
+      }
+      if (scienceRefBundle.sources.length > 0) {
+        verificationRawSources.push(...scienceRefBundle.sources);
+      }
+    }
+
+    const preBasisHint: VerificationBasis = hasLocalFinanceEngine
+      ? 'LOCAL_COMPUTE'
+      : isDeepReaderTurn && (attachedPdf || getSessionDocuments(effectiveSessionId).some((d) => d.kind === 'pdf'))
+        ? 'PDF_DOCUMENT'
+        : scienceRefBundle.ok
+          ? 'SCIENCE_REFERENCE'
+          : verificationRawSources.length > 0
+            ? 'LIVE_SOURCE'
+            : 'MODEL_ONLY';
+
+    const factVerificationDirective = buildFactVerificationDirective(verificationScope, preBasisHint);
+    const sciencePrefix =
+      scienceRefBundle.ok && scienceRefBundle.summaryBlock
+        ? `${scienceRefBundle.summaryBlock}\n\n`
+        : '';
+
     // Bơm thẻ [QUOTED_SELECTION: ...] <= 680 ký tự theo lượt khi có đoạn bôi đen
     let quotedSelectionTag = '';
     if (quotedMatch && quotedMatch.quotedText) {
@@ -4201,7 +4385,7 @@ async function doSendMessageToTomorrow(
         ? `${effectiveBudgetTag}\n[BUDGET_RULE: Trả lời ngắn gọn, tự nhiên trong ĐÚNG 1 bong bóng sạch sẽ (mảng "replies" có đúng 1 phần tử). Bám chính xác 100% từng con số trong [STUDENT_BUDGET_CONTEXT], khen hoặc nhắc khéo nhịp tiêu đúng trọng tâm, tuyệt đối không bịa thêm số liệu.]\n\n`
         : '';
 
-    let finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${briefingPrefix}${quantPrefix}${financialPrefix}${chartPrefix}${budgetPrefix}${quotePrefix}${userText}\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
+    let finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${briefingPrefix}${quantPrefix}${financialPrefix}${chartPrefix}${budgetPrefix}${sciencePrefix}${quotePrefix}${userText}\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
     if (isDeepReaderTurn && deepReaderSlice.formattedContext) {
       const extraWebBlock =
         webSearchContext.searched && webSearchContext.formattedContext
@@ -4278,6 +4462,65 @@ async function doSendMessageToTomorrow(
     if (proactiveBridgeTag) {
       finalUserMessage += `\n\n${proactiveBridgeTag}`;
     }
+
+    if (sciencePrefix && !finalUserMessage.includes('[SCIENCE_REFERENCE:')) {
+      finalUserMessage += `\n\n${sciencePrefix.trim()}`;
+    }
+
+    if (factVerificationDirective) {
+      finalUserMessage += `\n\n${factVerificationDirective}`;
+    }
+
+    const attachFactVerificationReport = (
+      targetPayload: AIResponsePayload,
+      extraSources: RawSourceInput[] = []
+    ) => {
+      if (verificationScope === 'SKIP') {
+        targetPayload.factVerification = undefined;
+        return;
+      }
+      const assistantCombinedText = (targetPayload.replies || []).join('\n').trim();
+      const mergedRawSources: RawSourceInput[] = [
+        ...verificationRawSources,
+        ...extraSources,
+        ...(Array.isArray(targetPayload.sources) ? targetPayload.sources : []),
+      ];
+      const report = verifyAssistantResponse({
+        scope: verificationScope,
+        userMessage: userText,
+        assistantText: assistantCombinedText,
+        evidenceText: verificationEvidenceParts.join('\n'),
+        sources: mergedRawSources,
+        basisHint: preBasisHint,
+        now: customNow,
+      });
+      targetPayload.factVerification = report;
+
+      // Đồng bộ nguồn sạch có URL vào parsed.sources để Bôi đen "✦ Hỏi Tomorrow" khớp chính xác link gốc
+      const verifiedWebSources: WebSource[] = report.sources
+        .filter((s) => Boolean(s.url && isCleanSourceUrl(s.url)))
+        .map((s) => ({
+          title: s.title,
+          url: s.url!,
+          domain: s.domain,
+          source: s.domain,
+        }));
+      if (verifiedWebSources.length > 0) {
+        const existingClean = (Array.isArray(targetPayload.sources) ? targetPayload.sources : []).filter(
+          (s) => Boolean(s?.url && isCleanSourceUrl(s.url))
+        );
+        const seenUrls = new Set(existingClean.map((s) => s.url.toLowerCase().replace(/\/+$/, '')));
+        const combined = [...existingClean];
+        for (const vs of verifiedWebSources) {
+          const k = vs.url.toLowerCase().replace(/\/+$/, '');
+          if (!seenUrls.has(k)) {
+            seenUrls.add(k);
+            combined.push(vs);
+          }
+        }
+        targetPayload.sources = combined.slice(0, isLiveMarketData ? 6 : 5);
+      }
+    };
 
     const systemPrompt = buildSystemPrompt(
       userMemory,
@@ -4403,6 +4646,7 @@ async function doSendMessageToTomorrow(
           } else if (financialSources.length > 0) {
             parsed.sources = financialSources;
           }
+          attachFactVerificationReport(parsed);
           return parsed;
         }
       } catch (err: any) {
@@ -4517,6 +4761,7 @@ async function doSendMessageToTomorrow(
           } else if (financialSources.length > 0) {
             parsed.sources = financialSources;
           }
+          attachFactVerificationReport(parsed, rawRes.groundingSources || []);
           return parsed;
         }
       } catch (err: any) {
@@ -4572,6 +4817,7 @@ async function doSendMessageToTomorrow(
         ];
       }
     }
+    attachFactVerificationReport(fallbackRes);
     return fallbackRes;
   } catch (error: any) {
     if (error instanceof UserAbortError || error?.name === 'UserAbortError' || externalSignal?.aborted) {

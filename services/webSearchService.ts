@@ -721,7 +721,27 @@ export function matchQuotedTextToSource(
     return { quotedText: clamped };
   }
 
-  const sources = Array.isArray(sourceMessage.sources) ? sourceMessage.sources : [];
+  const baseSources = Array.isArray(sourceMessage.sources) ? sourceMessage.sources : [];
+  const verifiedUrlSources: WebSource[] = Array.isArray(sourceMessage.factVerification?.sources)
+    ? sourceMessage.factVerification.sources
+        .filter((s) => Boolean(s?.url))
+        .map((s) => ({
+          title: s.title,
+          url: s.url!,
+          domain: s.domain,
+          source: s.domain,
+        }))
+    : [];
+  const seenSourceUrls = new Set<string>(baseSources.map((s) => (s?.url || '').toLowerCase()));
+  const sources: WebSource[] = [
+    ...baseSources,
+    ...verifiedUrlSources.filter((s) => {
+      const key = s.url.toLowerCase();
+      if (seenSourceUrls.has(key)) return false;
+      seenSourceUrls.add(key);
+      return true;
+    }),
+  ];
   if (sources.length === 0) {
     return { quotedText: clamped };
   }

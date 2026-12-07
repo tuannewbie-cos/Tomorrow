@@ -5488,7 +5488,7 @@ async function runAllTests() {
 
     const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
-    const versionOk = /Online • v4\.(15|16(\.1)?|17|18|19|20|21)/.test(appSource);
+    const versionOk = /Online • v4\.(15|16(\.1)?|17|18|19|20|21|22)/.test(appSource);
     const paletteOk = paletteSource.includes('act-deep-research') && paletteSource.includes('onTriggerDeepResearch');
 
     const passed = prevAllPassed && budgetOk && functionCountOk && versionOk && paletteOk;
@@ -5795,7 +5795,7 @@ async function runAllTests() {
 
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(16(\.1)?|17|18|19|20|21)/.test(appSource) &&
+      /Online • v4\.(16(\.1)?|17|18|19|20|21|22)/.test(appSource) &&
       paletteSource.includes('act-pdf-reader') &&
       fs.existsSync(path.join(__dirname, 'public/pdf.worker.min.mjs'));
 
@@ -5853,7 +5853,7 @@ async function runAllTests() {
       extracted[0] === 'https://arxiv.org/abs/1706.03762' &&
       rawSample.includes(extracted[0]);
 
-    const versionHotfixOk = /Online • v4\.(16\.1|17|18|19|20|21)/.test(appSrc);
+    const versionHotfixOk = /Online • v4\.(16\.1|17|18|19|20|21|22)/.test(appSrc);
     const passed = contrastOk && preservesUrlInUserMsg && versionHotfixOk;
     results.push({
       name: 'Test_Day20_UserBubble_LinkContrast_And_Preservation',
@@ -6172,7 +6172,7 @@ async function runAllTests() {
     const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(17|18|19|20|21)/.test(appSource) &&
+      /Online • v4\.(17|18|19|20|21|22)/.test(appSource) &&
       paletteSource.includes('act-morning-briefing') &&
       fs.existsSync(path.join(__dirname, 'components/MorningBriefingCard.tsx'));
 
@@ -6485,7 +6485,7 @@ async function runAllTests() {
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(18|19|20|21)/.test(appSource) &&
+      /Online • v4\.(18|19|20|21|22)/.test(appSource) &&
       paletteSource.includes('act-quant-calculator') &&
       fs.existsSync(path.join(__dirname, 'components/QuantCalculatorModal.tsx')) &&
       bubbleSource.includes('message.quantMeta');
@@ -6802,7 +6802,7 @@ async function runAllTests() {
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(19|20|21)/.test(appSource) &&
+      /Online • v4\.(19|20|21|22)/.test(appSource) &&
       paletteSource.includes('act-financial-analyzer') &&
       fs.existsSync(path.join(__dirname, 'components/FinancialAnalyzerModal.tsx')) &&
       bubbleSource.includes('message.financialMeta');
@@ -7128,7 +7128,7 @@ async function runAllTests() {
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(20|21)/.test(appSource) &&
+      /Online • v4\.(20|21|22)/.test(appSource) &&
       paletteSource.includes('act-market-chart') &&
       fs.existsSync(path.join(__dirname, 'components/MarketChartCard.tsx')) &&
       bubbleSource.includes('message.chartPayload');
@@ -7448,7 +7448,7 @@ async function runAllTests() {
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const versionAndUiOk =
-      appSource.includes('Online • v4.21') &&
+      /Online • v4\.(21|22)/.test(appSource) &&
       paletteSource.includes('act-student-budget') &&
       fs.existsSync(path.join(__dirname, 'components/StudentBudgetCard.tsx')) &&
       fs.existsSync(path.join(__dirname, 'components/StudentBudgetModal.tsx')) &&
@@ -7474,8 +7474,282 @@ async function runAllTests() {
     });
   }
 
+  // ==================== BỘ KIỂM THỬ NGÀY 26: FACT VERIFICATION LAYER (V4.22) ====================
+  const factVerifySvc = loadTsModule(path.join(__dirname, 'services/factVerificationService.ts'));
+  const scienceRefSvc = loadTsModule(path.join(__dirname, 'services/scienceReferenceService.ts'));
+
+  // TEST 128: Test_Day26_Scope_Classifier_And_Casual_Bypass
+  {
+    const s1 = factVerifySvc.classifyVerificationScope({
+      userMessage: 'nay mệt quá :3',
+      personaMode: 'COMPANION_MIRROR',
+    });
+    const s2 = factVerifySvc.classifyVerificationScope({
+      userMessage: 'okk',
+      personaMode: 'COMPANION_MIRROR',
+      intentMode: 'STOP_SIGNAL',
+    });
+    const s3 = factVerifySvc.classifyVerificationScope({
+      userMessage: 'yo',
+      personaMode: 'COMPANION_MIRROR',
+      intentMode: 'PING',
+    });
+    const sFin = factVerifySvc.classifyVerificationScope({
+      userMessage: 'P/E và giá FPT hôm nay',
+      personaMode: 'JARVIS_LAB',
+      expertDomain: 'FINANCE_QUANT',
+    });
+    const sSci = factVerifySvc.classifyVerificationScope({
+      userMessage: 'khối lượng mol của H2SO4 và hằng số Planck',
+      personaMode: 'JARVIS_LAB',
+      expertDomain: 'STEM_CHEM_BIO',
+    });
+
+    const passed =
+      s1 === 'SKIP' &&
+      s2 === 'SKIP' &&
+      s3 === 'SKIP' &&
+      sFin === 'FINANCE' &&
+      sSci === 'SCIENCE';
+
+    results.push({
+      name: 'Test_Day26_Scope_Classifier_And_Casual_Bypass',
+      input: '"nay mệt quá :3" / "okk" / "yo" -> SKIP; "P/E và giá FPT hôm nay" -> FINANCE; "khối lượng mol của H2SO4 và hằng số Planck" -> SCIENCE',
+      mode: 'DAY26_SCOPE_CLASSIFIER',
+      output: [`casual=[${s1},${s2},${s3}]`, `finance=${sFin}`, `science=${sSci}`],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Phân loại chuẩn 100%: bỏ qua hoàn toàn chat đời thường/STOP/PING (0ms overhead), định tuyến đúng FINANCE & SCIENCE'
+        : `Thất bại: casual=[${s1},${s2},${s3}], finance=${sFin}, science=${sSci}`,
+    });
+  }
+
+  // TEST 129: Test_Day26_Source_Authority_Tier_Scoring
+  {
+    const localScore = factVerifySvc.scoreSourceAuthority('', 'local:quant-calculator');
+    const arxivScore = factVerifySvc.scoreSourceAuthority('https://arxiv.org/abs/1706.03762');
+    const pubchemScore = factVerifySvc.scoreSourceAuthority('https://pubchem.ncbi.nlm.nih.gov/compound/1118');
+    const reutersScore = factVerifySvc.scoreSourceAuthority('https://www.reuters.com/markets/stocks/');
+    const yahooScore = factVerifySvc.scoreSourceAuthority('https://finance.yahoo.com/quote/FPT.VN');
+    const vneScore = factVerifySvc.scoreSourceAuthority('https://vnexpress.net/kinh-doanh');
+    const cafefScore = factVerifySvc.scoreSourceAuthority('https://cafef.vn/thi-truong-chung-khoan.chn');
+    const unknownScore = factVerifySvc.scoreSourceAuthority('https://random-blog.example/post-1');
+
+    const cleanedList = factVerifySvc.sanitizeVerifiedSources([
+      {
+        title: 'Raw Google RSS Redirect',
+        url: 'https://news.google.com/rss/articles/CBMiWWh0dHBzOi8vZXhhbXBsZS5jb20vYXJ0aWNsZQ?oc=5',
+      },
+      {
+        title: 'Yahoo Finance FPT',
+        url: 'https://finance.yahoo.com/quote/FPT.VN',
+      },
+      {
+        title: 'PubChem H2SO4',
+        url: 'https://pubchem.ncbi.nlm.nih.gov/compound/1118',
+      },
+    ]);
+
+    const googleRssFiltered =
+      cleanedList.length === 2 &&
+      cleanedList.every((s) => !(s.url || '').includes('news.google.com/rss/articles/'));
+
+    const passed =
+      localScore.tier === 'LOCAL_ENGINE' &&
+      localScore.score === 98 &&
+      arxivScore.tier === 'TIER_1_PRIMARY' &&
+      arxivScore.score >= 85 &&
+      pubchemScore.tier === 'TIER_1_PRIMARY' &&
+      pubchemScore.score >= 85 &&
+      reutersScore.tier === 'TIER_1_PRIMARY' &&
+      reutersScore.score >= 85 &&
+      yahooScore.tier === 'TIER_1_PRIMARY' &&
+      yahooScore.score >= 85 &&
+      vneScore.tier === 'TIER_2_MAINSTREAM' &&
+      cafefScore.tier === 'TIER_2_MAINSTREAM' &&
+      unknownScore.tier === 'TIER_3_UNVERIFIED' &&
+      unknownScore.score < 55 &&
+      googleRssFiltered;
+
+    results.push({
+      name: 'Test_Day26_Source_Authority_Tier_Scoring',
+      input: 'LOCAL_ENGINE(98), TIER_1_PRIMARY(arxiv/pubchem/reuters/yahoo>=85), TIER_2(vnexpress/cafef), TIER_3(<55) + lọc 100% news.google.com/rss/articles/',
+      mode: 'DAY26_SOURCE_AUTHORITY',
+      output: [
+        `local=${localScore.tier}:${localScore.score}`,
+        `tier1=[${arxivScore.score},${pubchemScore.score},${reutersScore.score},${yahooScore.score}]`,
+        `tier2=[${vneScore.tier},${cafefScore.tier}]`,
+        `tier3=${unknownScore.tier}:${unknownScore.score}`,
+        `googleRssFiltered=${googleRssFiltered}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Chấm điểm nguồn chính xác 4 tầng (LOCAL 98, Tier 1 >= 85, Tier 2, Tier 3 < 55) và lọc sạch 100% URL redirect news.google.com/rss/articles/'
+        : 'Thất bại: Sai phân tầng nguồn hoặc lọt raw URL news.google.com/rss/articles/',
+    });
+  }
+
+  // TEST 130: Test_Day26_Numeric_CrossCheck_And_Drift_Detection
+  {
+    const evidenceText = 'Financial Statement Analyzer: ROE = 18.0%, P/E = 15.0';
+    const localSources = [{ engineTag: 'local:financial-analyzer', title: 'Financial Statement Analyzer' }];
+
+    const reportA = factVerifySvc.verifyAssistantResponse({
+      scope: 'FINANCE',
+      userMessage: 'Phân tích ROE và P/E của doanh nghiệp này',
+      assistantText: 'Theo BCTC đã chuẩn hóa, ROE đạt 18.0% và P/E là 15.0.',
+      evidenceText,
+      sources: localSources,
+      basisHint: 'LOCAL_COMPUTE',
+    });
+
+    const reportB = factVerifySvc.verifyAssistantResponse({
+      scope: 'FINANCE',
+      userMessage: 'Phân tích ROE và P/E của doanh nghiệp này',
+      assistantText: 'Theo BCTC đã chuẩn hóa, ROE đạt 29.5% và P/E là 15.0.',
+      evidenceText,
+      sources: localSources,
+      basisHint: 'LOCAL_COMPUTE',
+    });
+
+    const caseAOk =
+      reportA.level === 'VERIFIED_HIGH' &&
+      reportA.warnings.length === 0 &&
+      reportA.groundedClaimsCount >= 2;
+
+    const caseBOk =
+      reportB.warnings.some((w) => w.code === 'NUMERIC_MISMATCH') &&
+      reportB.score < reportA.score &&
+      reportB.level !== 'VERIFIED_HIGH';
+
+    const passed = caseAOk && caseBOk;
+    results.push({
+      name: 'Test_Day26_Numeric_CrossCheck_And_Drift_Detection',
+      input: 'Case A khớp ROE=18.0%/P/E=15.0 (VERIFIED_HIGH) vs Case B bịa lệch ROE=29.5% (NUMERIC_MISMATCH & hạ score)',
+      mode: 'DAY26_NUMERIC_DRIFT',
+      output: [
+        `caseA=${reportA.level}(${reportA.score}%,grounded=${reportA.groundedClaimsCount}/${reportA.checkedClaimsCount},warns=${reportA.warnings.length})`,
+        `caseB=${reportB.level}(${reportB.score}%,warns=${reportB.warnings.map((w) => w.code).join(',')})`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Case A khớp chuẩn (${reportA.level}, ${reportA.score}%, ${reportA.groundedClaimsCount}/${reportA.checkedClaimsCount}); Case B phát hiện chính xác NUMERIC_MISMATCH và hạ xuống ${reportB.level} (${reportB.score}%)`
+        : 'Thất bại: Đối khớp số liệu hoặc phát hiện lệch chỉ số NUMERIC_MISMATCH chưa chính xác',
+    });
+  }
+
+  // TEST 131: Test_Day26_Unverified_Live_Claim_Caution
+  {
+    const reportLive = factVerifySvc.verifyAssistantResponse({
+      scope: 'FINANCE',
+      userMessage: 'Giá BTC hôm nay bao nhiêu?',
+      assistantText: 'Hiện tại BTC đang ở mức 92,450 USD.',
+      evidenceText: '',
+      sources: [],
+      basisHint: 'MODEL_ONLY',
+    });
+
+    const passed =
+      reportLive.basis === 'MODEL_ONLY' &&
+      reportLive.level === 'CAUTION_UNVERIFIED' &&
+      reportLive.score <= 50 &&
+      reportLive.warnings.some((w) => w.code === 'UNVERIFIED_LIVE_CLAIM');
+
+    results.push({
+      name: 'Test_Day26_Unverified_Live_Claim_Caution',
+      input: 'MODEL_ONLY (sources=[]) + AI tự nêu "BTC đang ở mức 92,450 USD" -> UNVERIFIED_LIVE_CLAIM & CAUTION_UNVERIFIED',
+      mode: 'DAY26_UNVERIFIED_LIVE',
+      output: [
+        `level=${reportLive.level}`,
+        `score=${reportLive.score}`,
+        `basis=${reportLive.basis}`,
+        `warnings=${reportLive.warnings.map((w) => w.code).join(',')}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Bắt đúng cảnh báo UNVERIFIED_LIVE_CLAIM, ép CAUTION_UNVERIFIED (score=${reportLive.score} <= 50) khi AI nêu giá BTC không có nguồn thực`
+        : 'Thất bại: Không bắt được UNVERIFIED_LIVE_CLAIM hoặc chưa ép mức CAUTION_UNVERIFIED',
+    });
+  }
+
+  // TEST 132: Test_Day26_Science_Reference_And_PromptBudget_Regression
+  {
+    const prev127Passed = results.slice(0, 127).every((r) => r.passed);
+    const qPubchem = scienceRefSvc.detectScienceReferenceQuery('khối lượng mol của H2SO4 là bao nhiêu?');
+    const qArxiv = scienceRefSvc.detectScienceReferenceQuery('paper Attention Is All You Need arxiv');
+    const qWiki = scienceRefSvc.detectScienceReferenceQuery('hằng số Planck là bao nhiêu?');
+
+    const scienceDetectOk =
+      qPubchem.matched === true &&
+      qPubchem.provider === 'PUBCHEM' &&
+      qPubchem.query === 'sulfuric acid' &&
+      qArxiv.matched === true &&
+      qArxiv.provider === 'ARXIV' &&
+      qWiki.matched === true &&
+      qWiki.provider === 'WIKIPEDIA';
+
+    const dirEvidence = factVerifySvc.buildFactVerificationDirective('FINANCE', 'LIVE_SOURCE');
+    const dirModelOnly = factVerifySvc.buildFactVerificationDirective('SCIENCE', 'MODEL_ONLY');
+    const dirSkip = factVerifySvc.buildFactVerificationDirective('SKIP', 'MODEL_ONLY');
+    const directiveBudgetOk =
+      dirEvidence.length > 0 &&
+      dirEvidence.length <= 220 &&
+      dirModelOnly.length > 0 &&
+      dirModelOnly.length <= 220 &&
+      dirSkip === '';
+
+    const words = (aiService.SYSTEM_INSTRUCTION || '').trim().split(/\s+/).filter(Boolean);
+    const wordCount = words.length;
+    const promptBudgetOk = wordCount > 0 && wordCount < 450;
+
+    const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
+    const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
+    const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
+    const securitySource = fs.readFileSync(path.join(__dirname, 'api/_lib/security.js'), 'utf8');
+    const apiFiles = fs
+      .readdirSync(path.join(__dirname, 'api'))
+      .filter((f) => f.endsWith('.js') && !f.startsWith('_'))
+      .sort();
+
+    const uiAndInfraOk =
+      appSource.includes('Online • v4.22') &&
+      paletteSource.includes('act-fact-check') &&
+      bubbleSource.includes('message.factVerification') &&
+      fs.existsSync(path.join(__dirname, 'components/FactVerificationBadge.tsx')) &&
+      securitySource.includes('pubchem.ncbi.nlm.nih.gov') &&
+      securitySource.includes('export.arxiv.org') &&
+      securitySource.includes('vi.wikipedia.org') &&
+      securitySource.includes('en.wikipedia.org') &&
+      apiFiles.length === 5;
+
+    const passed = prev127Passed && scienceDetectOk && directiveBudgetOk && promptBudgetOk && uiAndInfraOk;
+    results.push({
+      name: 'Test_Day26_Science_Reference_And_PromptBudget_Regression',
+      input: 'detectScienceReferenceQuery (H2SO4->PUBCHEM, arxiv->ARXIV, hằng số Planck->WIKIPEDIA) + directive<=220 + SYSTEM_INSTRUCTION<450 + Regression 127/127',
+      mode: 'DAY26_SCIENCE_REGRESSION',
+      output: [
+        `pubchem=${qPubchem.provider}:${qPubchem.query}`,
+        `arxiv=${qArxiv.provider}:${qArxiv.query}`,
+        `wiki=${qWiki.provider}:${qWiki.query}`,
+        `directiveLens=[${dirEvidence.length},${dirModelOnly.length}]`,
+        `SYSTEM_INSTRUCTION=${wordCount}w`,
+        `prev127Passed=${prev127Passed}`,
+        `apiFiles=${apiFiles.length}/12`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Nhận diện chuẩn PUBCHEM (sulfuric acid) / ARXIV / WIKIPEDIA, directive=${dirEvidence.length}/${dirModelOnly.length}<=220 ký tự, SYSTEM_INSTRUCTION=${wordCount} từ (<450), hồi quy 127/127 PASS, Online • v4.22 sẵn sàng`
+        : 'Thất bại: Lỗi nhận diện tra cứu khoa học, ngân sách directive/SYSTEM_INSTRUCTION hoặc hồi quy 127 test cũ',
+    });
+  }
+
 // ==================== BÁO CÁO BẢNG TỔNG KẾT VÀ GHI FILE JSON ====================
-console.log('\n📊 BẢNG ĐIỂM KIỂM THỬ 127 SCENARIOS (TOMORROW V4.21 — ONLINE • V4.21 — STUDENT BUDGET TRACKER):');
+console.log('\n📊 BẢNG ĐIỂM KIỂM THỬ 132 SCENARIOS (TOMORROW V4.22 — ONLINE • V4.22 — FACT VERIFICATION LAYER):');
 console.log('-'.repeat(75));
 results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
@@ -7618,10 +7892,20 @@ console.log('='.repeat(75));
 
 console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 25 (STUDENT BUDGET TRACKER — V4.21):');
 console.log('='.repeat(75));
-const day25Results = results.slice(122);
+const day25Results = results.slice(122, 127);
 day25Results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
   console.log(`${icon} [DAY25  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
+  console.log(`   Chi tiết: ${r.details}`);
+});
+console.log('='.repeat(75));
+
+console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 26 (FACT VERIFICATION LAYER — V4.22):');
+console.log('='.repeat(75));
+const day26Results = results.slice(127);
+day26Results.forEach((r, idx) => {
+  const icon = r.passed ? '✅' : '❌';
+  console.log(`${icon} [DAY26  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
   console.log(`   Chi tiết: ${r.details}`);
 });
 console.log('='.repeat(75));
@@ -7635,9 +7919,9 @@ console.log('='.repeat(75));
 
 // Ghi file training_results.json
 const reportData = {
-  version: 'v4.21',
+  version: 'v4.22',
   timestamp: new Date().toISOString(),
-  architecture: 'Tomorrow v4.21 — Day 25 (Local Student Budget Tracker, Vietnamese NL Expense/Income Parser, Burn-Rate Pacing Alerts, Inline Receipt HUD Card, 0-Token Cmd+K Modal)',
+  architecture: 'Tomorrow v4.22 — Day 26 (Deterministic Finance/Science Fact Verification Engine, PubChem/Wikipedia/ArXiv Proxy Bridge, Numeric Drift Detector, Ember Monochrome Trust Badge)',
   totalScore,
   maxScore,
   allPassed,
@@ -7656,6 +7940,7 @@ const reportData = {
   day23Scenarios: day23Results,
   day24Scenarios: day24Results,
   day25Scenarios: day25Results,
+  day26Scenarios: day26Results,
   liveEvaluations: liveEvaluations.length > 0 ? liveEvaluations : undefined,
 };
 
