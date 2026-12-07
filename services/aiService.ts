@@ -13,8 +13,22 @@ import {
   buildMemoryContextSlice,
   loadStructuredVault,
   saveStructuredVault,
+  loadKnowledgeGraph,
+  saveKnowledgeGraph,
+  recordKnowledgeGraphFromInteraction,
   DEFAULT_STRUCTURED_VAULT,
 } from './memoryVaultService';
+import {
+  parseKnowledgeGraphCommand,
+  applyKnowledgeGraphCommand,
+  ingestInteractionToGraph,
+  buildKnowledgeGraphSlice,
+  extractKnowledgeEntities,
+  getTopTrackedTickers,
+  getTopTrackedTopics,
+  scoreNewsRelevanceAgainstGraph,
+  type KnowledgeGraphState,
+} from './knowledgeGraphService';
 import {
   buildSemanticRecallContext,
   searchLocalSemanticRecall,
@@ -145,6 +159,17 @@ export {
   buildMemoryContextSlice,
   loadStructuredVault,
   saveStructuredVault,
+  loadKnowledgeGraph,
+  saveKnowledgeGraph,
+  recordKnowledgeGraphFromInteraction,
+  parseKnowledgeGraphCommand,
+  applyKnowledgeGraphCommand,
+  ingestInteractionToGraph,
+  buildKnowledgeGraphSlice,
+  extractKnowledgeEntities,
+  getTopTrackedTickers,
+  getTopTrackedTopics,
+  scoreNewsRelevanceAgainstGraph,
   StructuredMemoryVault,
   DEFAULT_STRUCTURED_VAULT,
   KeystrokeTelemetry,
@@ -1275,7 +1300,8 @@ function buildSystemPrompt(
   memorySlice?: string,
   semanticRecallTag?: string,
   fewShotTag?: string,
-  proactiveBridgeTag?: string
+  proactiveBridgeTag?: string,
+  knowledgeGraphSlice?: string
 ): string {
   const currentChrono = chrono || buildChronoContext();
   const recentContext = recentChats
@@ -1310,6 +1336,11 @@ function buildSystemPrompt(
   // Đính kèm thẻ [PROACTIVE_GREETING] duy nhất ở lượt 1 (First-Turn Proactive Bridge)
   if (proactiveBridgeTag && proactiveBridgeTag.trim()) {
     prompt += `\n\n${proactiveBridgeTag.trim()}`;
+  }
+
+  // Đính kèm lát cắt [KNOWLEDGE_GRAPH_FOCUS: ...] <= 320 ký tự (Ngày 27)
+  if (knowledgeGraphSlice && knowledgeGraphSlice.trim()) {
+    prompt += `\n\n${knowledgeGraphSlice.trim()}`;
   }
 
   if (userStyleHint) {
@@ -3746,6 +3777,43 @@ async function doSendMessageToTomorrow(
     const lastTimestamp = lastMsg?.timestamp;
     const chrono = buildChronoContext(customNow, lastTimestamp);
     const userStyle = extractUserStyleLocal(userText, recentChats);
+    const initialVault = migrateAndNormalizeVault(userMemory.vault || userMemory, chrono);
+
+    // 0-KG. XỬ LÝ LỆNH ĐỒ THỊ TRI THỨC TƯỜNG MINH CỤC BỘ (< 3ms, 0 TOKEN AI — Ngày 27)
+    if (
+      !attachedPdf &&
+      !imageBase64 &&
+      !quotedSelection?.text &&
+      !forceWebSearch &&
+      !precomputedFinancialResult
+    ) {
+      const kgCommand = parseKnowledgeGraphCommand(userText);
+      if (kgCommand) {
+        const cmdResult = applyKnowledgeGraphCommand(initialVault.knowledgeGraph, kgCommand);
+        let memoryUpdate: UserMemoryProfile | undefined;
+        if (cmdResult.changed) {
+          saveKnowledgeGraph(cmdResult.nextGraph).catch(() => {});
+          memoryUpdate = updateProfileWithVault(userMemory, {
+            ...initialVault,
+            knowledgeGraph: cmdResult.nextGraph,
+            updatedAt: Date.now(),
+          });
+        }
+        return {
+          replies: [cmdResult.replyText],
+          reply: cmdResult.replyText,
+          session_title:
+            kgCommand.action === 'LIST_GRAPH'
+              ? 'Đồ thị Tri thức cá nhân'
+              : 'Cập nhật danh mục theo dõi',
+          should_update_title: recentChats.length === 0,
+          conversation_state: 'expert_guidance',
+          memory_note: '',
+          jarvis_intent: 'system_command',
+          memoryUpdate,
+        };
+      }
+    }
 
     // 0A. KHỚP ĐOẠN BÔI ĐEN VỚI NGUỒN BÀI GỐC (v4.13.1 Quoted Selection Matcher)
     const sourceMessage = quotedSelection?.messageId
@@ -3953,7 +4021,9 @@ async function doSendMessageToTomorrow(
           recentChats,
           forceWebSearch,
           chrono,
-          quotedMatch
+          quotedMatch,
+          false,
+          initialVault.knowledgeGraph
         );
       } catch (e: any) {
         console.warn('[AI Service] Tra cứu web gặp sự cố:', e?.message || e);
@@ -4404,7 +4474,67 @@ async function doSendMessageToTomorrow(
       }
     }
 
-    const currentVault = migrateAndNormalizeVault(userMemory.vault || userMemory, chrono);
+    let currentVault = initialVault;
+
+    // 0G. TỰ ĐỘNG HỌC NGẦM ĐỒ THỊ TRI THỨC & BƠM LÁT CẮT [KNOWLEDGE_GRAPH_FOCUS] <= 320 KÝ TỰ (Ngày 27)
+    let knowledgeGraphChanged = false;
+    const shouldLearnIntoGraph =
+      directive.intentMode !== 'STOP_SIGNAL' &&
+      directive.intentMode !== 'PING' &&
+      (dualPersona.persona === 'JARVIS_LAB' ||
+        directive.domain === 'FINANCE_QUANT' ||
+        directive.domain === 'CODE_CS' ||
+        Boolean(directive.domain && directive.domain.startsWith('STEM_')) ||
+        Boolean(webSearchContext.searched) ||
+        isDeepReaderTurn ||
+        hasFinancialAnalysis ||
+        hasChartContext ||
+        Boolean(attachedPdf));
+
+    if (shouldLearnIntoGraph) {
+      try {
+        const explicitTickers: string[] = [];
+        if (financialResult?.normalizedInput?.ticker) {
+          explicitTickers.push(financialResult.normalizedInput.ticker);
+        }
+        const ingested = ingestInteractionToGraph(currentVault.knowledgeGraph, {
+          userText,
+          explicitTickers: explicitTickers.length > 0 ? explicitTickers : undefined,
+          domain: directive.domain,
+          sourceTitle: attachedPdf?.fileName,
+        });
+        if (ingested.changed) {
+          knowledgeGraphChanged = true;
+          currentVault = {
+            ...currentVault,
+            knowledgeGraph: ingested.graph,
+            updatedAt: Date.now(),
+          };
+          // Lưu nền bất đồng bộ, tuyệt đối không chặn hay làm lỗi luồng chat chính
+          recordKnowledgeGraphFromInteraction({
+            userText,
+            explicitTickers: explicitTickers.length > 0 ? explicitTickers : undefined,
+            domain: directive.domain,
+            sourceTitle: attachedPdf?.fileName,
+          }).catch(() => {});
+        }
+      } catch {
+        // Never interrupt chat pipeline on graph ingestion errors
+      }
+    }
+
+    const knowledgeGraphSlice = buildKnowledgeGraphSlice(currentVault.knowledgeGraph, {
+      userText,
+      personaMode: dualPersona.persona,
+      expertDomain: webSearchContext.topic === 'NEWS_RADAR'
+        ? 'NEWS_RADAR'
+        : isDeepResearchDossier
+        ? 'RESEARCH'
+        : directive.domain,
+      intentMode: directive.intentMode,
+      maxChars: 320,
+    });
+
     const memorySlice = buildMemoryContextSlice(currentVault, {
       persona: dualPersona.persona,
       intentMode: directive.intentMode,
@@ -4461,6 +4591,10 @@ async function doSendMessageToTomorrow(
 
     if (proactiveBridgeTag) {
       finalUserMessage += `\n\n${proactiveBridgeTag}`;
+    }
+
+    if (knowledgeGraphSlice) {
+      finalUserMessage += `\n\n${knowledgeGraphSlice}`;
     }
 
     if (sciencePrefix && !finalUserMessage.includes('[SCIENCE_REFERENCE:')) {
@@ -4531,8 +4665,22 @@ async function doSendMessageToTomorrow(
       memorySlice,
       semanticRecallTag,
       dynamicFewShotTag,
-      proactiveBridgeTag
+      proactiveBridgeTag,
+      knowledgeGraphSlice
     );
+
+    const ensureKnowledgeGraphSyncOnPayload = (targetPayload: AIResponsePayload) => {
+      if (!knowledgeGraphChanged) return;
+      if (targetPayload.memoryUpdate?.vault) {
+        const mergedVault = migrateAndNormalizeVault(targetPayload.memoryUpdate.vault, chrono);
+        targetPayload.memoryUpdate = updateProfileWithVault(userMemory, {
+          ...mergedVault,
+          knowledgeGraph: currentVault.knowledgeGraph,
+        });
+      } else {
+        targetPayload.memoryUpdate = updateProfileWithVault(userMemory, currentVault);
+      }
+    };
 
     const attachPsychStateMemory = (targetPayload: AIResponsePayload) => {
       const strongStates: PsychState[] = [
@@ -4631,6 +4779,7 @@ async function doSendMessageToTomorrow(
             parsed.memoryUpdate = updateProfileWithVault(userMemory, updatedVault);
           }
           attachPsychStateMemory(parsed);
+          ensureKnowledgeGraphSyncOnPayload(parsed);
           if (quantPipelineResult?.quantMeta) {
             parsed.quantMeta = quantPipelineResult.quantMeta;
           }
@@ -4742,6 +4891,7 @@ async function doSendMessageToTomorrow(
             parsed.memoryUpdate = updateProfileWithVault(userMemory, updatedVault);
           }
           attachPsychStateMemory(parsed);
+          ensureKnowledgeGraphSyncOnPayload(parsed);
           if (quantPipelineResult?.quantMeta) {
             parsed.quantMeta = quantPipelineResult.quantMeta;
           }

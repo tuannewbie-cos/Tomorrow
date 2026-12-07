@@ -3,6 +3,10 @@
 
 import { WebSource } from '../types/chat';
 import { fetchHubEndpoint } from './edgeProxyService';
+import {
+  scoreNewsRelevanceAgainstGraph,
+  type KnowledgeGraphState,
+} from './knowledgeGraphService';
 
 export type NewsCategory = 'all' | 'world' | 'vietnam' | 'tech' | 'finance';
 
@@ -16,6 +20,8 @@ export interface NewsRadarItem {
   category: string;
   publishedAt: string;
   ageMinutes: number;
+  matchedGraphTopics?: string[];
+  graphRelevanceScore?: number;
 }
 
 export interface NewsSourceStatus {
@@ -271,6 +277,44 @@ export async function fetchNewsRadar(params: FetchNewsRadarParams = {}): Promise
   };
 }
 
+/**
+ * Chấm điểm & tăng nhẹ thứ hạng tin tức khớp với Đồ thị Tri thức cá nhân (Ngày 27).
+ */
+export function rankNewsItemsWithKnowledgeGraph(
+  items: NewsRadarItem[],
+  graph?: KnowledgeGraphState | null
+): NewsRadarItem[] {
+  if (!Array.isArray(items) || items.length === 0) return [];
+  if (!graph || !Array.isArray(graph.nodes) || graph.nodes.every((n) => n.muted)) {
+    return items;
+  }
+
+  return items
+    .map((item, idx) => {
+      const rel = scoreNewsRelevanceAgainstGraph(
+        { title: item.title, summary: item.summary },
+        graph
+      );
+      return {
+        item: {
+          ...item,
+          ...(rel.matchedLabels.length > 0 ? { matchedGraphTopics: rel.matchedLabels.slice(0, 2) } : {}),
+          ...(rel.score > 0 ? { graphRelevanceScore: rel.score } : {}),
+        },
+        relScore: rel.score,
+        origIdx: idx,
+      };
+    })
+    .sort((a, b) => {
+      // Boost matching items moderately without completely starving fresh breaking news
+      const scoreA = a.relScore > 0 ? a.relScore + Math.max(0, 12 - a.origIdx) : Math.max(0, 12 - a.origIdx) * 0.5;
+      const scoreB = b.relScore > 0 ? b.relScore + Math.max(0, 12 - b.origIdx) : Math.max(0, 12 - b.origIdx) * 0.5;
+      if (scoreB !== scoreA) return scoreB - scoreA;
+      return a.origIdx - b.origIdx;
+    })
+    .map((entry) => entry.item);
+}
+
 function formatAgeLabel(ageMinutes: number): string {
   if (!Number.isFinite(ageMinutes) || ageMinutes <= 1) return 'vừa xong';
   if (ageMinutes < 60) return `${Math.round(ageMinutes)} phút trước`;
@@ -317,6 +361,10 @@ export function formatNewsContextForAI(
     }
     const ageLabel = formatAgeLabel(item.ageMinutes);
     const sourceLabel = stripUrlsFromText(item.source || item.domain || 'News');
+    const graphNote =
+      Array.isArray(item.matchedGraphTopics) && item.matchedGraphTopics.length > 0
+        ? ` • Theo dõi: ${item.matchedGraphTopics.slice(0, 2).join(', ')}`
+        : '';
 
     const hasDistinctSummary =
       cleanSummary.length > 0 &&
@@ -324,8 +372,8 @@ export function formatNewsContextForAI(
       !cleanTitle.toLowerCase().includes(cleanSummary.toLowerCase().slice(0, 24));
 
     const line = hasDistinctSummary
-      ? `\n${idx}. [${sourceLabel} • ${ageLabel}] ${cleanTitle} — ${cleanSummary}`
-      : `\n${idx}. [${sourceLabel} • ${ageLabel}] ${cleanTitle}`;
+      ? `\n${idx}. [${sourceLabel} • ${ageLabel}${graphNote}] ${cleanTitle} — ${cleanSummary}`
+      : `\n${idx}. [${sourceLabel} • ${ageLabel}${graphNote}] ${cleanTitle}`;
 
     if (buffer.length + line.length > safeBudget) {
       if (sources.length === 0) {

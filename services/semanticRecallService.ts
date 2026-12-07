@@ -20,6 +20,10 @@ import {
   FinanceGoal,
 } from '../types/chat';
 import { Notebook, formatRelativeTime } from '../storage/notebookStorage';
+import {
+  getNodeNeighbors,
+  type KnowledgeGraphState,
+} from './knowledgeGraphService';
 
 export interface RecallChunk {
   id: string;
@@ -239,6 +243,55 @@ export function expandConceptKeywords(tokens: string[]): string[] {
   }
 
   return Array.from(expandedSet);
+}
+
+/**
+ * Mở rộng từ khóa truy vấn qua Đồ thị Tri thức cá nhân (Ngày 27 — < 1ms):
+ * Nếu truy vấn khớp 1 nút trong đồ thị (VD: NVDA), bổ sung tối đa 2 nhãn hàng xóm 1-hop mạnh nhất
+ * (VD: Chip AI / Bán dẫn, AI / LLM) với trọng số thấp hơn từ khóa gốc.
+ */
+export function expandTermsWithKnowledgeGraph(
+  queryTokens: string[],
+  graph?: KnowledgeGraphState | null
+): string[] {
+  if (!Array.isArray(queryTokens) || queryTokens.length === 0) return [];
+  if (!graph || !Array.isArray(graph.nodes) || graph.nodes.length === 0) return [];
+
+  const queryTokenSet = new Set(queryTokens.map((t) => removeVietnameseAccents(t).toLowerCase()));
+  const expandedSet = new Set<string>();
+
+  for (const node of graph.nodes) {
+    if (!node || node.muted) continue;
+    const labelTokens = tokenizeForRecall(node.label).map((t) =>
+      removeVietnameseAccents(t).toLowerCase()
+    );
+    const symLower = node.symbol ? removeVietnameseAccents(node.symbol).toLowerCase() : '';
+    const isHit =
+      (symLower && queryTokenSet.has(symLower)) ||
+      labelTokens.some((lt) => lt.length >= 2 && queryTokenSet.has(lt));
+
+    if (!isHit) continue;
+
+    const topNeighbors = getNodeNeighbors(graph, node.id).slice(0, 2);
+    for (const nb of topNeighbors) {
+      const nbTokens = tokenizeForRecall(nb.node.label);
+      for (const nt of nbTokens) {
+        const ntUnacc = removeVietnameseAccents(nt).toLowerCase();
+        if (!queryTokenSet.has(ntUnacc)) {
+          expandedSet.add(nt);
+          expandedSet.add(ntUnacc);
+        }
+      }
+      if (nb.node.symbol) {
+        const sLower = nb.node.symbol.toLowerCase();
+        if (!queryTokenSet.has(sLower)) {
+          expandedSet.add(sLower);
+        }
+      }
+    }
+  }
+
+  return Array.from(expandedSet).slice(0, 12);
 }
 
 // =============================================================================
@@ -578,6 +631,10 @@ export function searchLocalSemanticRecall(
 
   const expandedTokens = expandConceptKeywords(directTokens);
   const directTokenSet = new Set(directTokens);
+  const conceptExpandedSet = new Set(expandedTokens);
+  const vaultGraph: KnowledgeGraphState | undefined =
+    (memoryVault as any)?.knowledgeGraph || (memoryVault as any)?.vault?.knowledgeGraph;
+  const graphExpandedTokens = expandTermsWithKnowledgeGraph(directTokens, vaultGraph);
 
   const hasTemporalCue = hasTemporalRecallCue(query);
   const effectiveMinScore = hasTemporalCue ? 0.5 : (minScore ?? 1.0);
@@ -625,6 +682,17 @@ export function searchLocalSemanticRecall(
         const idf = index.idfMap.get(et) || 0.6;
         const bm25Term = (idf * (f * (k1 + 1))) / (f + k1 * (1 - b + b * (docLen / index.avgdl)));
         score += 0.45 * bm25Term;
+      }
+    }
+
+    // 2B. Chấm điểm token mở rộng 1-hop từ Knowledge Graph cá nhân (trọng số 0.35 — Ngày 27)
+    for (const gt of graphExpandedTokens) {
+      if (directTokenSet.has(gt) || conceptExpandedSet.has(gt)) continue;
+      const f = termFreq.get(gt) || 0;
+      if (f > 0) {
+        const idf = index.idfMap.get(gt) || 0.55;
+        const bm25Term = (idf * (f * (k1 + 1))) / (f + k1 * (1 - b + b * (docLen / index.avgdl)));
+        score += 0.35 * bm25Term;
       }
     }
 

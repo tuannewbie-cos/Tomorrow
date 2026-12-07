@@ -39,6 +39,7 @@ import {
   MAX_BUDGET_TRANSACTIONS,
   type StudentBudgetState,
 } from './studentBudgetService';
+import { mergeKnowledgeGraphs } from './knowledgeGraphService';
 
 export const BACKUP_APP_NAME = 'Tomorrow' as const;
 export const BACKUP_SCHEMA_VERSION = 1 as const;
@@ -205,6 +206,8 @@ function buildProfileFromVault(
     studySubjects: vault.studySubjects,
     financeGoals: vault.financeGoals,
     moodHistory: vault.moodHistory,
+    ...(vault.budgetTracker ? { budgetTracker: vault.budgetTracker } : {}),
+    ...(vault.knowledgeGraph ? { knowledgeGraph: vault.knowledgeGraph } : {}),
   };
 }
 
@@ -543,6 +546,11 @@ function mergeVaults(
     };
   }
 
+  const mergedKnowledgeGraph = mergeKnowledgeGraphs(
+    currentVault.knowledgeGraph,
+    backupVault.knowledgeGraph
+  );
+
   return {
     schemaVersion: 2,
     pronouns,
@@ -554,6 +562,7 @@ function mergeVaults(
     financeGoals,
     moodHistory,
     ...(mergedBudgetTracker ? { budgetTracker: mergedBudgetTracker } : {}),
+    knowledgeGraph: mergedKnowledgeGraph,
     updatedAt: Math.max(currentVault.updatedAt || 0, backupVault.updatedAt || 0, Date.now()),
   };
 }

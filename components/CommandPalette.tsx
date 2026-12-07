@@ -36,6 +36,7 @@ import {
   Activity,
   Wallet,
   ShieldCheck,
+  Network,
 } from 'lucide-react-native';
 import { ChatSession, UserMemoryProfile } from '../types/chat';
 import { ThemeColors, ThemeMode } from '../constants/theme';
@@ -76,6 +77,7 @@ export interface CommandPaletteProps {
   onTriggerMarketChart?: () => void;
   onOpenStudentBudget?: () => void;
   onTriggerFactCheck?: () => void;
+  onOpenKnowledgeGraph?: () => void;
   isSplitPanes?: boolean;
   theme: ThemeColors;
   themeMode: ThemeMode;
@@ -113,6 +115,7 @@ export interface PaletteItem {
     | 'market_chart'
     | 'student_budget'
     | 'fact_check'
+    | 'knowledge_graph'
     | 'recall_turn';
   sessionId?: string;
   notebookId?: string;
@@ -199,6 +202,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onTriggerMarketChart,
   onOpenStudentBudget,
   onTriggerFactCheck,
+  onOpenKnowledgeGraph,
   isSplitPanes = false,
   theme,
   themeMode,
@@ -442,6 +446,19 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         },
       },
       {
+        id: 'act-knowledge-graph',
+        type: 'action',
+        title: '🕸️ Đồ thị Tri thức & Theo dõi (Knowledge Graph)',
+        subtitle: 'Xem bản đồ liên kết thực thể SVG, quản lý mã/chủ đề ghim & đồng bộ Báo cáo Sáng (0-token)',
+        badge: 'Graph',
+        iconType: 'knowledge_graph',
+        group: 'actions',
+        action: () => {
+          onClose();
+          onOpenKnowledgeGraph?.();
+        },
+      },
+      {
         id: 'act-news-radar',
         type: 'action',
         title: '📡 Quét Tin tức Thế giới & VN (News Radar)',
@@ -507,7 +524,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         },
       },
     ],
-    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
+    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onOpenKnowledgeGraph, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
   );
 
   // Nhóm Các Phiên Gần Đây (hiển thị khi chưa tìm kiếm)
@@ -759,6 +776,24 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         matchedActions.push(factAction);
       }
     }
+    if (
+      'đồ thị tri thức theo dõi knowledge graph watchlist ghim liên kết thực thể'.includes(q) ||
+      'graph'.includes(q) ||
+      'knowledge'.includes(q) ||
+      'do thi tri thuc'.includes(q) ||
+      'đồ thị tri thức'.includes(q) ||
+      'tri thuc'.includes(q) ||
+      'tri thức'.includes(q) ||
+      'theo doi'.includes(q) ||
+      'theo dõi'.includes(q) ||
+      'watchlist'.includes(q) ||
+      'ghim'.includes(q)
+    ) {
+      const kgAction = quickActions.find((a) => a.id === 'act-knowledge-graph');
+      if (kgAction && !matchedActions.includes(kgAction)) {
+        matchedActions.push(kgAction);
+      }
+    }
 
     const matchedSessions: PaletteItem[] = [];
 
@@ -955,6 +990,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         return <Wallet size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'fact_check':
         return <ShieldCheck size={16} color={isSelected ? activeColor : theme.textPrimary} />;
+      case 'knowledge_graph':
+        return <Network size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'recall_turn':
         return <Clock size={15} color={isSelected ? activeColor : theme.textSecondary} />;
       case 'session':

@@ -210,6 +210,7 @@ export function updateProfileWithVault(
     financeGoals: normVault.financeGoals,
     moodHistory: normVault.moodHistory,
     ...(normVault.budgetTracker ? { budgetTracker: normVault.budgetTracker } : {}),
+    ...(normVault.knowledgeGraph ? { knowledgeGraph: normVault.knowledgeGraph } : {}),
     schemaVersion: 2,
     lastActiveDate: new Date().toISOString(),
   };

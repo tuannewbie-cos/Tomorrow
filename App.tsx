@@ -48,6 +48,7 @@ import {
   fetchMorningBriefing,
   isMorningBriefingIntent,
   buildMorningBriefingContextTag,
+  clearMorningBriefingCache,
   MorningBriefingPayload,
 } from './services/morningBriefingService';
 import {
@@ -65,6 +66,8 @@ import { ChatBubble } from './components/ChatBubble';
 import { QuantCalculatorModal } from './components/QuantCalculatorModal';
 import { FinancialAnalyzerModal } from './components/FinancialAnalyzerModal';
 import { StudentBudgetModal } from './components/StudentBudgetModal';
+import { KnowledgeGraphModal } from './components/KnowledgeGraphModal';
+import type { KnowledgeGraphState } from './services/knowledgeGraphService';
 import type { FinancialAnalysisResult } from './services/financialStatementService';
 import {
   detectAndParseStudentBudget,
@@ -901,6 +904,7 @@ export default function App() {
   const [isQuantModalOpen, setIsQuantModalOpen] = useState<boolean>(false);
   const [isFinancialAnalyzerOpen, setIsFinancialAnalyzerOpen] = useState<boolean>(false);
   const [isStudentBudgetOpen, setIsStudentBudgetOpen] = useState<boolean>(false);
+  const [isKnowledgeGraphModalOpen, setIsKnowledgeGraphModalOpen] = useState<boolean>(false);
   const [isBackupRestoreOpen, setIsBackupRestoreOpen] = useState<boolean>(false);
   const [expandedFactCheckMsgId, setExpandedFactCheckMsgId] = useState<string | null>(null);
 
@@ -1765,6 +1769,7 @@ export default function App() {
       ...currentMem,
       vault: updatedVault,
       budgetTracker: nextBudgetState,
+      ...(updatedVault.knowledgeGraph ? { knowledgeGraph: updatedVault.knowledgeGraph } : {}),
       studySubjects: updatedVault.studySubjects,
       financeGoals: updatedVault.financeGoals,
       moodHistory: updatedVault.moodHistory,
@@ -1774,6 +1779,32 @@ export default function App() {
     userMemoryRef.current = nextProfile;
     setUserMemory(nextProfile);
     saveUserMemoryProfile(nextProfile);
+  }, []);
+
+  // Cập nhật Đồ thị Tri thức cá nhân trực tiếp trong USER_MEMORY_PROFILE_V1 (Ngày 27)
+  const handleUpdateKnowledgeGraph = useCallback((nextGraph: KnowledgeGraphState) => {
+    const currentMem = userMemoryRef.current;
+    const baseVault = migrateAndNormalizeVault(currentMem.vault || currentMem);
+    const updatedVault: StructuredMemoryVault = {
+      ...baseVault,
+      knowledgeGraph: nextGraph,
+      updatedAt: Date.now(),
+    };
+    const nextProfile: UserMemoryProfile = {
+      ...currentMem,
+      vault: updatedVault,
+      knowledgeGraph: nextGraph,
+      ...(updatedVault.budgetTracker ? { budgetTracker: updatedVault.budgetTracker } : {}),
+      studySubjects: updatedVault.studySubjects,
+      financeGoals: updatedVault.financeGoals,
+      moodHistory: updatedVault.moodHistory,
+      schemaVersion: 2,
+      lastActiveDate: new Date().toISOString(),
+    };
+    userMemoryRef.current = nextProfile;
+    setUserMemory(nextProfile);
+    saveUserMemoryProfile(nextProfile);
+    clearMorningBriefingCache();
   }, []);
 
   // Hoàn tác 1 chạm các giao dịch vừa ghi từ thẻ StudentBudgetCard trong chat
@@ -3222,7 +3253,7 @@ export default function App() {
               <Text style={[styles.headerTitle, { color: themeMode === 'dark' ? '#FFFFFF' : '#09090B' }]}>Tomorrow</Text>
               <View style={[styles.liveBadge, { backgroundColor: theme.liveBadgeBg }]}>
                 <Dot size={18} color={theme.liveBadgeText} />
-                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.22</Text>
+                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.23</Text>
               </View>
             </View>
           </View>
@@ -3498,6 +3529,7 @@ export default function App() {
           onOpenQuantCalculator={() => setIsQuantModalOpen(true)}
           onOpenFinancialAnalyzer={() => setIsFinancialAnalyzerOpen(true)}
           onOpenStudentBudget={() => setIsStudentBudgetOpen(true)}
+          onOpenKnowledgeGraph={() => setIsKnowledgeGraphModalOpen(true)}
           onTriggerFactCheck={() => {
             setIsCommandPaletteOpen(false);
             const targetId = activePaneIdRef.current || panesRef.current[0]?.id || 'pane-1';
@@ -3626,6 +3658,25 @@ export default function App() {
           }}
         />
 
+        {/* Modal Đồ thị Tri thức & Theo dõi SVG 0-token (Ngày 27) */}
+        <KnowledgeGraphModal
+          visible={isKnowledgeGraphModalOpen}
+          onClose={() => setIsKnowledgeGraphModalOpen(false)}
+          theme={theme}
+          themeMode={themeMode}
+          graph={(userMemory.vault as StructuredMemoryVault | undefined)?.knowledgeGraph || userMemory.knowledgeGraph}
+          onUpdateGraph={handleUpdateKnowledgeGraph}
+          onAskFromKnowledgeGraph={(promptText) => {
+            handleSendMessageInPane(
+              activePaneIdRef.current,
+              promptText,
+              undefined,
+              undefined,
+              true
+            );
+          }}
+        />
+
         {/* Modal Quản lý Hồ sơ Tri thức Đa chiều (Memory Vault) */}
         <MemoryVaultModal
           visible={isMemoryVaultOpen}
@@ -3638,9 +3689,14 @@ export default function App() {
               updatedVault.budgetTracker ??
               (userMemory.vault as StructuredMemoryVault | undefined)?.budgetTracker ??
               userMemory.budgetTracker;
+            const preservedGraph =
+              updatedVault.knowledgeGraph ??
+              (userMemory.vault as StructuredMemoryVault | undefined)?.knowledgeGraph ??
+              userMemory.knowledgeGraph;
             const mergedVault: StructuredMemoryVault = {
               ...updatedVault,
               ...(preservedBudget ? { budgetTracker: preservedBudget } : {}),
+              ...(preservedGraph ? { knowledgeGraph: preservedGraph } : {}),
             };
             const newProfile: UserMemoryProfile = {
               ...userMemory,

@@ -5488,7 +5488,7 @@ async function runAllTests() {
 
     const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
-    const versionOk = /Online • v4\.(15|16(\.1)?|17|18|19|20|21|22)/.test(appSource);
+    const versionOk = /Online • v4\.(15|16(\.1)?|17|18|19|20|21|22|23)/.test(appSource);
     const paletteOk = paletteSource.includes('act-deep-research') && paletteSource.includes('onTriggerDeepResearch');
 
     const passed = prevAllPassed && budgetOk && functionCountOk && versionOk && paletteOk;
@@ -5795,7 +5795,7 @@ async function runAllTests() {
 
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(16(\.1)?|17|18|19|20|21|22)/.test(appSource) &&
+      /Online • v4\.(16(\.1)?|17|18|19|20|21|22|23)/.test(appSource) &&
       paletteSource.includes('act-pdf-reader') &&
       fs.existsSync(path.join(__dirname, 'public/pdf.worker.min.mjs'));
 
@@ -5853,7 +5853,7 @@ async function runAllTests() {
       extracted[0] === 'https://arxiv.org/abs/1706.03762' &&
       rawSample.includes(extracted[0]);
 
-    const versionHotfixOk = /Online • v4\.(16\.1|17|18|19|20|21|22)/.test(appSrc);
+    const versionHotfixOk = /Online • v4\.(16\.1|17|18|19|20|21|22|23)/.test(appSrc);
     const passed = contrastOk && preservesUrlInUserMsg && versionHotfixOk;
     results.push({
       name: 'Test_Day20_UserBubble_LinkContrast_And_Preservation',
@@ -6172,7 +6172,7 @@ async function runAllTests() {
     const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(17|18|19|20|21|22)/.test(appSource) &&
+      /Online • v4\.(17|18|19|20|21|22|23)/.test(appSource) &&
       paletteSource.includes('act-morning-briefing') &&
       fs.existsSync(path.join(__dirname, 'components/MorningBriefingCard.tsx'));
 
@@ -6485,7 +6485,7 @@ async function runAllTests() {
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(18|19|20|21|22)/.test(appSource) &&
+      /Online • v4\.(18|19|20|21|22|23)/.test(appSource) &&
       paletteSource.includes('act-quant-calculator') &&
       fs.existsSync(path.join(__dirname, 'components/QuantCalculatorModal.tsx')) &&
       bubbleSource.includes('message.quantMeta');
@@ -6802,7 +6802,7 @@ async function runAllTests() {
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(19|20|21|22)/.test(appSource) &&
+      /Online • v4\.(19|20|21|22|23)/.test(appSource) &&
       paletteSource.includes('act-financial-analyzer') &&
       fs.existsSync(path.join(__dirname, 'components/FinancialAnalyzerModal.tsx')) &&
       bubbleSource.includes('message.financialMeta');
@@ -7128,7 +7128,7 @@ async function runAllTests() {
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(20|21|22)/.test(appSource) &&
+      /Online • v4\.(20|21|22|23)/.test(appSource) &&
       paletteSource.includes('act-market-chart') &&
       fs.existsSync(path.join(__dirname, 'components/MarketChartCard.tsx')) &&
       bubbleSource.includes('message.chartPayload');
@@ -7448,7 +7448,7 @@ async function runAllTests() {
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(21|22)/.test(appSource) &&
+      /Online • v4\.(21|22|23)/.test(appSource) &&
       paletteSource.includes('act-student-budget') &&
       fs.existsSync(path.join(__dirname, 'components/StudentBudgetCard.tsx')) &&
       fs.existsSync(path.join(__dirname, 'components/StudentBudgetModal.tsx')) &&
@@ -7716,7 +7716,7 @@ async function runAllTests() {
       .sort();
 
     const uiAndInfraOk =
-      appSource.includes('Online • v4.22') &&
+      /Online • v4\.(22|23)/.test(appSource) &&
       paletteSource.includes('act-fact-check') &&
       bubbleSource.includes('message.factVerification') &&
       fs.existsSync(path.join(__dirname, 'components/FactVerificationBadge.tsx')) &&
@@ -7748,8 +7748,364 @@ async function runAllTests() {
     });
   }
 
+  // ==================== BỘ KIỂM THỬ NGÀY 27: KNOWLEDGE GRAPH BUILDER (V4.23) ====================
+  const kgSvc = loadTsModule(path.join(__dirname, 'services/knowledgeGraphService.ts'));
+  const memoryVaultSvc = loadTsModule(path.join(__dirname, 'services/memoryVaultService.ts'));
+  const semanticRecallSvc = loadTsModule(path.join(__dirname, 'services/semanticRecallService.ts'));
+
+  // TEST 133: Test_Day27_Entity_Extractor_And_Noise_Guard
+  {
+    const extracted = kgSvc.extractKnowledgeEntities(
+      'giá cổ phiếu FPT và NVDA hôm nay, kèm ảnh hưởng lãi suất Fed đến chip AI'
+    );
+    const ids = extracted.map((e) => e.id);
+    const hasExpected =
+      ids.includes('ticker:FPT') &&
+      ids.includes('ticker:NVDA') &&
+      ids.includes('macro:fed-rates') &&
+      ids.includes('tech:semiconductors');
+
+    const noiseEntities = kgSvc.extractKnowledgeEntities(
+      'nay t mệt quá okk vl k muốn làm gì :3'
+    );
+    const viTrapEntities = kgSvc.extractKnowledgeEntities(
+      'ai biết hôm nay ăn gì không ngủ ngon nhé'
+    );
+    const noiseGuardOk = noiseEntities.length === 0 && viTrapEntities.length === 0;
+
+    const passed = hasExpected && noiseGuardOk;
+    results.push({
+      name: 'Test_Day27_Entity_Extractor_And_Noise_Guard',
+      input: '"giá cổ phiếu FPT và NVDA hôm nay, kèm ảnh hưởng lãi suất Fed đến chip AI" vs "nay t mệt quá okk vl k muốn làm gì :3"',
+      mode: 'DAY27_ENTITY_EXTRACTOR',
+      output: [
+        `extractedIds=${JSON.stringify(ids)}`,
+        `noiseCount=${noiseEntities.length}`,
+        `viTrapCount=${viTrapEntities.length}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Trích chuẩn 100% (${ids.join(', ')}) và chặn nhiễu xã giao/teencode/bẫy tiếng Việt (0 thực thể rác)`
+        : `Thất bại: extractedIds=${JSON.stringify(ids)}, noiseCount=${noiseEntities.length}, viTrapCount=${viTrapEntities.length}`,
+    });
+  }
+
+  // TEST 134: Test_Day27_Graph_Edges_Weight_And_Pruning
+  {
+    const nowIso = '2026-12-07T06:00:00.000Z';
+    let g = kgSvc.createEmptyKnowledgeGraph(nowIso);
+    const res1 = kgSvc.ingestInteractionToGraph(g, {
+      userText: 'phân tích cổ phiếu NVDA và giá Bitcoin BTC hôm nay',
+      domain: 'FINANCE_QUANT',
+      nowIso,
+    });
+    g = res1.graph;
+
+    const hasCoMention = g.edges.some(
+      (e) =>
+        e.relation === 'CO_MENTIONED' &&
+        ((e.sourceId === 'ticker:BTC' && e.targetId === 'ticker:NVDA') ||
+          (e.sourceId === 'ticker:NVDA' && e.targetId === 'ticker:BTC'))
+    );
+    const hasNvdaSector = g.edges.some(
+      (e) =>
+        e.sourceId === 'ticker:NVDA' &&
+        e.relation === 'SECTOR_OF' &&
+        e.targetId === 'tech:semiconductors'
+    );
+    const hasBtcFed = g.edges.some(
+      (e) =>
+        e.sourceId === 'ticker:BTC' &&
+        e.relation === 'AFFECTED_BY' &&
+        e.targetId === 'macro:fed-rates'
+    );
+
+    // Muted guard: mute BTC -> subsequent auto-ingest must NOT re-enable BTC
+    const mutedGraph = kgSvc.removeOrMuteKnowledgeNode(g, 'ticker:BTC', nowIso);
+    const afterReingest = kgSvc.ingestInteractionToGraph(mutedGraph, {
+      userText: 'giá Bitcoin BTC biến động ra sao',
+      domain: 'FINANCE_QUANT',
+      nowIso,
+    });
+    const btcNodeAfter = afterReingest.graph.nodes.find((n) => n.id === 'ticker:BTC');
+    const mutedRespected = Boolean(btcNodeAfter && btcNodeAfter.muted === true);
+
+    // Pruning stress test: 80 synthetic nodes (3 pinned: true) + 150 edges
+    const bigNodes = [];
+    for (let i = 0; i < 80; i++) {
+      const isPinned = i < 3;
+      bigNodes.push({
+        id: isPinned ? `ticker:PIN${i}` : `tech:topic-${i}`,
+        label: isPinned ? `PIN${i}` : `Topic ${i}`,
+        type: isPinned ? 'TICKER' : 'TECH_DOMAIN',
+        mentions: isPinned ? 1 : (i % 5) + 1,
+        weight: isPinned ? 90 : 20 + (i % 40),
+        pinned: isPinned,
+        firstSeenAt: nowIso,
+        lastSeenAt: nowIso,
+      });
+    }
+    const bigEdges = [];
+    for (let i = 0; i < 150; i++) {
+      const src = bigNodes[i % 80].id;
+      const tgt = bigNodes[(i + 7) % 80].id;
+      bigEdges.push({
+        id: `${src}__CO_MENTIONED__${tgt}`,
+        sourceId: src,
+        targetId: tgt,
+        relation: 'CO_MENTIONED',
+        strength: (i % 9) + 1,
+        updatedAt: nowIso,
+      });
+    }
+    const pruned = kgSvc.pruneKnowledgeGraph(
+      { schemaVersion: 1, nodes: bigNodes, edges: bigEdges, updatedAt: nowIso },
+      nowIso
+    );
+    const pinnedPreserved =
+      pruned.nodes.some((n) => n.id === 'ticker:PIN0' && n.pinned) &&
+      pruned.nodes.some((n) => n.id === 'ticker:PIN1' && n.pinned) &&
+      pruned.nodes.some((n) => n.id === 'ticker:PIN2' && n.pinned);
+    const pruneBudgetOk =
+      pruned.nodes.length <= 60 &&
+      pruned.edges.length <= 120 &&
+      JSON.stringify(pruned).length <= 12000 &&
+      pinnedPreserved;
+
+    const passed = hasCoMention && hasNvdaSector && hasBtcFed && mutedRespected && pruneBudgetOk;
+    results.push({
+      name: 'Test_Day27_Graph_Edges_Weight_And_Pruning',
+      input: 'CO_MENTIONED + SECTOR_OF(NVDA->semiconductors) + AFFECTED_BY(BTC->fed-rates) + muted guard + prune 80 nodes / 150 edges',
+      mode: 'DAY27_EDGES_AND_PRUNING',
+      output: [
+        `coMention=${hasCoMention}`,
+        `nvdaSector=${hasNvdaSector}`,
+        `btcFed=${hasBtcFed}`,
+        `mutedRespected=${mutedRespected}`,
+        `pruned=${pruned.nodes.length}n/${pruned.edges.length}e (${JSON.stringify(pruned).length}c)`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Nối chuẩn CO_MENTIONED + SECTOR_OF + AFFECTED_BY, tôn trọng muted:true, cắt tỉa 80->${pruned.nodes.length} nút & 150->${pruned.edges.length} cạnh bảo toàn 3/3 nút pinned`
+        : 'Thất bại: Thiếu cạnh nền/CO_MENTIONED, vi phạm muted guard hoặc lỗi cắt tỉa pruning',
+    });
+  }
+
+  // TEST 135: Test_Day27_NL_Commands_And_Vault_Migration
+  {
+    const cmdAdd = kgSvc.parseKnowledgeGraphCommand('theo dõi mã VCB và HPG');
+    const cmdUntrack = kgSvc.parseKnowledgeGraphCommand('bỏ theo dõi BTC');
+    const cmdList = kgSvc.parseKnowledgeGraphCommand('tôi đang theo dõi chủ đề nào?');
+
+    const commandsOk =
+      cmdAdd?.action === 'PIN_ADD' &&
+      cmdAdd.rawTargets.includes('VCB') &&
+      cmdAdd.rawTargets.includes('HPG') &&
+      cmdUntrack?.action === 'UNTRACK' &&
+      cmdUntrack.rawTargets.includes('BTC') &&
+      cmdList?.action === 'LIST_GRAPH';
+
+    // Legacy USER_MEMORY_PROFILE_V1 (v4.21/v4.22 without knowledgeGraph)
+    const legacyProfile = {
+      schemaVersion: 2,
+      pronouns: 't - m',
+      favorites: ['Fan CR7'],
+      activeProjects: ['Tomorrow AI'],
+      habits: ['Code tập trung'],
+      recentContext: ['Ôn thi cuối kỳ'],
+      studySubjects: [
+        { id: 's1', subject: 'Giải tích 2', level: 'weak', focusTopic: 'Tích phân bội', updatedAt: '2026-12-01T00:00:00.000Z' },
+      ],
+      financeGoals: [
+        { id: 'f1', goal: 'Quỹ dự phòng sinh viên', targetAmount: '10 triệu', horizon: 'mid', updatedAt: '2026-12-01T00:00:00.000Z' },
+      ],
+      moodHistory: [],
+      budgetTracker: {
+        monthlyLimitVnd: 3500000,
+        transactions: [
+          {
+            id: 'tx_keep_1',
+            type: 'expense',
+            amountVnd: 45000,
+            category: 'food',
+            note: 'Cơm trưa',
+            dateStr: '2026-12-07',
+            monthKey: '2026-12',
+            createdAt: 1765080000000,
+          },
+        ],
+        updatedAt: 1765080000000,
+      },
+      updatedAt: 1765080000000,
+    };
+
+    const migrated = memoryVaultSvc.migrateAndNormalizeVault(legacyProfile);
+    const oldDataKept =
+      migrated.studySubjects.length === 1 &&
+      migrated.studySubjects[0].subject === 'Giải tích 2' &&
+      migrated.financeGoals.length === 1 &&
+      migrated.financeGoals[0].goal === 'Quỹ dự phòng sinh viên' &&
+      migrated.budgetTracker?.monthlyLimitVnd === 3500000 &&
+      migrated.budgetTracker?.transactions?.length === 1;
+    const graphInitialized =
+      migrated.knowledgeGraph?.schemaVersion === 1 &&
+      Array.isArray(migrated.knowledgeGraph.nodes) &&
+      migrated.knowledgeGraph.nodes.some((n) => n.id === 'stem:giai-tich-2');
+
+    const backupSvcMod = loadTsModule(path.join(__dirname, 'services/backupService.ts'));
+    const fiveStorageKeysOk =
+      Array.isArray(backupSvcMod.IMMUTABLE_STORAGE_KEYS) &&
+      backupSvcMod.IMMUTABLE_STORAGE_KEYS.length === 5;
+
+    const passed = commandsOk && oldDataKept && graphInitialized && fiveStorageKeysOk;
+    results.push({
+      name: 'Test_Day27_NL_Commands_And_Vault_Migration',
+      input: 'NL commands (PIN_ADD/UNTRACK/LIST_GRAPH) + migrate legacy USER_MEMORY_PROFILE_V1 + 5 AsyncStorage keys',
+      mode: 'DAY27_NL_AND_VAULT_MIGRATION',
+      output: [
+        `cmds=${cmdAdd?.action}/${cmdUntrack?.action}/${cmdList?.action}`,
+        `oldDataKept=${oldDataKept}`,
+        `graphInit=${graphInitialized} (nodes=${migrated.knowledgeGraph?.nodes?.length || 0})`,
+        `storageKeys=${backupSvcMod.IMMUTABLE_STORAGE_KEYS.length}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Bắt chuẩn 3 lệnh NL 0-token, nâng cấp USER_MEMORY_PROFILE_V1 bảo toàn 100% studySubjects/financeGoals/budgetTracker, đồng bộ Giải tích 2 và giữ đúng 5 khóa AsyncStorage'
+        : 'Thất bại: Sai parser lệnh NL, mất dữ liệu cũ khi migrate hoặc sai số khóa AsyncStorage',
+    });
+  }
+
+  // TEST 136: Test_Day27_Context_Slice_And_Briefing_Ranking
+  {
+    const nowIso = '2026-12-07T06:00:00.000Z';
+    let g = kgSvc.createEmptyKnowledgeGraph(nowIso);
+    // Add unpinned ticker with high mentions, then pinned ticker with 1 mention
+    g = kgSvc.ingestInteractionToGraph(g, {
+      userText: 'cổ phiếu HPG và cổ phiếu FPT',
+      domain: 'FINANCE_QUANT',
+      nowIso,
+    }).graph;
+    g = kgSvc.addManualKnowledgeNode(g, 'NVDA', 'TICKER', true, nowIso).graph;
+
+    const sliceCompanion = kgSvc.buildKnowledgeGraphSlice(g, {
+      userText: 'nay trời lạnh quá',
+      personaMode: 'COMPANION_MIRROR',
+      expertDomain: 'GENERAL',
+    });
+    const sliceStop = kgSvc.buildKnowledgeGraphSlice(g, {
+      userText: 'okk',
+      personaMode: 'JARVIS_LAB',
+      expertDomain: 'FINANCE_QUANT',
+      intentMode: 'STOP_SIGNAL',
+    });
+    const sliceJarvis = kgSvc.buildKnowledgeGraphSlice(g, {
+      userText: 'đánh giá triển vọng NVDA quý này',
+      personaMode: 'JARVIS_LAB',
+      expertDomain: 'FINANCE_QUANT',
+      maxChars: 320,
+    });
+
+    const sliceOk =
+      sliceCompanion === '' &&
+      sliceStop === '' &&
+      sliceJarvis.startsWith('[KNOWLEDGE_GRAPH_FOCUS:') &&
+      sliceJarvis.includes('NVDA') &&
+      sliceJarvis.length <= 320;
+
+    const topTickers = kgSvc.getTopTrackedTickers(g, 5);
+    const pinnedFirstOk = topTickers.length >= 2 && topTickers[0].id === 'ticker:NVDA' && topTickers[0].pinned === true;
+
+    const relMatch = kgSvc.scoreNewsRelevanceAgainstGraph(
+      {
+        title: 'Nvidia ra mắt chip AI mới, cổ phiếu NVDA tăng mạnh',
+        summary: 'Nhu cầu GPU bán dẫn tiếp tục bùng nổ.',
+      },
+      g
+    );
+    const relUnrelated = kgSvc.scoreNewsRelevanceAgainstGraph(
+      {
+        title: 'Dự báo thời tiết cuối tuần trời nắng nhẹ tại Hà Nội',
+        summary: 'Nhiệt độ dao động từ 20 đến 26 độ C.',
+      },
+      g
+    );
+    const newsRankOk =
+      relMatch.score > relUnrelated.score + 15 &&
+      relUnrelated.score === 0 &&
+      relMatch.matchedLabels.includes('NVDA');
+
+    const expandedRecall = semanticRecallSvc.expandTermsWithKnowledgeGraph(['nvda'], g);
+    const recallExpandOk = Array.isArray(expandedRecall) && expandedRecall.length > 0;
+
+    const passed = sliceOk && pinnedFirstOk && newsRankOk && recallExpandOk;
+    results.push({
+      name: 'Test_Day27_Context_Slice_And_Briefing_Ranking',
+      input: 'buildKnowledgeGraphSlice (COMPANION/STOP->"" vs JARVIS<=320) + getTopTrackedTickers pinned-first + scoreNewsRelevanceAgainstGraph + Semantic Recall expansion',
+      mode: 'DAY27_SLICE_AND_RANKING',
+      output: [
+        `sliceLen=${sliceJarvis.length}`,
+        `topTicker=${topTickers[0]?.label}(pinned=${topTickers[0]?.pinned})`,
+        `newsScores=${relMatch.score} vs ${relUnrelated.score} (matched=${JSON.stringify(relMatch.matchedLabels)})`,
+        `recallExpanded=${JSON.stringify(expandedRecall.slice(0, 4))}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Lát cắt ${sliceJarvis.length}<=320 ký tự (COMPANION/STOP=""), ưu tiên ticker ghim NVDA lên đầu, chấm tin NVDA=${relMatch.score} >> tin thường=${relUnrelated.score}, mở rộng Recall 1-hop thành công`
+        : 'Thất bại: Lỗi cắt lát ngữ cảnh, thứ tự pinned tickers, chấm điểm tin tức hoặc mở rộng Semantic Recall',
+    });
+  }
+
+  // TEST 137: Test_Day27_PromptBudget_ServerlessSlots_And_Regression
+  {
+    const prev132Passed = results.slice(0, 132).every((r) => r.passed);
+    const words = (aiService.SYSTEM_INSTRUCTION || '').trim().split(/\s+/).filter(Boolean);
+    const wordCount = words.length;
+    const promptBudgetOk = wordCount > 0 && wordCount < 450;
+
+    const apiFiles = fs
+      .readdirSync(path.join(__dirname, 'api'))
+      .filter((f) => f.endsWith('.js') && !f.startsWith('_'))
+      .sort();
+    const coreSlotsPresent =
+      apiFiles.includes('proxy.js') &&
+      apiFiles.includes('search.js') &&
+      apiFiles.includes('news.js') &&
+      apiFiles.includes('market.js') &&
+      apiFiles.length === 5; // 0 new endpoints added in Day 27 (keeps existing Day 16-19 slots intact)
+
+    const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
+    const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
+    const uiAndFilesOk =
+      appSource.includes('Online • v4.23') &&
+      paletteSource.includes('act-knowledge-graph') &&
+      fs.existsSync(path.join(__dirname, 'services/knowledgeGraphService.ts')) &&
+      fs.existsSync(path.join(__dirname, 'components/KnowledgeGraphModal.tsx'));
+
+    const passed = prev132Passed && promptBudgetOk && coreSlotsPresent && uiAndFilesOk;
+    results.push({
+      name: 'Test_Day27_PromptBudget_ServerlessSlots_And_Regression',
+      input: 'SYSTEM_INSTRUCTION < 450 từ + 0 endpoint mới trong ./api/ + Regression 132/132 + Online • v4.23 & KnowledgeGraphModal',
+      mode: 'DAY27_BUDGET_SLOTS_REGRESSION',
+      output: [
+        `prev132Passed=${prev132Passed}`,
+        `SYSTEM_INSTRUCTION=${wordCount}w (< 450)`,
+        `apiFiles=${apiFiles.length}/12 (${apiFiles.join(',')})`,
+        `uiAndFilesOk=${uiAndFilesOk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Hồi quy 132/132 PASS, SYSTEM_INSTRUCTION=${wordCount} từ (< 450), 0 endpoint mới trong ./api/ (${apiFiles.length}/12), Online • v4.23 & KnowledgeGraphModal sẵn sàng`
+        : 'Thất bại: Vi phạm hồi quy 132 test cũ, ngân sách SYSTEM_INSTRUCTION, số endpoint ./api/ hoặc thiếu UI v4.23',
+    });
+  }
+
 // ==================== BÁO CÁO BẢNG TỔNG KẾT VÀ GHI FILE JSON ====================
-console.log('\n📊 BẢNG ĐIỂM KIỂM THỬ 132 SCENARIOS (TOMORROW V4.22 — ONLINE • V4.22 — FACT VERIFICATION LAYER):');
+console.log('\n📊 BẢNG ĐIỂM KIỂM THỬ 137 SCENARIOS (TOMORROW V4.23 — ONLINE • V4.23 — KNOWLEDGE GRAPH BUILDER):');
 console.log('-'.repeat(75));
 results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
@@ -7902,10 +8258,20 @@ console.log('='.repeat(75));
 
 console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 26 (FACT VERIFICATION LAYER — V4.22):');
 console.log('='.repeat(75));
-const day26Results = results.slice(127);
+const day26Results = results.slice(127, 132);
 day26Results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
   console.log(`${icon} [DAY26  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
+  console.log(`   Chi tiết: ${r.details}`);
+});
+console.log('='.repeat(75));
+
+console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 27 (KNOWLEDGE GRAPH BUILDER — V4.23):');
+console.log('='.repeat(75));
+const day27Results = results.slice(132);
+day27Results.forEach((r, idx) => {
+  const icon = r.passed ? '✅' : '❌';
+  console.log(`${icon} [DAY27  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
   console.log(`   Chi tiết: ${r.details}`);
 });
 console.log('='.repeat(75));
@@ -7919,9 +8285,9 @@ console.log('='.repeat(75));
 
 // Ghi file training_results.json
 const reportData = {
-  version: 'v4.22',
+  version: 'v4.23',
   timestamp: new Date().toISOString(),
-  architecture: 'Tomorrow v4.22 — Day 26 (Deterministic Finance/Science Fact Verification Engine, PubChem/Wikipedia/ArXiv Proxy Bridge, Numeric Drift Detector, Ember Monochrome Trust Badge)',
+  architecture: 'Tomorrow v4.23 — Day 27 (Local Personal Knowledge Graph Builder, Entity/Edge Extractor, Briefing Watchlist & News Relevance Sync, Semantic Recall 1-Hop Expansion, Ember Monochrome SVG Modal)',
   totalScore,
   maxScore,
   allPassed,
@@ -7941,6 +8307,7 @@ const reportData = {
   day24Scenarios: day24Results,
   day25Scenarios: day25Results,
   day26Scenarios: day26Results,
+  day27Scenarios: day27Results,
   liveEvaluations: liveEvaluations.length > 0 ? liveEvaluations : undefined,
 };
 

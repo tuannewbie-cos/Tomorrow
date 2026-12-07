@@ -5,7 +5,9 @@ import {
   detectNewsRadarIntent,
   fetchNewsRadar,
   formatNewsContextForAI,
+  rankNewsItemsWithKnowledgeGraph,
 } from './newsRadarService';
+import type { KnowledgeGraphState } from './knowledgeGraphService';
 import {
   detectMarketQuery,
   fetchLiveMarketIntel,
@@ -886,7 +888,8 @@ export async function performSmartWebSearch(
   forceSearch: boolean = false,
   chrono?: { dateStr: string },
   quotedContext?: MatchedQuoteContext,
-  forceDeepResearch: boolean = false
+  forceDeepResearch: boolean = false,
+  knowledgeGraph?: KnowledgeGraphState | null
 ): Promise<WebSearchContext> {
   const fallbackEmpty: WebSearchContext = {
     searched: false,
@@ -1106,8 +1109,9 @@ export async function performSmartWebSearch(
           limit: 12,
         });
         if (radarRes.ok && radarRes.items.length >= 2) {
+          const rankedItems = rankNewsItemsWithKnowledgeGraph(radarRes.items, knowledgeGraph);
           const { formattedContext, sources } = formatNewsContextForAI(
-            radarRes.items,
+            rankedItems,
             1400,
             radarRes.updatedAt
           );

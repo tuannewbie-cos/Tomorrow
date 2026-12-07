@@ -19,6 +19,17 @@ import {
 } from '../types/chat';
 import { MicroPsychProfile } from './microPsychProfiler';
 import { normalizeStudentBudgetState } from './studentBudgetService';
+import {
+  createEmptyKnowledgeGraph,
+  normalizeKnowledgeGraph,
+  pruneKnowledgeGraph,
+  ingestInteractionToGraph,
+  extractKnowledgeEntities,
+  computeNodeWeight,
+  normalizeVietnameseText,
+  type KnowledgeGraphState,
+  type IngestGraphInput,
+} from './knowledgeGraphService';
 
 export const VAULT_STORAGE_KEY = 'USER_MEMORY_PROFILE_V1';
 
@@ -91,6 +102,7 @@ export function migrateAndNormalizeVault(raw: any, chrono?: any): StructuredMemo
       studySubjects: [],
       financeGoals: [],
       moodHistory: [],
+      knowledgeGraph: createEmptyKnowledgeGraph(),
       updatedAt: Date.now(),
     };
   }
@@ -118,6 +130,7 @@ export function migrateAndNormalizeVault(raw: any, chrono?: any): StructuredMemo
       financeGoals: v.financeGoals || src.financeGoals || [],
       moodHistory: v.moodHistory || src.moodHistory || [],
       budgetTracker: v.budgetTracker ?? src.budgetTracker,
+      knowledgeGraph: v.knowledgeGraph ?? src.knowledgeGraph,
     };
   }
 
@@ -202,8 +215,68 @@ export function migrateAndNormalizeVault(raw: any, chrono?: any): StructuredMemo
     });
   }
 
-  // Khóa trần số lượng phần tử theo quy chuẩn Ngày 11 & bảo toàn budgetTracker (Ngày 25)
+  // Khóa trần số lượng phần tử theo quy chuẩn Ngày 11, bảo toàn budgetTracker (Ngày 25) & đồng bộ knowledgeGraph (Ngày 27)
   const budgetTracker = normalizeStudentBudgetState(src.budgetTracker);
+  const nowIso = new Date().toISOString();
+  const normalizedSubjects = studySubjects.slice(0, 6);
+  let knowledgeGraph: KnowledgeGraphState = src.knowledgeGraph
+    ? normalizeKnowledgeGraph(src.knowledgeGraph, nowIso)
+    : createEmptyKnowledgeGraph(nowIso);
+
+  // Đồng bộ nhẹ (idempotent) các môn trong studySubjects sang nút SCIENCE_STEM (không ghi đè nút đã có hoặc muted)
+  if (normalizedSubjects.length > 0) {
+    const existingIds = new Set(knowledgeGraph.nodes.map((n) => n.id));
+    const existingNormLabels = new Set(knowledgeGraph.nodes.map((n) => normalizeVietnameseText(n.label)));
+    const extraNodes = [...knowledgeGraph.nodes];
+    let syncedAny = false;
+
+    for (const subj of normalizedSubjects) {
+      const cleanName = (subj?.subject || '').trim();
+      if (!cleanName || cleanName.length < 2) continue;
+
+      const extracted = extractKnowledgeEntities(cleanName);
+      const matchedStem = extracted.find((e) => e.type === 'SCIENCE_STEM' || e.type === 'TECH_DOMAIN');
+      const nodeId = matchedStem
+        ? matchedStem.id
+        : `stem:${normalizeVietnameseText(cleanName).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32)}`;
+      const nodeLabel = matchedStem ? matchedStem.label : cleanName.slice(0, 44);
+      const nodeType = matchedStem ? matchedStem.type : 'SCIENCE_STEM';
+
+      if (existingIds.has(nodeId) || existingNormLabels.has(normalizeVietnameseText(nodeLabel))) {
+        continue;
+      }
+
+      const seenIso = subj.updatedAt || nowIso;
+      extraNodes.push({
+        id: nodeId,
+        label: nodeLabel,
+        type: nodeType,
+        mentions: 1,
+        weight: computeNodeWeight(1, seenIso, false, nowIso),
+        pinned: false,
+        firstSeenAt: seenIso,
+        lastSeenAt: seenIso,
+        ...(subj.focusTopic ? { lastContext: `Môn học: ${subj.focusTopic}`.slice(0, 70) } : { lastContext: 'Đồng bộ từ Hồ sơ Học tập' }),
+      });
+      existingIds.add(nodeId);
+      existingNormLabels.add(normalizeVietnameseText(nodeLabel));
+      syncedAny = true;
+    }
+
+    if (syncedAny) {
+      knowledgeGraph = pruneKnowledgeGraph(
+        {
+          ...knowledgeGraph,
+          nodes: extraNodes,
+          updatedAt: nowIso,
+        },
+        nowIso
+      );
+    }
+  } else {
+    knowledgeGraph = pruneKnowledgeGraph(knowledgeGraph, nowIso);
+  }
+
   return {
     schemaVersion: 2,
     pronouns,
@@ -211,10 +284,11 @@ export function migrateAndNormalizeVault(raw: any, chrono?: any): StructuredMemo
     activeProjects: activeProjects.slice(0, 5),
     habits: habits.slice(0, 5),
     recentContext: recentContext.slice(0, 5),
-    studySubjects: studySubjects.slice(0, 6),
+    studySubjects: normalizedSubjects,
     financeGoals: financeGoals.slice(0, 5),
     moodHistory: moodHistory.slice(0, 5),
     ...(budgetTracker ? { budgetTracker } : {}),
+    knowledgeGraph,
     updatedAt: typeof src.updatedAt === 'number' ? src.updatedAt : Date.now(),
   };
 }
@@ -267,6 +341,7 @@ export function mergeMemoryIntoVault(
     financeGoals: [...current.financeGoals],
     moodHistory: [...current.moodHistory],
     ...(current.budgetTracker ? { budgetTracker: current.budgetTracker } : {}),
+    ...(current.knowledgeGraph ? { knowledgeGraph: current.knowledgeGraph } : {}),
     updatedAt: Date.now(),
   };
 
@@ -691,27 +766,88 @@ export async function saveStructuredVault(vault: StructuredMemoryVault): Promise
       } catch {}
     }
 
+    const prunedGraph = vault.knowledgeGraph
+      ? pruneKnowledgeGraph(vault.knowledgeGraph)
+      : createEmptyKnowledgeGraph();
+    const normalizedVaultToSave: StructuredMemoryVault = {
+      ...vault,
+      knowledgeGraph: prunedGraph,
+    };
+
     const updatedProfile: UserMemoryProfile = {
       ...existingProfile,
       userName: existingProfile.userName || 'Bạn iu',
-      nickname: vault.pronouns === 't - m' ? 'm' : (existingProfile.nickname || 'bạn'),
+      nickname: normalizedVaultToSave.pronouns === 't - m' ? 'm' : (existingProfile.nickname || 'bạn'),
       currentProblem: existingProfile.currentProblem || 'Học tập & cuộc sống',
       moodTrend: existingProfile.moodTrend || 'Thích phong cách tự nhiên',
-      interests: vault.favorites,
-      currentProject: vault.activeProjects[0] || existingProfile.currentProject || '',
-      habits: vault.habits,
-      summary: vault.recentContext[0] || existingProfile.summary || '',
+      interests: normalizedVaultToSave.favorites,
+      currentProject: normalizedVaultToSave.activeProjects[0] || existingProfile.currentProject || '',
+      habits: normalizedVaultToSave.habits,
+      summary: normalizedVaultToSave.recentContext[0] || existingProfile.summary || '',
       lastActiveDate: new Date().toISOString(),
-      vault,
+      vault: normalizedVaultToSave,
       schemaVersion: 2,
-      studySubjects: vault.studySubjects,
-      financeGoals: vault.financeGoals,
-      moodHistory: vault.moodHistory,
-      ...(vault.budgetTracker ? { budgetTracker: vault.budgetTracker } : {}),
+      studySubjects: normalizedVaultToSave.studySubjects,
+      financeGoals: normalizedVaultToSave.financeGoals,
+      moodHistory: normalizedVaultToSave.moodHistory,
+      ...(normalizedVaultToSave.budgetTracker ? { budgetTracker: normalizedVaultToSave.budgetTracker } : {}),
+      knowledgeGraph: prunedGraph,
     };
 
     await AsyncStorage.setItem(VAULT_STORAGE_KEY, JSON.stringify(updatedProfile));
   } catch (err) {
     console.error('[MemoryVaultService] Lỗi khi lưu vault:', err);
+  }
+}
+
+/**
+ * 5. TIỆN ÍCH ĐỒ THỊ TRI THỨC CÁ NHÂN (NGÀY 27) — LƯU TRỰC TIẾP TRONG USER_MEMORY_PROFILE_V1
+ */
+export async function loadKnowledgeGraph(): Promise<KnowledgeGraphState> {
+  try {
+    const vault = await loadStructuredVault();
+    return vault.knowledgeGraph
+      ? pruneKnowledgeGraph(vault.knowledgeGraph)
+      : createEmptyKnowledgeGraph();
+  } catch (err) {
+    console.warn('[MemoryVaultService] Lỗi tải Knowledge Graph:', err);
+    return createEmptyKnowledgeGraph();
+  }
+}
+
+export async function saveKnowledgeGraph(graph: KnowledgeGraphState): Promise<KnowledgeGraphState> {
+  const pruned = pruneKnowledgeGraph(graph);
+  try {
+    const vault = await loadStructuredVault();
+    const updatedVault: StructuredMemoryVault = {
+      ...vault,
+      knowledgeGraph: pruned,
+      updatedAt: Date.now(),
+    };
+    await saveStructuredVault(updatedVault);
+  } catch (err) {
+    console.warn('[MemoryVaultService] Lỗi lưu Knowledge Graph:', err);
+  }
+  return pruned;
+}
+
+export async function recordKnowledgeGraphFromInteraction(
+  input: IngestGraphInput
+): Promise<{ graph: KnowledgeGraphState; changed: boolean }> {
+  try {
+    const vault = await loadStructuredVault();
+    const result = ingestInteractionToGraph(vault.knowledgeGraph, input);
+    if (result.changed) {
+      const updatedVault: StructuredMemoryVault = {
+        ...vault,
+        knowledgeGraph: result.graph,
+        updatedAt: Date.now(),
+      };
+      await saveStructuredVault(updatedVault);
+    }
+    return { graph: result.graph, changed: result.changed };
+  } catch (err) {
+    console.warn('[MemoryVaultService] Lỗi cập nhật Knowledge Graph từ hội thoại:', err);
+    return { graph: createEmptyKnowledgeGraph(), changed: false };
   }
 }

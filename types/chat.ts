@@ -5,6 +5,7 @@ import type {
   StudentBudgetMessagePayload,
 } from '../services/studentBudgetService';
 import type { FactVerificationReport } from '../services/factVerificationService';
+import type { KnowledgeGraphState } from '../services/knowledgeGraphService';
 
 export interface EmotionData {
   emoji: string;
@@ -113,6 +114,7 @@ export interface StructuredMemoryVault {
   financeGoals: FinanceGoal[];   // Tối đa 5 mục tiêu tài chính
   moodHistory: MoodEntry[];      // Tối đa 5 mốc tâm lý theo ngày
   budgetTracker?: StudentBudgetState; // Ngày 25: Sổ chi tiêu sinh viên (lưu trong USER_MEMORY_PROFILE_V1)
+  knowledgeGraph?: KnowledgeGraphState; // Ngày 27: Đồ thị Tri thức cá nhân cục bộ (lưu trong USER_MEMORY_PROFILE_V1)
   updatedAt: number;
 }
 
@@ -127,6 +129,7 @@ export interface UserMemoryVault {
   financeGoals?: FinanceGoal[];
   moodHistory?: MoodEntry[];
   budgetTracker?: StudentBudgetState;
+  knowledgeGraph?: KnowledgeGraphState;
   updatedAt?: number;
 }
 
@@ -148,6 +151,7 @@ export interface UserMemoryProfile {
   financeGoals?: FinanceGoal[];
   moodHistory?: MoodEntry[];
   budgetTracker?: StudentBudgetState;
+  knowledgeGraph?: KnowledgeGraphState;
 }
 
 export interface ChatSession {

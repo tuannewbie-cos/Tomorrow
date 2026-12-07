@@ -14,6 +14,11 @@ import { isSessionCompleted } from './proactiveGreetingService';
 import { fetchHubEndpoint, fetchViaEdgeProxy } from './edgeProxyService';
 import { fetchNewsRadar, NewsRadarItem } from './newsRadarService';
 import { MarketApiResponse, MarketItem, normalizeStockSymbol, US_STOCK_SET, VN_STOCK_SET } from './marketTickerService';
+import {
+  getTopTrackedTickers,
+  scoreNewsRelevanceAgainstGraph,
+  type KnowledgeGraphState,
+} from './knowledgeGraphService';
 
 export interface BriefingWeather {
   city: string;
@@ -33,6 +38,7 @@ export interface BriefingNewsItem {
   url: string;
   category: 'tech' | 'economy' | 'world';
   publishedAt?: string;
+  matchedGraphTopics?: string[];
 }
 
 export interface BriefingMarketItem {
@@ -197,6 +203,17 @@ export function deriveTrackedMarketSymbols(
         : memoryVault;
     const normalized = migrateAndNormalizeVault(vaultSource as UserMemoryVault | UserMemoryProfile);
 
+    // Ưu tiên số 1 (Ngày 27): Các mã cổ phiếu / crypto đang ghim & theo dõi nhiều nhất trong Knowledge Graph
+    const graphTickers = getTopTrackedTickers(normalized.knowledgeGraph, 5);
+    for (const node of graphTickers) {
+      const symRaw = (node.symbol || node.label || '').toUpperCase().trim();
+      if (!symRaw) continue;
+      if (symRaw === 'XAU') pushUnique('Vàng');
+      else if (symRaw === 'VNINDEX' || symRaw === 'VN-INDEX') pushUnique('VN-Index');
+      else if (symRaw === 'USDVND' || symRaw === 'USD/VND') pushUnique('USD/VND');
+      else pushUnique(symRaw);
+    }
+
     const corpusParts: string[] = [];
     for (const fg of normalized.financeGoals || []) {
       if (fg?.goal) corpusParts.push(fg.goal);
@@ -291,15 +308,17 @@ function classifyBriefingNewsCategory(rawCategory?: string, title?: string, sour
  */
 export function selectTopBriefingNews(
   rawItems: Array<Partial<NewsRadarItem> & { title?: string; url?: string; source?: string; category?: string; publishedAt?: string }> = [],
-  maxCount: number = 3
+  maxCount: number = 3,
+  knowledgeGraph?: KnowledgeGraphState | null
 ): BriefingNewsItem[] {
   if (!Array.isArray(rawItems) || rawItems.length === 0 || maxCount <= 0) {
     return [];
   }
 
-  const deduped: Array<BriefingNewsItem & { tokens: Set<string> }> = [];
+  const deduped: Array<BriefingNewsItem & { tokens: Set<string>; graphScore: number; origIdx: number }> = [];
 
-  for (const raw of rawItems) {
+  for (let i = 0; i < rawItems.length; i++) {
+    const raw = rawItems[i];
     const cleanTitle = (raw?.title || '').replace(/\s+/g, ' ').trim();
     if (!cleanTitle || cleanTitle.length < 10) continue;
     if (!isValidBriefingNewsUrl(raw?.url)) continue;
@@ -312,6 +331,9 @@ export function selectTopBriefingNews(
 
     const source = truncateText(raw?.source || raw?.domain || 'Tin tức', 32);
     const category = classifyBriefingNewsCategory(raw?.category, cleanTitle, source);
+    const rel = knowledgeGraph
+      ? scoreNewsRelevanceAgainstGraph({ title: cleanTitle, summary: raw?.summary }, knowledgeGraph)
+      : { score: 0, matchedLabels: [] };
 
     deduped.push({
       title: truncateText(cleanTitle, 118),
@@ -319,16 +341,23 @@ export function selectTopBriefingNews(
       url: raw!.url!.trim(),
       category,
       publishedAt: raw?.publishedAt,
+      ...(rel.matchedLabels.length > 0 ? { matchedGraphTopics: rel.matchedLabels.slice(0, 2) } : {}),
       tokens,
+      graphScore: rel.score,
+      origIdx: i,
     });
   }
 
+  if (knowledgeGraph && deduped.some((d) => d.graphScore > 0)) {
+    deduped.sort((a, b) => b.graphScore - a.graphScore || a.origIdx - b.origIdx);
+  }
+
   if (deduped.length <= maxCount) {
-    return deduped.map(({ tokens: _t, ...item }) => item);
+    return deduped.map(({ tokens: _t, graphScore: _g, origIdx: _i, ...item }) => item);
   }
 
   // Balanced selection: pick 1 tech, 1 economy, 1 world (or next best tech/economy) first
-  const selected: Array<BriefingNewsItem & { tokens: Set<string> }> = [];
+  const selected: Array<BriefingNewsItem & { tokens: Set<string>; graphScore: number; origIdx: number }> = [];
   const usedUrls = new Set<string>();
 
   const pickByCategory = (cat: 'tech' | 'economy' | 'world') => {
@@ -352,7 +381,7 @@ export function selectTopBriefingNews(
     }
   }
 
-  return selected.slice(0, maxCount).map(({ tokens: _t, ...item }) => item);
+  return selected.slice(0, maxCount).map(({ tokens: _t, graphScore: _g, origIdx: _i, ...item }) => item);
 }
 
 /**
@@ -744,6 +773,9 @@ export function compactBriefingForStorage(payload: MorningBriefingPayload): Morn
       url: (n.url || '').slice(0, 220),
       category: n.category,
       publishedAt: n.publishedAt,
+      ...(Array.isArray(n.matchedGraphTopics) && n.matchedGraphTopics.length > 0
+        ? { matchedGraphTopics: n.matchedGraphTopics.slice(0, 2).map((t) => truncateText(t, 20)) }
+        : {}),
     })),
     marketWatch: (payload.marketWatch || []).slice(0, 4).map((m) => ({
       symbol: truncateText(m.symbol, 16),
@@ -854,9 +886,16 @@ export async function fetchMorningBriefing(
     partialWarnings.push('Thời tiết Hà Nội đang tạm offline.');
   }
 
+  const normalizedBriefingVault = memoryVault
+    ? migrateAndNormalizeVault(
+        (memoryVault as any)?.vault || memoryVault
+      )
+    : null;
+  const briefingGraph = normalizedBriefingVault?.knowledgeGraph;
+
   let topNews: BriefingNewsItem[] = [];
   if (newsRes.status === 'fulfilled') {
-    topNews = selectTopBriefingNews(newsRes.value, 3);
+    topNews = selectTopBriefingNews(newsRes.value, 3, briefingGraph);
     if (topNews.length === 0) {
       partialWarnings.push('Nguồn tin tức chưa trả về bài hợp lệ.');
     }

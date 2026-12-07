@@ -271,6 +271,9 @@ export const MorningBriefingCard: React.FC<MorningBriefingCardProps> = ({
                   <View style={styles.newsMetaRow}>
                     <Text style={[styles.newsSource, { color: colors.textMuted }]} numberOfLines={1}>
                       {news.source} • {CATEGORY_LABEL[news.category] || 'TIN TỨC'}
+                      {Array.isArray(news.matchedGraphTopics) && news.matchedGraphTopics.length > 0
+                        ? ` • Theo dõi: ${news.matchedGraphTopics.slice(0, 2).join(', ')}`
+                        : ''}
                     </Text>
                     {onDeepReadUrl && (
                       <Pressable
