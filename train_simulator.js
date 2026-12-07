@@ -5488,7 +5488,7 @@ async function runAllTests() {
 
     const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
-    const versionOk = /Online • v4\.(15|16(\.1)?|17|18|19|20|21|22|23)/.test(appSource);
+    const versionOk = /Online • v4\.(15|16(\.1)?|17|18|19|20|21|22|23(\.1)?)/.test(appSource);
     const paletteOk = paletteSource.includes('act-deep-research') && paletteSource.includes('onTriggerDeepResearch');
 
     const passed = prevAllPassed && budgetOk && functionCountOk && versionOk && paletteOk;
@@ -5795,7 +5795,7 @@ async function runAllTests() {
 
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(16(\.1)?|17|18|19|20|21|22|23)/.test(appSource) &&
+      /Online • v4\.(16(\.1)?|17|18|19|20|21|22|23(\.1)?)/.test(appSource) &&
       paletteSource.includes('act-pdf-reader') &&
       fs.existsSync(path.join(__dirname, 'public/pdf.worker.min.mjs'));
 
@@ -5853,7 +5853,7 @@ async function runAllTests() {
       extracted[0] === 'https://arxiv.org/abs/1706.03762' &&
       rawSample.includes(extracted[0]);
 
-    const versionHotfixOk = /Online • v4\.(16\.1|17|18|19|20|21|22|23)/.test(appSrc);
+    const versionHotfixOk = /Online • v4\.(16\.1|17|18|19|20|21|22|23(\.1)?)/.test(appSrc);
     const passed = contrastOk && preservesUrlInUserMsg && versionHotfixOk;
     results.push({
       name: 'Test_Day20_UserBubble_LinkContrast_And_Preservation',
@@ -6172,7 +6172,7 @@ async function runAllTests() {
     const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(17|18|19|20|21|22|23)/.test(appSource) &&
+      /Online • v4\.(17|18|19|20|21|22|23(\.1)?)/.test(appSource) &&
       paletteSource.includes('act-morning-briefing') &&
       fs.existsSync(path.join(__dirname, 'components/MorningBriefingCard.tsx'));
 
@@ -6485,7 +6485,7 @@ async function runAllTests() {
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(18|19|20|21|22|23)/.test(appSource) &&
+      /Online • v4\.(18|19|20|21|22|23(\.1)?)/.test(appSource) &&
       paletteSource.includes('act-quant-calculator') &&
       fs.existsSync(path.join(__dirname, 'components/QuantCalculatorModal.tsx')) &&
       bubbleSource.includes('message.quantMeta');
@@ -6802,7 +6802,7 @@ async function runAllTests() {
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(19|20|21|22|23)/.test(appSource) &&
+      /Online • v4\.(19|20|21|22|23(\.1)?)/.test(appSource) &&
       paletteSource.includes('act-financial-analyzer') &&
       fs.existsSync(path.join(__dirname, 'components/FinancialAnalyzerModal.tsx')) &&
       bubbleSource.includes('message.financialMeta');
@@ -7128,7 +7128,7 @@ async function runAllTests() {
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(20|21|22|23)/.test(appSource) &&
+      /Online • v4\.(20|21|22|23(\.1)?)/.test(appSource) &&
       paletteSource.includes('act-market-chart') &&
       fs.existsSync(path.join(__dirname, 'components/MarketChartCard.tsx')) &&
       bubbleSource.includes('message.chartPayload');
@@ -7448,7 +7448,7 @@ async function runAllTests() {
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(21|22|23)/.test(appSource) &&
+      /Online • v4\.(21|22|23(\.1)?)/.test(appSource) &&
       paletteSource.includes('act-student-budget') &&
       fs.existsSync(path.join(__dirname, 'components/StudentBudgetCard.tsx')) &&
       fs.existsSync(path.join(__dirname, 'components/StudentBudgetModal.tsx')) &&
@@ -7716,7 +7716,7 @@ async function runAllTests() {
       .sort();
 
     const uiAndInfraOk =
-      /Online • v4\.(22|23)/.test(appSource) &&
+      /Online • v4\.(22|23(\.1)?)/.test(appSource) &&
       paletteSource.includes('act-fact-check') &&
       bubbleSource.includes('message.factVerification') &&
       fs.existsSync(path.join(__dirname, 'components/FactVerificationBadge.tsx')) &&
@@ -8080,7 +8080,7 @@ async function runAllTests() {
     const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const uiAndFilesOk =
-      appSource.includes('Online • v4.23') &&
+      /Online • v4\.23(\.1)?/.test(appSource) &&
       paletteSource.includes('act-knowledge-graph') &&
       fs.existsSync(path.join(__dirname, 'services/knowledgeGraphService.ts')) &&
       fs.existsSync(path.join(__dirname, 'components/KnowledgeGraphModal.tsx'));
@@ -8104,8 +8104,75 @@ async function runAllTests() {
     });
   }
 
+  // TEST 138: Test_Day27_Table_NormalizedColumns_And_Widths (Hotfix v4.23.1)
+  {
+    const richMdMod = loadTsModule(path.join(__dirname, 'components/RichMarkdownView.tsx'));
+
+    // 1. Kiểm tra normalizeMarkdownTable khi hàng thiếu/thừa ô so với header
+    const normUneven = richMdMod.normalizeMarkdownTable(
+      ['Cổ phiếu', 'Ưu điểm'],
+      [
+        ['FPT', 'Tăng trưởng ổn định', 'Cạnh tranh cao'],
+        ['NVDA'],
+      ]
+    );
+    const normalizeOk =
+      normUneven.colCount === 3 &&
+      normUneven.headers.length === 3 &&
+      normUneven.rows.length === 2 &&
+      normUneven.rows.every((r) => r.length === 3) &&
+      normUneven.rows[1][1] === '' &&
+      normUneven.rows[1][2] === '';
+
+    // 2. Kiểm tra computeTableColumnWidths trên bảng 3 cột thực tế (Cổ phiếu / Ưu điểm / Nhược điểm)
+    const sampleHeaders = ['Cổ phiếu', 'Ưu điểm', 'Nhược điểm'];
+    const sampleRows = [
+      ['FPT', 'Tăng trưởng doanh thu từ dịch vụ công nghệ', 'Rủi ro từ cạnh tranh trong ngành công nghệ'],
+      ['NVDA', 'Dẫn đầu trong sản xuất chip AI', 'Biến động giá cổ phiếu do lãi suất và chính sách Fed'],
+    ];
+    const widthInfo = richMdMod.computeTableColumnWidths(sampleHeaders, sampleRows);
+    const pcts = widthInfo.percentages || [];
+    const pctSum = pcts.reduce((a, b) => a + b, 0);
+    const allValidNums =
+      pcts.length === 3 &&
+      pcts.every((v) => typeof v === 'number' && Number.isFinite(v) && v > 0) &&
+      widthInfo.nativeWidths.length === 3 &&
+      widthInfo.nativeWidths[0] >= 84;
+    const shortColOk = pcts[0] >= 15 && pcts[0] <= 24;
+    const longColsBalanced =
+      pcts[1] >= 30 && pcts[2] >= 30 && Math.abs(pcts[1] - pcts[2]) <= 12;
+
+    const appSrcHotfix = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
+    const richSrcHotfix = fs.readFileSync(path.join(__dirname, 'components/RichMarkdownView.tsx'), 'utf8');
+    const bubbleSrcHotfix = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
+    const versionAndDomOk =
+      appSrcHotfix.includes('Online • v4.23.1') &&
+      richSrcHotfix.includes('<table') &&
+      richSrcHotfix.includes('<colgroup>') &&
+      bubbleSrcHotfix.includes('normalizeMarkdownTable') &&
+      bubbleSrcHotfix.includes('computeTableColumnWidths');
+
+    const passed = normalizeOk && allValidNums && pctSum === 100 && shortColOk && longColsBalanced && versionAndDomOk;
+    results.push({
+      name: 'Test_Day27_Table_NormalizedColumns_And_Widths',
+      input: 'normalizeMarkdownTable (uneven rows) + computeTableColumnWidths([Cổ phiếu, Ưu điểm, Nhược điểm]) + semantic HTML table (v4.23.1)',
+      mode: 'DAY27_1_TABLE_ALIGNMENT_HOTFIX',
+      output: [
+        `normCols=${normUneven.colCount} (hdr=${normUneven.headers.length}, rows=${normUneven.rows.map((r) => r.length).join('/')})`,
+        `percentages=${JSON.stringify(pcts)} (sum=${pctSum}%)`,
+        `nativeWidths=${JSON.stringify(widthInfo.nativeWidths)}`,
+        `versionAndDomOk=${versionAndDomOk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Chuẩn hóa đều ${normUneven.colCount} cột, tỷ lệ chiều rộng ${JSON.stringify(pcts)} (tổng ${pctSum}%, cột ngắn ${pcts[0]}% trong 15–24%, 2 cột dài cân đối), bảng HTML ngữ nghĩa & Online • v4.23.1 sẵn sàng`
+        : 'Thất bại: Lỗi chuẩn hóa cột, tính tỷ lệ chiều rộng bảng hoặc thiếu v4.23.1',
+    });
+  }
+
 // ==================== BÁO CÁO BẢNG TỔNG KẾT VÀ GHI FILE JSON ====================
-console.log('\n📊 BẢNG ĐIỂM KIỂM THỬ 137 SCENARIOS (TOMORROW V4.23 — ONLINE • V4.23 — KNOWLEDGE GRAPH BUILDER):');
+console.log('\n📊 BẢNG ĐIỂM KIỂM THỬ 138 SCENARIOS (TOMORROW V4.23.1 — ONLINE • V4.23.1 — KNOWLEDGE GRAPH + ALIGNED TABLE HOTFIX):');
 console.log('-'.repeat(75));
 results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
@@ -8266,7 +8333,7 @@ day26Results.forEach((r, idx) => {
 });
 console.log('='.repeat(75));
 
-console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 27 (KNOWLEDGE GRAPH BUILDER — V4.23):');
+console.log('\n📊 BẢNG ĐIỂM 6 KỊCH BẢN NGÀY 27 & HOTFIX V4.23.1 (KNOWLEDGE GRAPH + ALIGNED TABLE):');
 console.log('='.repeat(75));
 const day27Results = results.slice(132);
 day27Results.forEach((r, idx) => {
@@ -8285,9 +8352,9 @@ console.log('='.repeat(75));
 
 // Ghi file training_results.json
 const reportData = {
-  version: 'v4.23',
+  version: 'v4.23.1',
   timestamp: new Date().toISOString(),
-  architecture: 'Tomorrow v4.23 — Day 27 (Local Personal Knowledge Graph Builder, Entity/Edge Extractor, Briefing Watchlist & News Relevance Sync, Semantic Recall 1-Hop Expansion, Ember Monochrome SVG Modal)',
+  architecture: 'Tomorrow v4.23.1 — Day 27 + Hotfix (Semantic Aligned HTML Table Renderer, Smart Column Widths, Zero Left/Right Clipping)',
   totalScore,
   maxScore,
   allPassed,

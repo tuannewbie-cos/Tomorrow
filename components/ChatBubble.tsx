@@ -3,14 +3,28 @@ import { View, Text, StyleSheet, Image, Pressable, useWindowDimensions, Platform
 import { ChatMessage } from '../types/chat';
 import { ThemeColors, DARK_THEME } from '../constants/theme';
 import { Globe, ExternalLink } from 'lucide-react-native';
-import { RichMarkdownView, copyToClipboard, formatCodeForDisplay, normalizeMarkdownFences, resolveChatLinkColor } from './RichMarkdownView';
+import {
+  RichMarkdownView,
+  copyToClipboard,
+  formatCodeForDisplay,
+  normalizeMarkdownFences,
+  resolveChatLinkColor,
+  normalizeMarkdownTable,
+  computeTableColumnWidths,
+} from './RichMarkdownView';
 import { MorningBriefingCard } from './MorningBriefingCard';
 import { MarketChartCard } from './MarketChartCard';
 import { StudentBudgetCard } from './StudentBudgetCard';
 import { FactVerificationBadge } from './FactVerificationBadge';
 import type { MorningBriefingPayload } from '../services/morningBriefingService';
 import type { ChartRange, MarketChartHudPayload } from '../services/technicalIndicatorService';
-export { formatCodeForDisplay, normalizeMarkdownFences, resolveChatLinkColor };
+export {
+  formatCodeForDisplay,
+  normalizeMarkdownFences,
+  resolveChatLinkColor,
+  normalizeMarkdownTable,
+  computeTableColumnWidths,
+};
 
 interface ChatBubbleProps {
   message: ChatMessage;
@@ -114,12 +128,20 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
   const hasBudgetCard = Boolean(isAI && message.budgetSummary);
   const isCodeOrTable = isAI && (hasCodeBlock || hasTable || hasBriefingCard || hasChartCard || hasBudgetCard);
   const codeTableBubbleStyle = isCodeOrTable
-    ? {
-        width: compact ? ('96%' as any) : (hasBriefingCard || hasChartCard || hasBudgetCard ? ('92%' as any) : ('88%' as any)),
-        maxWidth: compact ? ('98%' as any) : 740,
-        minWidth: compact ? 240 : 320,
-        alignSelf: 'flex-start' as const,
-      }
+    ? hasTable
+      ? {
+          width: compact ? ('96%' as any) : ('92%' as any),
+          maxWidth: compact ? ('98%' as any) : 760,
+          minWidth: 0,
+          alignSelf: 'flex-start' as const,
+          ...(Platform.OS === 'web' ? ({ boxSizing: 'border-box' } as any) : {}),
+        }
+      : {
+          width: compact ? ('96%' as any) : (hasBriefingCard || hasChartCard || hasBudgetCard ? ('92%' as any) : ('88%' as any)),
+          maxWidth: compact ? ('98%' as any) : 740,
+          minWidth: compact ? 240 : 320,
+          alignSelf: 'flex-start' as const,
+        }
     : {
         maxWidth: bubbleMaxWidth,
       };

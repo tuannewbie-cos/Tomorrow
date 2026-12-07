@@ -1390,8 +1390,181 @@ const CodeBlockView: React.FC<CodeBlockViewProps> = ({ language, code, lineCount
   );
 };
 
+export interface NormalizedMarkdownTable {
+  headers: string[];
+  rows: string[][];
+  colCount: number;
+}
+
+export interface ComputedTableColumnWidths {
+  percentages: number[];
+  nativeWidths: number[];
+  isShortColumn: boolean[];
+  colCount: number;
+}
+
+function stripMarkdownForWidthMeasure(cell: string): string {
+  return (cell || '')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/[*_`~]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 /**
- * Component Bảng Biểu Dữ Liệu Grid chuẩn Markdown kèm Nút Copy Bảng (TSV)
+ * Chuẩn hóa bảng Markdown trước khi render:
+ * - Đồng bộ số cột colCount = max(headers.length, ...rows.map(r => r.length))
+ * - Pad/cắt đủ colCount ô cho cả headers lẫn mọi hàng dữ liệu
+ */
+export function normalizeMarkdownTable(
+  headers: string[] = [],
+  rows: string[][] = []
+): NormalizedMarkdownTable {
+  const safeHeaders = Array.isArray(headers) ? headers.map((h) => String(h ?? '').trim()) : [];
+  const safeRows = Array.isArray(rows)
+    ? rows
+        .filter((r) => Array.isArray(r))
+        .map((r) => r.map((c) => String(c ?? '').trim()))
+    : [];
+
+  const maxRowCols = safeRows.reduce((max, r) => Math.max(max, r.length), 0);
+  const colCount = Math.max(safeHeaders.length, maxRowCols);
+
+  if (colCount === 0) {
+    return { headers: [], rows: [], colCount: 0 };
+  }
+
+  const normalizedHeaders: string[] = [];
+  for (let c = 0; c < colCount; c++) {
+    normalizedHeaders.push(safeHeaders[c] ?? '');
+  }
+
+  const normalizedRows: string[][] = safeRows.map((row) => {
+    const out: string[] = [];
+    for (let c = 0; c < colCount; c++) {
+      out.push(row[c] ?? '');
+    }
+    return out;
+  });
+
+  return {
+    headers: normalizedHeaders,
+    rows: normalizedRows,
+    colCount,
+  };
+}
+
+/**
+ * Tính tỷ lệ % chiều rộng thông minh cho từng cột (tổng luôn chính xác 100%)
+ * và mảng nativeWidths cố định dùng chung giữa header & các hàng trên Native.
+ * - Cột văn bản ngắn (avgLen <= 12 & maxLen <= 18, VD: Cổ phiếu, Mã, STT, Năm, P/E) giữ tỷ lệ gọn (15%–24% khi ghép cùng cột mô tả dài, minWidth 84px).
+ * - Các cột mô tả dài (Ưu điểm, Nhược điểm, Phân tích) chia đều phần chiều rộng còn lại.
+ */
+export function computeTableColumnWidths(
+  headers: string[] = [],
+  rows: string[][] = []
+): ComputedTableColumnWidths {
+  const normalized = normalizeMarkdownTable(headers, rows);
+  const { colCount } = normalized;
+
+  if (colCount === 0) {
+    return { percentages: [], nativeWidths: [], isShortColumn: [], colCount: 0 };
+  }
+  if (colCount === 1) {
+    return { percentages: [100], nativeWidths: [280], isShortColumn: [false], colCount: 1 };
+  }
+
+  const colStats = Array.from({ length: colCount }, (_, c) => {
+    const lengths: number[] = [];
+    const headerLen = stripMarkdownForWidthMeasure(normalized.headers[c]).length;
+    if (headerLen > 0) lengths.push(headerLen);
+    for (const row of normalized.rows) {
+      const cellLen = stripMarkdownForWidthMeasure(row[c]).length;
+      if (cellLen > 0) lengths.push(cellLen);
+    }
+    const maxLen = lengths.length > 0 ? Math.max(...lengths) : 1;
+    const avgLen =
+      lengths.length > 0 ? lengths.reduce((sum, v) => sum + v, 0) / lengths.length : 1;
+    const isShort = avgLen <= 12 && maxLen <= 18;
+    const weight = Math.max(2, Math.sqrt(Math.max(1, avgLen)) + 0.35 * Math.sqrt(Math.max(1, maxLen)));
+    return { avgLen, maxLen, isShort, weight };
+  });
+
+  const shortIndices = colStats.map((s, idx) => (s.isShort ? idx : -1)).filter((i) => i >= 0);
+  const longIndices = colStats.map((s, idx) => (!s.isShort ? idx : -1)).filter((i) => i >= 0);
+
+  const rawPct: number[] = new Array(colCount).fill(0);
+
+  if (shortIndices.length > 0 && longIndices.length > 0) {
+    // Mix of short columns + long description columns
+    const maxTotalShortPct = Math.min(52, shortIndices.length * 22);
+    const desiredShorts = shortIndices.map((idx) =>
+      Math.max(15, Math.min(22, Math.round(14 + colStats[idx].avgLen * 0.8)))
+    );
+    const desiredSum = desiredShorts.reduce((a, b) => a + b, 0);
+    const scale = desiredSum > maxTotalShortPct ? maxTotalShortPct / desiredSum : 1;
+
+    let assignedShortTotal = 0;
+    shortIndices.forEach((colIdx, pos) => {
+      const pct = Math.max(12, Math.round(desiredShorts[pos] * scale));
+      rawPct[colIdx] = pct;
+      assignedShortTotal += pct;
+    });
+
+    const remainingForLong = Math.max(longIndices.length * 15, 100 - assignedShortTotal);
+    const longWeightSum = longIndices.reduce((sum, idx) => sum + colStats[idx].weight, 0) || 1;
+    longIndices.forEach((colIdx) => {
+      rawPct[colIdx] = Math.max(
+        15,
+        Math.round((colStats[colIdx].weight / longWeightSum) * remainingForLong)
+      );
+    });
+  } else {
+    // All columns are similar length (all short or all long)
+    const totalWeight = colStats.reduce((sum, s) => sum + s.weight, 0) || colCount;
+    const minShare = Math.max(10, Math.floor(60 / colCount));
+    const maxShare = Math.min(60, Math.ceil(160 / colCount));
+    colStats.forEach((s, idx) => {
+      rawPct[idx] = Math.max(
+        minShare,
+        Math.min(maxShare, Math.round((s.weight / totalWeight) * 100))
+      );
+    });
+  }
+
+  // Exact normalization to sum === 100
+  const percentages = rawPct.map((v) => (Number.isFinite(v) && v > 0 ? Math.round(v) : Math.floor(100 / colCount)));
+  const currentSum = percentages.reduce((a, b) => a + b, 0);
+  if (currentSum !== 100) {
+    // Adjust the widest column (preferring a long column if available)
+    const adjustPool = longIndices.length > 0 ? longIndices : percentages.map((_, i) => i);
+    let widestIdx = adjustPool[0];
+    for (const idx of adjustPool) {
+      if (percentages[idx] > percentages[widestIdx]) {
+        widestIdx = idx;
+      }
+    }
+    percentages[widestIdx] = Math.max(10, percentages[widestIdx] + (100 - currentSum));
+  }
+
+  const nativeWidths = colStats.map((s) =>
+    s.isShort
+      ? Math.max(84, Math.min(124, Math.round(s.maxLen * 9 + 28)))
+      : Math.max(150, Math.min(260, Math.round(s.avgLen * 6.5 + 42)))
+  );
+
+  return {
+    percentages,
+    nativeWidths,
+    isShortColumn: colStats.map((s) => s.isShort),
+    colCount,
+  };
+}
+
+/**
+ * Component Bảng Biểu Dữ Liệu chuẩn Markdown kèm Nút Copy Bảng (TSV)
+ * - Web / macOS WKWebView: Semantic HTML <table> / <colgroup> / <thead> / <tbody> thẳng cột 100%, không cắt mép trái/phải
+ * - Native: Dùng chung mảng nativeWidths theo chỉ số cột cho header & mọi dòng
  */
 interface TableViewProps {
   headers: string[];
@@ -1404,11 +1577,17 @@ interface TableViewProps {
 const TableView: React.FC<TableViewProps> = ({ headers, rows, theme, renderInline, compact = false }) => {
   const [copied, setCopied] = useState(false);
 
+  const normalized = normalizeMarkdownTable(headers, rows);
+  const { percentages, nativeWidths, isShortColumn, colCount } = computeTableColumnWidths(
+    normalized.headers,
+    normalized.rows
+  );
+
   const handleCopyTable = async () => {
     // Chép dưới dạng TSV (Tab Separated Values) chuẩn để dán sang Excel / Google Sheets / Notion
     const tsvLines = [
-      headers.join('\t'),
-      ...rows.map((r) => r.join('\t')),
+      normalized.headers.join('\t'),
+      ...normalized.rows.map((r) => r.join('\t')),
     ].join('\n');
 
     const ok = await copyToClipboard(tsvLines);
@@ -1418,92 +1597,256 @@ const TableView: React.FC<TableViewProps> = ({ headers, rows, theme, renderInlin
     }
   };
 
+  if (colCount === 0) return null;
+
   const isDark = theme.mode === 'dark';
-  const tableBorderColor = isDark ? '#30363D' : '#E2E8F0';
-  const headerBg = isDark ? '#1E293B' : '#F1F5F9';
-  const headerTextColor = isDark ? '#F1F5F9' : '#0F172A';
-  const cellTextColor = isDark ? '#E2E8F0' : '#1E293B';
+  const outerBorderColor = isDark ? '#2A2A2E' : '#E5E7EB';
+  const gridBorderColor = isDark ? '#26262A' : '#ECEEF0';
+  const topBarBg = isDark ? '#18181B' : '#FAFAFB';
+  const headerBg = isDark ? '#1E1E22' : '#F7F8FA';
+  const rowBgEven = isDark ? '#141416' : '#FFFFFF';
+  const rowBgOdd = isDark ? '#18181C' : '#FCFCFD';
+  const headerTextColor = isDark ? '#F4F4F5' : '#111113';
+  const cellTextColor = isDark ? '#E4E4E7' : '#18181B';
+  const copyBtnBg = isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(17, 17, 19, 0.05)';
+  const copyBtnText = isDark ? '#A1A1AA' : '#52525B';
+
+  const cellPadding = compact ? '8px 10px' : '10px 12px';
+  const cellFontSize = compact ? 12.5 : 13.5;
 
   return (
-    <View style={[styles.tableWrapper, { borderColor: tableBorderColor }]}>
+    <View style={[styles.tableWrapper, { borderColor: outerBorderColor, backgroundColor: rowBgEven }]}>
       {/* Header bar nhỏ chứa nhãn Bảng và Nút Copy */}
-      <View style={[styles.tableTopBar, { backgroundColor: isDark ? '#161B22' : '#F8FAFC', borderColor: tableBorderColor }]}>
+      <View
+        style={[
+          styles.tableTopBar,
+          {
+            backgroundColor: topBarBg,
+            borderBottomColor: outerBorderColor,
+          },
+        ]}
+      >
         <Text style={[styles.tableLabel, { color: theme.textMuted }]}>BẢNG DỮ LIỆU</Text>
         <Pressable
           style={({ pressed }) => [
             styles.copyTableBtn,
+            { backgroundColor: copyBtnBg },
             pressed && { opacity: 0.75 },
             Platform.OS === 'web' && ({ cursor: 'pointer' } as any),
           ]}
           onPress={handleCopyTable}
           hitSlop={6}
         >
-          <Text style={[styles.copyTableText, copied && { color: '#10B981', fontWeight: '700' }]}>
+          <Text
+            style={[
+              styles.copyTableText,
+              { color: copied ? '#10B981' : copyBtnText },
+              copied && { fontWeight: '700' },
+            ]}
+          >
             {copied ? '✓ Đã chép bảng' : '📋 Copy bảng'}
           </Text>
         </Pressable>
       </View>
 
-      {/* Grid bảng cuộn ngang mượt mà */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={true} style={styles.tableScrollView}>
-        <View style={styles.tableGrid}>
-          {/* Header row */}
-          <View style={[styles.tableRow, { backgroundColor: headerBg }]}>
-            {headers.map((header, hIdx) => (
-              <View
-                key={`th-${hIdx}`}
-                style={[
-                  styles.tableHeaderCell,
-                  compact && { minWidth: 88, maxWidth: 150, paddingHorizontal: 8, paddingVertical: 6 },
-                  { borderRightColor: tableBorderColor },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.tableHeaderText,
-                    compact && { fontSize: 12.5 },
-                    { color: headerTextColor, flexShrink: 1, flexWrap: 'wrap' },
-                  ]}
-                >
-                  {renderInline ? renderInline(header.trim() || '—') : (header.trim() || '—')}
-                </Text>
-              </View>
-            ))}
-          </View>
-
-          {/* Data rows kèm zebra striping */}
-          {rows.map((row, rIdx) => {
-            const rowBg =
-              rIdx % 2 === 0
-                ? isDark ? '#0D1117' : '#FFFFFF'
-                : isDark ? '#161F30' : '#F8FAFC';
-            return (
-              <View key={`tr-${rIdx}`} style={[styles.tableRow, { backgroundColor: rowBg, borderTopColor: tableBorderColor }]}>
-                {row.map((cell, cIdx) => (
+      {Platform.OS === 'web' ? (
+        <div
+          style={{
+            width: '100%',
+            overflowX: 'auto',
+            WebkitOverflowScrolling: 'touch',
+            boxSizing: 'border-box',
+            display: 'block',
+            textAlign: 'left',
+          }}
+        >
+          <table
+            style={{
+              width: '100%',
+              minWidth: colCount >= 5 ? `${colCount * 130}px` : '100%',
+              borderCollapse: 'collapse',
+              tableLayout: colCount <= 4 ? 'fixed' : 'auto',
+              margin: 0,
+              boxSizing: 'border-box',
+            }}
+          >
+            {colCount <= 4 && (
+              <colgroup>
+                {percentages.map((pct, cIdx) => (
+                  <col
+                    key={`col-${cIdx}`}
+                    style={{
+                      width: `${pct}%`,
+                      minWidth: isShortColumn[cIdx] ? '84px' : undefined,
+                    }}
+                  />
+                ))}
+              </colgroup>
+            )}
+            <thead>
+              <tr style={{ backgroundColor: headerBg }}>
+                {normalized.headers.map((header, hIdx) => {
+                  const isLastCol = hIdx === colCount - 1;
+                  return (
+                    <th
+                      key={`th-${hIdx}`}
+                      style={{
+                        padding: cellPadding,
+                        textAlign: 'left',
+                        verticalAlign: 'top',
+                        whiteSpace: 'normal',
+                        wordBreak: 'break-word',
+                        overflowWrap: 'anywhere',
+                        lineHeight: 1.5,
+                        boxSizing: 'border-box',
+                        fontSize: `${cellFontSize}px`,
+                        fontWeight: 700,
+                        color: headerTextColor,
+                        minWidth: isShortColumn[hIdx] ? '84px' : undefined,
+                        borderRight: isLastCol ? 'none' : `1px solid ${gridBorderColor}`,
+                        borderBottom: `1px solid ${gridBorderColor}`,
+                      }}
+                    >
+                      <Text
+                        style={[
+                          styles.tableHeaderText,
+                          compact && { fontSize: 12.5 },
+                          { color: headerTextColor, textAlign: 'left' },
+                        ]}
+                      >
+                        {renderInline ? renderInline(header || '—') : (header || '—')}
+                      </Text>
+                    </th>
+                  );
+                })}
+              </tr>
+            </thead>
+            <tbody>
+              {normalized.rows.map((row, rIdx) => {
+                const isLastRow = rIdx === normalized.rows.length - 1;
+                const rowBg = rIdx % 2 === 0 ? rowBgEven : rowBgOdd;
+                return (
+                  <tr key={`tr-${rIdx}`} style={{ backgroundColor: rowBg }}>
+                    {row.map((cell, cIdx) => {
+                      const isLastCol = cIdx === colCount - 1;
+                      return (
+                        <td
+                          key={`td-${rIdx}-${cIdx}`}
+                          style={{
+                            padding: cellPadding,
+                            textAlign: 'left',
+                            verticalAlign: 'top',
+                            whiteSpace: 'normal',
+                            wordBreak: 'break-word',
+                            overflowWrap: 'anywhere',
+                            lineHeight: 1.5,
+                            boxSizing: 'border-box',
+                            fontSize: `${cellFontSize}px`,
+                            color: cellTextColor,
+                            minWidth: isShortColumn[cIdx] ? '84px' : undefined,
+                            borderRight: isLastCol ? 'none' : `1px solid ${gridBorderColor}`,
+                            borderBottom: isLastRow ? 'none' : `1px solid ${gridBorderColor}`,
+                          }}
+                        >
+                          <Text
+                            style={[
+                              styles.tableCellText,
+                              compact && { fontSize: 12.5, lineHeight: 19 },
+                              { color: cellTextColor, textAlign: 'left' },
+                            ]}
+                          >
+                            {renderInline ? renderInline(cell || '—') : (cell || '—')}
+                          </Text>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        /* Native fallback: dùng chung mảng nativeWidths cố định theo chỉ số cột */
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={true}
+          style={styles.tableScrollView}
+          contentContainerStyle={styles.tableNativeScrollContent}
+        >
+          <View style={styles.tableGrid}>
+            {/* Header row */}
+            <View style={[styles.tableRow, { backgroundColor: headerBg, borderTopWidth: 0 }]}>
+              {normalized.headers.map((header, hIdx) => {
+                const isLastCol = hIdx === colCount - 1;
+                return (
                   <View
-                    key={`td-${rIdx}-${cIdx}`}
+                    key={`th-${hIdx}`}
                     style={[
-                      styles.tableCell,
-                      compact && { minWidth: 88, maxWidth: 150, paddingHorizontal: 8, paddingVertical: 6 },
-                      { borderRightColor: tableBorderColor },
+                      styles.tableHeaderCell,
+                      {
+                        width: nativeWidths[hIdx],
+                        borderRightWidth: isLastCol ? 0 : 1,
+                        borderRightColor: gridBorderColor,
+                      },
+                      compact && { paddingHorizontal: 10, paddingVertical: 8 },
                     ]}
                   >
                     <Text
                       style={[
-                        styles.tableCellText,
-                        compact && { fontSize: 12.5, lineHeight: 18 },
-                        { color: cellTextColor, flexShrink: 1, flexWrap: 'wrap' },
+                        styles.tableHeaderText,
+                        compact && { fontSize: 12.5 },
+                        { color: headerTextColor, flexShrink: 1, flexWrap: 'wrap', textAlign: 'left' },
                       ]}
                     >
-                      {renderInline ? renderInline(cell.trim() || '—') : (cell.trim() || '—')}
+                      {renderInline ? renderInline(header || '—') : (header || '—')}
                     </Text>
                   </View>
-                ))}
-              </View>
-            );
-          })}
-        </View>
-      </ScrollView>
+                );
+              })}
+            </View>
+
+            {/* Data rows */}
+            {normalized.rows.map((row, rIdx) => {
+              const rowBg = rIdx % 2 === 0 ? rowBgEven : rowBgOdd;
+              return (
+                <View
+                  key={`tr-${rIdx}`}
+                  style={[styles.tableRow, { backgroundColor: rowBg, borderTopColor: gridBorderColor }]}
+                >
+                  {row.map((cell, cIdx) => {
+                    const isLastCol = cIdx === colCount - 1;
+                    return (
+                      <View
+                        key={`td-${rIdx}-${cIdx}`}
+                        style={[
+                          styles.tableCell,
+                          {
+                            width: nativeWidths[cIdx],
+                            borderRightWidth: isLastCol ? 0 : 1,
+                            borderRightColor: gridBorderColor,
+                          },
+                          compact && { paddingHorizontal: 10, paddingVertical: 8 },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.tableCellText,
+                            compact && { fontSize: 12.5, lineHeight: 19 },
+                            { color: cellTextColor, flexShrink: 1, flexWrap: 'wrap', textAlign: 'left' },
+                          ]}
+                        >
+                          {renderInline ? renderInline(cell || '—') : (cell || '—')}
+                        </Text>
+                      </View>
+                    );
+                  })}
+                </View>
+              );
+            })}
+          </View>
+        </ScrollView>
+      )}
     </View>
   );
 };
@@ -2051,8 +2394,14 @@ const styles = StyleSheet.create({
   tableScrollView: {
     width: '100%',
   },
+  tableNativeScrollContent: {
+    flexGrow: 1,
+    justifyContent: 'flex-start',
+    alignItems: 'flex-start',
+  },
   tableGrid: {
     minWidth: '100%',
+    alignItems: 'flex-start',
   },
   tableRow: {
     flexDirection: 'row',
@@ -2060,26 +2409,27 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
   },
   tableHeaderCell: {
-    paddingHorizontal: 14,
-    paddingVertical: 9,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     borderRightWidth: 1,
-    minWidth: 110,
-    justifyContent: 'center',
+    minWidth: 84,
+    justifyContent: 'flex-start',
   },
   tableHeaderText: {
     fontSize: 13.5,
     fontWeight: '700',
+    lineHeight: 20,
   },
   tableCell: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     borderRightWidth: 1,
-    minWidth: 110,
-    justifyContent: 'center',
+    minWidth: 84,
+    justifyContent: 'flex-start',
   },
   tableCellText: {
     fontSize: 13.5,
-    lineHeight: 19,
+    lineHeight: 20,
   },
   mathBlockWrapper: {
     borderLeftWidth: 3.5,
