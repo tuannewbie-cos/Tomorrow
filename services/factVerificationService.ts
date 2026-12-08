@@ -119,6 +119,11 @@ const LOCAL_ENGINE_TAGS: Record<string, { title: string; domain: string; score: 
     domain: 'local:pdf-reader',
     score: 98,
   },
+  'local:red-team-stress-test': {
+    title: 'Red-Team Stress-Test Engine (Cục bộ)',
+    domain: 'local:red-team-stress-test',
+    score: 98,
+  },
 };
 
 const TIER_1_DOMAIN_SCORES: Record<string, number> = {

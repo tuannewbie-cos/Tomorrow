@@ -6,6 +6,7 @@ import type {
 } from '../services/studentBudgetService';
 import type { FactVerificationReport } from '../services/factVerificationService';
 import type { KnowledgeGraphState } from '../services/knowledgeGraphService';
+import type { RedTeamMessageMeta } from '../services/redTeamStrategyService';
 
 export interface EmotionData {
   emoji: string;
@@ -74,6 +75,7 @@ export interface ChatMessage {
   financialMeta?: FinancialAnalysisMeta;
   budgetSummary?: StudentBudgetMessagePayload;
   factVerification?: FactVerificationReport;
+  redTeamMeta?: RedTeamMessageMeta;
 }
 
 export interface StudySubject {

@@ -67,6 +67,12 @@ import { QuantCalculatorModal } from './components/QuantCalculatorModal';
 import { FinancialAnalyzerModal } from './components/FinancialAnalyzerModal';
 import { StudentBudgetModal } from './components/StudentBudgetModal';
 import { KnowledgeGraphModal } from './components/KnowledgeGraphModal';
+import { RedTeamModal } from './components/RedTeamModal';
+import {
+  detectRedTeamIntent,
+  type RedTeamMessageMeta,
+  type RedTeamOptions,
+} from './services/redTeamStrategyService';
 import type { KnowledgeGraphState } from './services/knowledgeGraphService';
 import type { FinancialAnalysisResult } from './services/financialStatementService';
 import {
@@ -197,6 +203,8 @@ interface ChatPaneViewProps {
   onUndoBudgetTransactions?: (sessionId: string, messageId: string, txIds: string[]) => void;
   onReverifyMessage?: (paneId: string, sessionId: string, messageId: string) => void;
   expandedFactCheckMsgId?: string | null;
+  onTightenRedTeamKillCriteria?: (paneId: string, meta: RedTeamMessageMeta) => void;
+  onReverseRedTeam?: (paneId: string, meta: RedTeamMessageMeta) => void;
   onScroll: (e: any) => void;
   onScrollDownPress: () => void;
   setFlatListRef: (r: FlatList<ChatMessage> | null) => void;
@@ -238,6 +246,8 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
   onUndoBudgetTransactions,
   onReverifyMessage,
   expandedFactCheckMsgId = null,
+  onTightenRedTeamKillCriteria,
+  onReverseRedTeam,
   statusText,
   isDropdownOpen,
   showScrollDown,
@@ -781,6 +791,16 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
                       : undefined
                   }
                   forceExpandFactCheck={expandedFactCheckMsgId === item.id}
+                  onTightenRedTeamKillCriteria={
+                    onTightenRedTeamKillCriteria
+                      ? (meta) => onTightenRedTeamKillCriteria(pane.id, meta)
+                      : undefined
+                  }
+                  onReverseRedTeam={
+                    onReverseRedTeam
+                      ? (meta) => onReverseRedTeam(pane.id, meta)
+                      : undefined
+                  }
                 />
               )}
               style={styles.flatListStyle}
@@ -905,6 +925,7 @@ export default function App() {
   const [isFinancialAnalyzerOpen, setIsFinancialAnalyzerOpen] = useState<boolean>(false);
   const [isStudentBudgetOpen, setIsStudentBudgetOpen] = useState<boolean>(false);
   const [isKnowledgeGraphModalOpen, setIsKnowledgeGraphModalOpen] = useState<boolean>(false);
+  const [isRedTeamModalOpen, setIsRedTeamModalOpen] = useState<boolean>(false);
   const [isBackupRestoreOpen, setIsBackupRestoreOpen] = useState<boolean>(false);
   const [expandedFactCheckMsgId, setExpandedFactCheckMsgId] = useState<string | null>(null);
 
@@ -1860,7 +1881,8 @@ export default function App() {
     briefingContextTagOverride?: string,
     precomputedFinancialResult?: FinancialAnalysisResult | null,
     chartContextTagOverride?: string,
-    budgetContextTagOverride?: string
+    budgetContextTagOverride?: string,
+    redTeamOptionsOverride?: RedTeamOptions
   ) => {
     const targetPaneId = paneId;
     const activeQuote = quotedSelection ?? quotedByPaneId[targetPaneId] ?? null;
@@ -2030,8 +2052,18 @@ export default function App() {
     });
 
     // Đặt trạng thái đang gõ/xử lý theo targetSessionId
+    const preRedTeamIntent = detectRedTeamIntent(text, {
+      forceRedTeam: redTeamOptionsOverride?.forceRedTeam,
+      forcedDomain: redTeamOptionsOverride?.forcedDomain,
+      psychMode: preDirective.intentMode,
+      hasMaskedSadness: preDirective.psych?.psychState === 'MASKED_SADNESS',
+    });
+    const isRedTeamTurn = Boolean(preRedTeamIntent.shouldActivate);
+
     setTypingSessionIds((prev) => ({ ...prev, [targetSessionId]: true }));
-    const initialStatus = chartIntentMatch
+    const initialStatus = isRedTeamTurn
+      ? '⚔️ Đang thu thập số liệu & phản biện 2 chiều...'
+      : chartIntentMatch
       ? `📈 Đang dựng biểu đồ HUD ${chartIntentMatch.symbol}...`
       : activePdf
       ? '📄 Đang phân tích tài liệu cục bộ...'
@@ -2096,6 +2128,7 @@ export default function App() {
         !briefingContextTagOverride &&
         !effectiveChartContextTag &&
         !precomputedFinancialResult &&
+        !redTeamOptionsOverride?.forceRedTeam &&
         !effectiveImage &&
         !activePdf &&
         !activeQuote &&
@@ -2171,11 +2204,12 @@ export default function App() {
         briefingContextTagOverride,
         precomputedFinancialResult,
         effectiveChartContextTag,
-        effectiveBudgetContextTag
+        effectiveBudgetContextTag,
+        redTeamOptionsOverride
       );
 
       const isDeepOrVision = Boolean(
-        effectiveImage || text.length > 80 || forceWebSearch || activeQuote || isDeepResearchTurn || activePdf || hasExplicitUrl
+        effectiveImage || text.length > 80 || forceWebSearch || activeQuote || isDeepResearchTurn || activePdf || hasExplicitUrl || isRedTeamTurn
       );
       const watchdogMs = isDeepOrVision ? 35000 : 15000;
       let watchdogTimeoutId: ReturnType<typeof setTimeout> | undefined;
@@ -2276,6 +2310,7 @@ export default function App() {
           budgetSummary: index === 0 ? inlineBudgetSummary : undefined,
           quantMeta: index === 0 ? aiResponse.quantMeta : undefined,
           financialMeta: index === 0 ? aiResponse.financialMeta : undefined,
+          redTeamMeta: index === 0 ? aiResponse.redTeamMeta : undefined,
           factVerification: isLastReply ? aiResponse.factVerification : undefined,
         };
 
@@ -3253,7 +3288,7 @@ export default function App() {
               <Text style={[styles.headerTitle, { color: themeMode === 'dark' ? '#FFFFFF' : '#09090B' }]}>Tomorrow</Text>
               <View style={[styles.liveBadge, { backgroundColor: theme.liveBadgeBg }]}>
                 <Dot size={18} color={theme.liveBadgeText} />
-                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.23.1</Text>
+                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.24</Text>
               </View>
             </View>
           </View>
@@ -3449,6 +3484,48 @@ export default function App() {
                       }
                     }}
                     expandedFactCheckMsgId={expandedFactCheckMsgId}
+                    onTightenRedTeamKillCriteria={(pId, meta) =>
+                      handleSendMessageInPane(
+                        pId,
+                        `Siết chặt điều kiện dừng (Kill Criteria) và đề xuất kế hoạch cắt lỗ/giảm rủi ro định lượng cho luận điểm: "${meta.thesis}"`,
+                        undefined,
+                        undefined,
+                        false,
+                        undefined,
+                        null,
+                        undefined,
+                        null,
+                        undefined,
+                        undefined,
+                        {
+                          forceRedTeam: true,
+                          forcedDomain: meta.domain,
+                          capitalVnd: meta.stressTest?.capitalVnd,
+                          leverageMultiple: meta.stressTest?.leverageMultiple,
+                        }
+                      )
+                    }
+                    onReverseRedTeam={(pId, meta) =>
+                      handleSendMessageInPane(
+                        pId,
+                        `/redteam Đảo chiều phản biện chính kết luận vừa đưa ra để kiểm tra điểm mù bậc 2 cho luận điểm: "${meta.thesis}"`,
+                        undefined,
+                        undefined,
+                        false,
+                        undefined,
+                        null,
+                        undefined,
+                        null,
+                        undefined,
+                        undefined,
+                        {
+                          forceRedTeam: true,
+                          forcedDomain: meta.domain,
+                          capitalVnd: meta.stressTest?.capitalVnd,
+                          leverageMultiple: meta.stressTest?.leverageMultiple,
+                        }
+                      )
+                    }
                     statusText={statusText}
                     isDropdownOpen={openDropdownPaneId === pane.id}
                     showScrollDown={!!scrollDownByPane[pane.id]}
@@ -3530,6 +3607,7 @@ export default function App() {
           onOpenFinancialAnalyzer={() => setIsFinancialAnalyzerOpen(true)}
           onOpenStudentBudget={() => setIsStudentBudgetOpen(true)}
           onOpenKnowledgeGraph={() => setIsKnowledgeGraphModalOpen(true)}
+          onOpenRedTeam={() => setIsRedTeamModalOpen(true)}
           onTriggerFactCheck={() => {
             setIsCommandPaletteOpen(false);
             const targetId = activePaneIdRef.current || panesRef.current[0]?.id || 'pane-1';
@@ -3673,6 +3751,34 @@ export default function App() {
               undefined,
               undefined,
               true
+            );
+          }}
+        />
+
+        {/* Modal Phản biện Chiến lược Red-Team 0-token Preview (Ngày 28) */}
+        <RedTeamModal
+          visible={isRedTeamModalOpen}
+          onClose={() => setIsRedTeamModalOpen(false)}
+          theme={theme}
+          themeMode={themeMode}
+          monthlyStudentBudgetVnd={
+            (userMemory.vault as StructuredMemoryVault | undefined)?.budgetTracker?.monthlyLimitVnd ||
+            userMemory.budgetTracker?.monthlyLimitVnd
+          }
+          onRunRedTeam={(thesisText, opts) => {
+            handleSendMessageInPane(
+              activePaneIdRef.current,
+              thesisText,
+              undefined,
+              undefined,
+              false,
+              undefined,
+              null,
+              undefined,
+              null,
+              undefined,
+              undefined,
+              opts
             );
           }}
         />

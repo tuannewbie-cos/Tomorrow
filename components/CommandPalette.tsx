@@ -37,6 +37,7 @@ import {
   Wallet,
   ShieldCheck,
   Network,
+  Swords,
 } from 'lucide-react-native';
 import { ChatSession, UserMemoryProfile } from '../types/chat';
 import { ThemeColors, ThemeMode } from '../constants/theme';
@@ -78,6 +79,7 @@ export interface CommandPaletteProps {
   onOpenStudentBudget?: () => void;
   onTriggerFactCheck?: () => void;
   onOpenKnowledgeGraph?: () => void;
+  onOpenRedTeam?: () => void;
   isSplitPanes?: boolean;
   theme: ThemeColors;
   themeMode: ThemeMode;
@@ -116,6 +118,7 @@ export interface PaletteItem {
     | 'student_budget'
     | 'fact_check'
     | 'knowledge_graph'
+    | 'red_team'
     | 'recall_turn';
   sessionId?: string;
   notebookId?: string;
@@ -203,6 +206,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onOpenStudentBudget,
   onTriggerFactCheck,
   onOpenKnowledgeGraph,
+  onOpenRedTeam,
   isSplitPanes = false,
   theme,
   themeMode,
@@ -456,6 +460,19 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         action: () => {
           onClose();
           onOpenKnowledgeGraph?.();
+        },
+      },
+      {
+        id: 'act-red-team',
+        type: 'action',
+        title: '⚔️ Phản biện Chiến lược (Red-Team Mode)',
+        subtitle: 'Mổ xẻ rủi ro 2 chiều, bắt thiên kiến & chạy Stress-Test định lượng cục bộ (0-token preview)',
+        badge: 'Red-Team',
+        iconType: 'red_team',
+        group: 'actions',
+        action: () => {
+          onClose();
+          onOpenRedTeam?.();
         },
       },
       {
@@ -794,6 +811,23 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         matchedActions.push(kgAction);
       }
     }
+    if (
+      'phản biện chiến lược red-team red team stress test thiên kiến fomo rủi ro quyết định'.includes(q) ||
+      'redteam'.includes(q) ||
+      'red-team'.includes(q) ||
+      'red team'.includes(q) ||
+      'phan bien'.includes(q) ||
+      'phản biện'.includes(q) ||
+      'stress'.includes(q) ||
+      'chien luoc'.includes(q) ||
+      'chiến lược'.includes(q) ||
+      'fomo'.includes(q)
+    ) {
+      const rtAction = quickActions.find((a) => a.id === 'act-red-team');
+      if (rtAction && !matchedActions.includes(rtAction)) {
+        matchedActions.push(rtAction);
+      }
+    }
 
     const matchedSessions: PaletteItem[] = [];
 
@@ -992,6 +1026,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         return <ShieldCheck size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'knowledge_graph':
         return <Network size={16} color={isSelected ? activeColor : theme.textPrimary} />;
+      case 'red_team':
+        return <Swords size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'recall_turn':
         return <Clock size={15} color={isSelected ? activeColor : theme.textSecondary} />;
       case 'session':

@@ -16,8 +16,10 @@ import { MorningBriefingCard } from './MorningBriefingCard';
 import { MarketChartCard } from './MarketChartCard';
 import { StudentBudgetCard } from './StudentBudgetCard';
 import { FactVerificationBadge } from './FactVerificationBadge';
+import { RedTeamStrategyCard } from './RedTeamStrategyCard';
 import type { MorningBriefingPayload } from '../services/morningBriefingService';
 import type { ChartRange, MarketChartHudPayload } from '../services/technicalIndicatorService';
+import type { RedTeamMessageMeta } from '../services/redTeamStrategyService';
 export {
   formatCodeForDisplay,
   normalizeMarkdownFences,
@@ -47,6 +49,8 @@ interface ChatBubbleProps {
   onUndoBudgetTransactions?: (messageId: string, txIds: string[]) => void;
   onReverifyMessage?: (messageId: string) => void;
   forceExpandFactCheck?: boolean;
+  onTightenRedTeamKillCriteria?: (meta: RedTeamMessageMeta) => void;
+  onReverseRedTeam?: (meta: RedTeamMessageMeta) => void;
 }
 
 const QUANT_CALCULATOR_LABELS: Record<string, string> = {
@@ -80,6 +84,8 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
   onUndoBudgetTransactions,
   onReverifyMessage,
   forceExpandFactCheck = false,
+  onTightenRedTeamKillCriteria,
+  onReverseRedTeam,
 }) => {
   const { width } = useWindowDimensions();
   const isDesktop = propIsDesktop ?? width >= 768;
@@ -126,7 +132,8 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
   const hasBriefingCard = Boolean(isAI && message.briefingPayload);
   const hasChartCard = Boolean(isAI && message.chartPayload);
   const hasBudgetCard = Boolean(isAI && message.budgetSummary);
-  const isCodeOrTable = isAI && (hasCodeBlock || hasTable || hasBriefingCard || hasChartCard || hasBudgetCard);
+  const hasRedTeamCard = Boolean(isAI && message.redTeamMeta);
+  const isCodeOrTable = isAI && (hasCodeBlock || hasTable || hasBriefingCard || hasChartCard || hasBudgetCard || hasRedTeamCard);
   const codeTableBubbleStyle = isCodeOrTable
     ? hasTable
       ? {
@@ -137,7 +144,7 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
           ...(Platform.OS === 'web' ? ({ boxSizing: 'border-box' } as any) : {}),
         }
       : {
-          width: compact ? ('96%' as any) : (hasBriefingCard || hasChartCard || hasBudgetCard ? ('92%' as any) : ('88%' as any)),
+          width: compact ? ('96%' as any) : (hasBriefingCard || hasChartCard || hasBudgetCard || hasRedTeamCard ? ('92%' as any) : ('88%' as any)),
           maxWidth: compact ? ('98%' as any) : 740,
           minWidth: compact ? 240 : 320,
           alignSelf: 'flex-start' as const,
@@ -323,6 +330,17 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
           </Text>
         ) : null}
 
+        {/* Thẻ Ma trận Phản biện Chiến lược Ember Monochrome (Ngày 28 — chỉ hiện khi có redTeamMeta) */}
+        {hasRedTeamCard && !hasBriefingCard && message.redTeamMeta ? (
+          <RedTeamStrategyCard
+            meta={message.redTeamMeta}
+            theme={theme}
+            compact={compact}
+            onTightenKillCriteria={onTightenRedTeamKillCriteria}
+            onReverseRedTeam={onReverseRedTeam}
+          />
+        ) : null}
+
         {/* Nội dung tin nhắn Rich Markdown (Code Blocks, Data Tables, Math, Headings, Links, Lists) */}
         {messageText && !hasBriefingCard ? (
           <RichMarkdownView
@@ -454,6 +472,7 @@ export const ChatBubble = React.memo(ChatBubbleBase, (prevProps, nextProps) => {
     prevProps.message.quantMeta === nextProps.message.quantMeta &&
     prevProps.message.financialMeta === nextProps.message.financialMeta &&
     prevProps.message.factVerification === nextProps.message.factVerification &&
+    prevProps.message.redTeamMeta === nextProps.message.redTeamMeta &&
     prevProps.forceExpandFactCheck === nextProps.forceExpandFactCheck &&
     prevProps.isRefreshingBriefing === nextProps.isRefreshingBriefing &&
     prevProps.isUpdatingChart === nextProps.isUpdatingChart &&

@@ -1,6 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ChatMessage, UserMemoryProfile, ChatSession, UserMemoryVault, StructuredMemoryVault } from '../types/chat';
+import type { RedTeamMessageMeta } from '../services/redTeamStrategyService';
 import { migrateAndNormalizeVault, DEFAULT_STRUCTURED_VAULT } from '../services/memoryVaultService';
+
+export type { ChatMessage, RedTeamMessageMeta };
 
 export const STORAGE_KEYS = {
   CHAT_SESSIONS: 'CHAT_SESSIONS_V2',

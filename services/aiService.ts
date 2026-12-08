@@ -149,6 +149,26 @@ import {
   fetchScienceReference,
   parseArxivAtomXml,
 } from './scienceReferenceService';
+import {
+  RedTeamDomain,
+  RedTeamTriggerMode,
+  CognitiveBiasCode,
+  CognitiveBiasFlag,
+  RedTeamScenarioRow,
+  RedTeamStressTest,
+  RedTeamIntentResult,
+  RedTeamMessageMeta,
+  RedTeamOptions,
+  RedTeamEvidenceBundle,
+  detectRedTeamIntent,
+  detectCognitiveBiases,
+  extractCapitalAndLeverage,
+  runLocalRedTeamStressTest,
+  gatherRedTeamRealEvidence,
+  buildRedTeamContextSlice,
+  extractRedTeamMessageMeta,
+  computeRecoveryNeededPct,
+} from './redTeamStrategyService';
 
 export {
   isPlaceholderOrNoiseTitle,
@@ -250,6 +270,14 @@ export {
   detectScienceReferenceQuery,
   fetchScienceReference,
   parseArxivAtomXml,
+  detectRedTeamIntent,
+  detectCognitiveBiases,
+  extractCapitalAndLeverage,
+  runLocalRedTeamStressTest,
+  gatherRedTeamRealEvidence,
+  buildRedTeamContextSlice,
+  extractRedTeamMessageMeta,
+  computeRecoveryNeededPct,
 };
 import { recordApiUsage, setOpenAICircuitBreakerState } from './quotaShield';
 
@@ -544,6 +572,7 @@ export interface AIResponsePayload {
   quantMeta?: QuantMessageMeta;
   financialMeta?: FinancialAnalysisMeta;
   factVerification?: FactVerificationReport;
+  redTeamMeta?: RedTeamMessageMeta;
   // Các trường tương thích ngược nếu module cũ có tham chiếu
   reply?: string;
   emotion?: EmotionData;
@@ -3758,7 +3787,8 @@ async function doSendMessageToTomorrow(
   briefingContextTag?: string,
   precomputedFinancialResult?: FinancialAnalysisResult | null,
   chartContextTag?: string,
-  budgetContextTag?: string
+  budgetContextTag?: string,
+  redTeamOptions?: RedTeamOptions
 ): Promise<AIResponsePayload> {
   if (externalSignal?.aborted) {
     return {
@@ -3921,6 +3951,7 @@ async function doSendMessageToTomorrow(
     // Chạy trước Web Search (bỏ qua nếu đang đọc PDF/URL, Briefing, Chart HUD, Student Budget, precomputed Financial hoặc câu quá ngắn)
     let quantPipelineResult: QuantPipelineResult | null = null;
     if (
+      !redTeamOptions?.forceRedTeam &&
       !precomputedFinancialResult &&
       !isDeepReaderTurn &&
       !attachedPdf &&
@@ -3943,7 +3974,7 @@ async function doSendMessageToTomorrow(
     let financialMeta: FinancialAnalysisMeta | undefined = undefined;
     let financialSources: WebSource[] = [];
 
-    if (!financialResult && !hasQuantContext && !hasBriefingContext && !hasChartContext && !hasBudgetContext) {
+    if (!redTeamOptions?.forceRedTeam && !financialResult && !hasQuantContext && !hasBriefingContext && !hasChartContext && !hasBudgetContext) {
       try {
         const sessionHasPdf = getSessionDocuments(effectiveSessionId).some((d) => d.kind === 'pdf');
         const finIntent = detectFinancialAnalysisIntent({
@@ -4003,7 +4034,24 @@ async function doSendMessageToTomorrow(
       /\b(tin tức mới|tin tuc moi|so sánh thị trường|so sanh thi truong|diễn biến mới nhất|dien bien moi nhat)\b/i.test(
         userText
       );
+    const preRedTeamCheck =
+      !hasQuantContext &&
+      !hasFinancialAnalysis &&
+      !hasBudgetContext &&
+      !hasChartContext &&
+      !hasBriefingContext &&
+      !isDeepReaderTurn
+        ? detectRedTeamIntent(userText, {
+            forceRedTeam: redTeamOptions?.forceRedTeam,
+            forcedDomain: redTeamOptions?.forcedDomain,
+            isBudgetEntry: hasBudgetContext,
+            isPureQuantCalc: hasQuantContext,
+          })
+        : null;
+    const likelyRedTeamTurn = Boolean(redTeamOptions?.forceRedTeam || preRedTeamCheck?.shouldActivate);
+
     const shouldSkipExternalWeb =
+      (likelyRedTeamTurn && !forceWebSearch) ||
       (isDeepReaderTurn && !deepRoute.alsoNeedsExternalWeb && !forceWebSearch) ||
       (hasQuantContext && !forceWebSearch) ||
       (hasChartContext && !forceWebSearch) ||
@@ -4089,6 +4137,47 @@ async function doSendMessageToTomorrow(
       webSearchContext.topic
     );
 
+    // 0E-RT. ĐỘNG CƠ PHẢN BIỆN CHIẾN LƯỢC (RED-TEAM STRATEGY MODE — Ngày 28 — v4.24)
+    const redTeamIntent = detectRedTeamIntent(userText, {
+      forceRedTeam: redTeamOptions?.forceRedTeam,
+      forcedDomain: redTeamOptions?.forcedDomain,
+      psychMode: directive.intentMode,
+      hasMaskedSadness: directive.psych?.psychState === 'MASKED_SADNESS',
+      isBudgetEntry: hasBudgetContext,
+      isPureQuantCalc: hasQuantContext,
+    });
+    const redTeamActive = Boolean(
+      redTeamIntent.shouldActivate &&
+        (redTeamOptions?.forceRedTeam ||
+          (!isDeepReaderTurn && !hasQuantContext && !hasFinancialAnalysis && !hasBudgetContext && !hasChartContext && !hasBriefingContext))
+    );
+    let redTeamEvidence: RedTeamEvidenceBundle | null = null;
+    let redTeamContextSlice = '';
+
+    if (redTeamActive) {
+      directive.intentMode = 'EXPERT_JARVIS';
+      directive.dynamicMaxTokens = Math.max(directive.dynamicMaxTokens, 2000);
+      directive.dynamicTimeout = Math.max(directive.dynamicTimeout || 25000, 32000);
+      directive.temperature = Math.min(directive.temperature ?? 0.3, 0.3);
+      if (
+        redTeamIntent.domain === 'INVESTMENT_ALLOCATION' ||
+        redTeamIntent.domain === 'PERSONAL_FINANCE_BUDGET'
+      ) {
+        directive.domain = 'FINANCE_QUANT';
+      }
+      try {
+        redTeamEvidence = await gatherRedTeamRealEvidence(redTeamIntent, userText, {
+          memoryVault: initialVault,
+          sessionId: effectiveSessionId,
+          capitalVndOverride: redTeamOptions?.capitalVnd,
+          leverageOverride: redTeamOptions?.leverageMultiple,
+        });
+        redTeamContextSlice = buildRedTeamContextSlice(redTeamIntent, redTeamEvidence, 2200);
+      } catch (rtErr: any) {
+        console.warn('[RedTeam] Lỗi thu thập bằng chứng đa nguồn:', rtErr?.message || rtErr);
+      }
+    }
+
     if (quotedMatch) {
       directive.dynamicMaxTokens = Math.max(directive.dynamicMaxTokens, 1600);
       if (directive.intentMode === 'CASUAL_FRIEND' && (quotedMatch.matchedSource || directive.domain !== 'GENERAL')) {
@@ -4159,7 +4248,20 @@ async function doSendMessageToTomorrow(
       directive.domain = 'FINANCE_QUANT';
     }
 
-    const dualPersona = isDeepReaderTurn
+    const dualPersona = redTeamActive
+      ? resolveDualPersona({
+          intentMode: 'EXPERT_JARVIS',
+          expertDomain:
+            redTeamIntent.domain === 'INVESTMENT_ALLOCATION' ||
+            redTeamIntent.domain === 'PERSONAL_FINANCE_BUDGET'
+              ? 'FINANCE_QUANT'
+              : directive.domain || 'GENERAL',
+          psychProfile: directive.psych,
+          chrono,
+          hasImage,
+          userText,
+        })
+      : isDeepReaderTurn
       ? resolveDualPersona({
           intentMode: 'WEB_INTEL',
           expertDomain: hasFinancialAnalysis ? 'FINANCE_QUANT' : directive.domain || 'GENERAL',
@@ -4266,8 +4368,15 @@ async function doSendMessageToTomorrow(
     const playbookTag = dualPersona.domainPlaybook ? `${dualPersona.domainPlaybook}\n\n` : '';
 
     // 0F. LỚP KIỂM CHỨNG SỰ THẬT & CẦU NỐI TRA CỨU KHOA HỌC 0-PHÍ (Ngày 26 — v4.22)
+    const hasRedTeamFinanceOrEvidence = Boolean(
+      redTeamActive &&
+        (redTeamIntent.domain === 'INVESTMENT_ALLOCATION' ||
+          redTeamIntent.domain === 'PERSONAL_FINANCE_BUDGET' ||
+          Boolean(redTeamEvidence?.stressTest?.capitalVnd) ||
+          Boolean(redTeamEvidence && redTeamEvidence.sources.length > 0))
+    );
     const hasLocalFinanceEngine = Boolean(
-      hasQuantContext || hasFinancialAnalysis || hasChartContext || hasBudgetContext
+      hasQuantContext || hasFinancialAnalysis || hasChartContext || hasBudgetContext || hasRedTeamFinanceOrEvidence
     );
     let verificationScope = classifyVerificationScope({
       userMessage: userText,
@@ -4275,9 +4384,9 @@ async function doSendMessageToTomorrow(
       expertDomain: directive.domain,
       intentMode: directive.intentMode,
       hasLocalFinanceEngine,
-      hasLiveMarketData: isLiveMarketData,
+      hasLiveMarketData: isLiveMarketData || Boolean(redTeamEvidence && redTeamEvidence.marketSnapshots.length > 0),
       hasPdfContext: isDeepReaderTurn,
-      hasWebResearch: Boolean(webSearchContext.searched),
+      hasWebResearch: Boolean(webSearchContext.searched) || Boolean(redTeamEvidence && redTeamEvidence.sources.length > 0),
       hasScienceContext: false,
     });
 
@@ -4378,6 +4487,30 @@ async function doSendMessageToTomorrow(
         verificationRawSources.push(...webSearchContext.sources);
       }
     }
+    if (redTeamActive && redTeamEvidence) {
+      if (redTeamContextSlice) {
+        verificationEvidenceParts.push(redTeamContextSlice);
+      }
+      verificationRawSources.push({
+        engineTag: 'local:red-team-stress-test',
+        title: 'Red-Team Stress-Test Engine (Cục bộ)',
+      });
+      if (redTeamEvidence.sources.length > 0) {
+        verificationRawSources.push(...redTeamEvidence.sources);
+      }
+    }
+    if (redTeamActive && redTeamEvidence) {
+      if (redTeamContextSlice) {
+        verificationEvidenceParts.push(redTeamContextSlice);
+      }
+      verificationRawSources.push({
+        engineTag: 'local:red-team-stress-test',
+        title: 'Red-Team Stress-Test Engine (Cục bộ)',
+      });
+      if (redTeamEvidence.sources.length > 0) {
+        verificationRawSources.push(...redTeamEvidence.sources);
+      }
+    }
     if (scienceRefBundle.ok) {
       if (scienceRefBundle.evidenceText) {
         verificationEvidenceParts.push(scienceRefBundle.evidenceText);
@@ -4454,8 +4587,12 @@ async function doSendMessageToTomorrow(
       hasBudgetContext && effectiveBudgetTag
         ? `${effectiveBudgetTag}\n[BUDGET_RULE: Trả lời ngắn gọn, tự nhiên trong ĐÚNG 1 bong bóng sạch sẽ (mảng "replies" có đúng 1 phần tử). Bám chính xác 100% từng con số trong [STUDENT_BUDGET_CONTEXT], khen hoặc nhắc khéo nhịp tiêu đúng trọng tâm, tuyệt đối không bịa thêm số liệu.]\n\n`
         : '';
+    const redTeamPrefix =
+      redTeamActive && redTeamContextSlice
+        ? `${redTeamContextSlice}\n[RED_TEAM_RULE: Trả lời trọn vẹn trong ĐÚNG 1 bong bóng sạch sẽ (mảng "replies" có đúng 1 phần tử). Giữ chính xác tuyệt đối số liệu trong LOCAL_STRESS_TEST & REAL_DATA, tuân thủ đúng 5 tiêu đề Markdown ### 1..5.]\n\n`
+        : '';
 
-    let finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${briefingPrefix}${quantPrefix}${financialPrefix}${chartPrefix}${budgetPrefix}${sciencePrefix}${quotePrefix}${userText}\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
+    let finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${redTeamPrefix}${briefingPrefix}${quantPrefix}${financialPrefix}${chartPrefix}${budgetPrefix}${sciencePrefix}${quotePrefix}${userText}\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
     if (isDeepReaderTurn && deepReaderSlice.formattedContext) {
       const extraWebBlock =
         webSearchContext.searched && webSearchContext.formattedContext
@@ -4489,6 +4626,7 @@ async function doSendMessageToTomorrow(
         isDeepReaderTurn ||
         hasFinancialAnalysis ||
         hasChartContext ||
+        redTeamActive ||
         Boolean(attachedPdf));
 
     if (shouldLearnIntoGraph) {
@@ -4496,6 +4634,11 @@ async function doSendMessageToTomorrow(
         const explicitTickers: string[] = [];
         if (financialResult?.normalizedInput?.ticker) {
           explicitTickers.push(financialResult.normalizedInput.ticker);
+        }
+        if (redTeamActive && redTeamIntent.extractedTickers.length > 0) {
+          for (const sym of redTeamIntent.extractedTickers) {
+            if (!explicitTickers.includes(sym)) explicitTickers.push(sym);
+          }
         }
         const ingested = ingestInteractionToGraph(currentVault.knowledgeGraph, {
           userText,
@@ -4604,6 +4747,29 @@ async function doSendMessageToTomorrow(
     if (factVerificationDirective) {
       finalUserMessage += `\n\n${factVerificationDirective}`;
     }
+
+    const attachRedTeamMetadata = (targetPayload: AIResponsePayload) => {
+      if (!redTeamActive || !redTeamEvidence) return;
+      const combinedReply = (targetPayload.replies || []).join('\n').trim();
+      targetPayload.redTeamMeta = extractRedTeamMessageMeta(
+        combinedReply,
+        redTeamIntent,
+        redTeamEvidence
+      );
+      if (redTeamEvidence.sources.length > 0) {
+        const existing = Array.isArray(targetPayload.sources) ? targetPayload.sources : [];
+        const seen = new Set(existing.map((s) => (s?.url || '').toLowerCase().replace(/\/+$/, '')));
+        const merged = [...existing];
+        for (const s of redTeamEvidence.sources) {
+          const k = (s.url || '').toLowerCase().replace(/\/+$/, '');
+          if (k && !seen.has(k)) {
+            seen.add(k);
+            merged.push(s);
+          }
+        }
+        targetPayload.sources = merged.slice(0, 6);
+      }
+    };
 
     const attachFactVerificationReport = (
       targetPayload: AIResponsePayload,
@@ -4795,6 +4961,7 @@ async function doSendMessageToTomorrow(
           } else if (financialSources.length > 0) {
             parsed.sources = financialSources;
           }
+          attachRedTeamMetadata(parsed);
           attachFactVerificationReport(parsed);
           return parsed;
         }
@@ -4911,6 +5078,7 @@ async function doSendMessageToTomorrow(
           } else if (financialSources.length > 0) {
             parsed.sources = financialSources;
           }
+          attachRedTeamMetadata(parsed);
           attachFactVerificationReport(parsed, rawRes.groundingSources || []);
           return parsed;
         }
@@ -4967,6 +5135,7 @@ async function doSendMessageToTomorrow(
         ];
       }
     }
+    attachRedTeamMetadata(fallbackRes);
     attachFactVerificationReport(fallbackRes);
     return fallbackRes;
   } catch (error: any) {
@@ -5022,7 +5191,8 @@ export async function sendMessageToTomorrow(
   briefingContextTag?: string,
   precomputedFinancialResult?: FinancialAnalysisResult | null,
   chartContextTag?: string,
-  budgetContextTag?: string
+  budgetContextTag?: string,
+  redTeamOptions?: RedTeamOptions
 ): Promise<AIResponsePayload> {
   if (externalSignal?.aborted) {
     return {
@@ -5059,7 +5229,8 @@ export async function sendMessageToTomorrow(
       briefingContextTag,
       precomputedFinancialResult,
       chartContextTag,
-      budgetContextTag
+      budgetContextTag,
+      redTeamOptions
     );
   } finally {
     releaseAISlot();

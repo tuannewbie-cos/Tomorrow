@@ -5488,7 +5488,7 @@ async function runAllTests() {
 
     const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
-    const versionOk = /Online • v4\.(15|16(\.1)?|17|18|19|20|21|22|23(\.1)?)/.test(appSource);
+    const versionOk = /Online • v4\.(15|16(\.1)?|17|18|19|20|21|22|23(\.1)?|24)/.test(appSource);
     const paletteOk = paletteSource.includes('act-deep-research') && paletteSource.includes('onTriggerDeepResearch');
 
     const passed = prevAllPassed && budgetOk && functionCountOk && versionOk && paletteOk;
@@ -5795,7 +5795,7 @@ async function runAllTests() {
 
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(16(\.1)?|17|18|19|20|21|22|23(\.1)?)/.test(appSource) &&
+      /Online • v4\.(16(\.1)?|17|18|19|20|21|22|23(\.1)?|24)/.test(appSource) &&
       paletteSource.includes('act-pdf-reader') &&
       fs.existsSync(path.join(__dirname, 'public/pdf.worker.min.mjs'));
 
@@ -5853,7 +5853,7 @@ async function runAllTests() {
       extracted[0] === 'https://arxiv.org/abs/1706.03762' &&
       rawSample.includes(extracted[0]);
 
-    const versionHotfixOk = /Online • v4\.(16\.1|17|18|19|20|21|22|23(\.1)?)/.test(appSrc);
+    const versionHotfixOk = /Online • v4\.(16\.1|17|18|19|20|21|22|23(\.1)?|24)/.test(appSrc);
     const passed = contrastOk && preservesUrlInUserMsg && versionHotfixOk;
     results.push({
       name: 'Test_Day20_UserBubble_LinkContrast_And_Preservation',
@@ -6172,7 +6172,7 @@ async function runAllTests() {
     const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(17|18|19|20|21|22|23(\.1)?)/.test(appSource) &&
+      /Online • v4\.(17|18|19|20|21|22|23(\.1)?|24)/.test(appSource) &&
       paletteSource.includes('act-morning-briefing') &&
       fs.existsSync(path.join(__dirname, 'components/MorningBriefingCard.tsx'));
 
@@ -6485,7 +6485,7 @@ async function runAllTests() {
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(18|19|20|21|22|23(\.1)?)/.test(appSource) &&
+      /Online • v4\.(18|19|20|21|22|23(\.1)?|24)/.test(appSource) &&
       paletteSource.includes('act-quant-calculator') &&
       fs.existsSync(path.join(__dirname, 'components/QuantCalculatorModal.tsx')) &&
       bubbleSource.includes('message.quantMeta');
@@ -6802,7 +6802,7 @@ async function runAllTests() {
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(19|20|21|22|23(\.1)?)/.test(appSource) &&
+      /Online • v4\.(19|20|21|22|23(\.1)?|24)/.test(appSource) &&
       paletteSource.includes('act-financial-analyzer') &&
       fs.existsSync(path.join(__dirname, 'components/FinancialAnalyzerModal.tsx')) &&
       bubbleSource.includes('message.financialMeta');
@@ -7128,7 +7128,7 @@ async function runAllTests() {
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(20|21|22|23(\.1)?)/.test(appSource) &&
+      /Online • v4\.(20|21|22|23(\.1)?|24)/.test(appSource) &&
       paletteSource.includes('act-market-chart') &&
       fs.existsSync(path.join(__dirname, 'components/MarketChartCard.tsx')) &&
       bubbleSource.includes('message.chartPayload');
@@ -7448,7 +7448,7 @@ async function runAllTests() {
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(21|22|23(\.1)?)/.test(appSource) &&
+      /Online • v4\.(21|22|23(\.1)?|24)/.test(appSource) &&
       paletteSource.includes('act-student-budget') &&
       fs.existsSync(path.join(__dirname, 'components/StudentBudgetCard.tsx')) &&
       fs.existsSync(path.join(__dirname, 'components/StudentBudgetModal.tsx')) &&
@@ -7716,7 +7716,7 @@ async function runAllTests() {
       .sort();
 
     const uiAndInfraOk =
-      /Online • v4\.(22|23(\.1)?)/.test(appSource) &&
+      /Online • v4\.(22|23(\.1)?|24)/.test(appSource) &&
       paletteSource.includes('act-fact-check') &&
       bubbleSource.includes('message.factVerification') &&
       fs.existsSync(path.join(__dirname, 'components/FactVerificationBadge.tsx')) &&
@@ -8080,7 +8080,7 @@ async function runAllTests() {
     const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const uiAndFilesOk =
-      /Online • v4\.23(\.1)?/.test(appSource) &&
+      /Online • v4\.(23(\.1)?|24)/.test(appSource) &&
       paletteSource.includes('act-knowledge-graph') &&
       fs.existsSync(path.join(__dirname, 'services/knowledgeGraphService.ts')) &&
       fs.existsSync(path.join(__dirname, 'components/KnowledgeGraphModal.tsx'));
@@ -8146,7 +8146,7 @@ async function runAllTests() {
     const richSrcHotfix = fs.readFileSync(path.join(__dirname, 'components/RichMarkdownView.tsx'), 'utf8');
     const bubbleSrcHotfix = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const versionAndDomOk =
-      appSrcHotfix.includes('Online • v4.23.1') &&
+      /Online • v4\.(23\.1|24)/.test(appSrcHotfix) &&
       richSrcHotfix.includes('<table') &&
       richSrcHotfix.includes('<colgroup>') &&
       bubbleSrcHotfix.includes('normalizeMarkdownTable') &&
@@ -8171,8 +8171,360 @@ async function runAllTests() {
     });
   }
 
+  // ==================== BỘ KIỂM THỬ NGÀY 28: RED-TEAM STRATEGY MODE (V4.24 — 0-TOKEN) ====================
+  const redTeamSvc = loadTsModule(path.join(__dirname, 'services/redTeamStrategyService.ts'));
+
+  // TEST 139: Test_Day28_RedTeam_Intent_And_EmpathyGuard
+  {
+    const tExplicitPrefix = redTeamSvc.detectRedTeamIntent('/redteam ý tưởng app AI hỗ trợ sinh viên ôn thi');
+    const tExplicitPhrase = redTeamSvc.detectRedTeamIntent('phản biện kèo mua FPT giữ 2 năm');
+    const tAutoBalanced = redTeamSvc.detectRedTeamIntent('có nên all-in NVDA với 20tr không');
+
+    const bStop = redTeamSvc.detectRedTeamIntent('okk');
+    const bPing = redTeamSvc.detectRedTeamIntent('yo');
+    const bMasked = redTeamSvc.detectRedTeamIntent('ổn mà... nay mệt quá', { hasMaskedSadness: true });
+    const bBudget = redTeamSvc.detectRedTeamIntent('sáng ăn phở 35k');
+    const bPrice = redTeamSvc.detectRedTeamIntent('giá BTC hôm nay');
+
+    const activateOk =
+      tExplicitPrefix.shouldActivate === true &&
+      tExplicitPrefix.triggerMode === 'EXPLICIT_STRICT' &&
+      tExplicitPrefix.domain === 'PROJECT_STARTUP_CAREER' &&
+      !tExplicitPrefix.cleanedThesis.startsWith('/redteam') &&
+      tExplicitPhrase.shouldActivate === true &&
+      tExplicitPhrase.triggerMode === 'EXPLICIT_STRICT' &&
+      tExplicitPhrase.domain === 'INVESTMENT_ALLOCATION' &&
+      tExplicitPhrase.extractedTickers.includes('FPT') &&
+      tAutoBalanced.shouldActivate === true &&
+      tAutoBalanced.triggerMode === 'AUTO_BALANCED' &&
+      tAutoBalanced.domain === 'INVESTMENT_ALLOCATION' &&
+      tAutoBalanced.extractedTickers.includes('NVDA') &&
+      tAutoBalanced.extractedCapitalVnd === 20_000_000;
+
+    const guardOk =
+      bStop.shouldActivate === false &&
+      bPing.shouldActivate === false &&
+      bMasked.shouldActivate === false &&
+      bMasked.exclusionReason === 'EMPATHY_GUARD' &&
+      bBudget.shouldActivate === false &&
+      bBudget.exclusionReason === 'DEDICATED_TOOL_ROUTE' &&
+      bPrice.shouldActivate === false &&
+      bPrice.exclusionReason === 'DEDICATED_TOOL_ROUTE';
+
+    const passed = activateOk && guardOk;
+    results.push({
+      name: 'Test_Day28_RedTeam_Intent_And_EmpathyGuard',
+      input: 'Explicit /redteam & phản biện kèo + Auto all-in NVDA 20tr vs EmpathyGuard & Dedicated Tool Route',
+      mode: 'DAY28_RED_TEAM_INTENT',
+      output: [
+        `prefix=${tExplicitPrefix.shouldActivate}/${tExplicitPrefix.domain}`,
+        `phrase=${tExplicitPhrase.shouldActivate}/${tExplicitPhrase.domain}/${tExplicitPhrase.extractedTickers.join(',')}`,
+        `auto=${tAutoBalanced.shouldActivate}/${tAutoBalanced.domain}/cap=${tAutoBalanced.extractedCapitalVnd}`,
+        `guards=[stop:${bStop.shouldActivate},ping:${bPing.shouldActivate},masked:${bMasked.shouldActivate}/${bMasked.exclusionReason},budget:${bBudget.shouldActivate}/${bBudget.exclusionReason},price:${bPrice.shouldActivate}/${bPrice.exclusionReason}]`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Kích hoạt chuẩn 3/3 kịch bản Red-Team (EXPLICIT_STRICT & AUTO_BALANCED, đúng domain/ticker/vốn 20tr) và chặn 100% 5 ca loại trừ (STOP/PING/MASKED_SADNESS/Budget/Giá thuần)'
+        : 'Thất bại: Nhận diện Red-Team Intent hoặc EmpathyGuard/DedicatedRoute không đạt',
+    });
+  }
+
+  // TEST 140: Test_Day28_CognitiveBias_And_StressTest_Math
+  {
+    const biasesDiacritics = redTeamSvc.detectCognitiveBiases(
+      'Đang FOMO muốn all-in kèo này quá, lỡ ôm gồng lỗ từ trước nên dùng đòn bẩy x5 gỡ lại'
+    );
+    const biasesAscii = redTeamSvc.detectCognitiveBiases(
+      'so lo tau muon tat tay, lo mua dang gong lo nen dung don bay 5x cho ve bo'
+    );
+    const has3Diacritics =
+      biasesDiacritics.some((b) => b.code === 'FOMO_URGENCY') &&
+      biasesDiacritics.some((b) => b.code === 'SUNK_COST') &&
+      biasesDiacritics.some((b) => b.code === 'LEVERAGE_TRAP');
+    const has3Ascii =
+      biasesAscii.some((b) => b.code === 'FOMO_URGENCY') &&
+      biasesAscii.some((b) => b.code === 'SUNK_COST') &&
+      biasesAscii.some((b) => b.code === 'LEVERAGE_TRAP');
+
+    const rec50 = redTeamSvc.computeRecoveryNeededPct(-50);
+    const rec35 = redTeamSvc.computeRecoveryNeededPct(-35);
+    const stressNoLev = redTeamSvc.runLocalRedTeamStressTest({
+      domain: 'INVESTMENT_ALLOCATION',
+      capitalVnd: 12_000_000,
+      monthlyStudentBudgetVnd: 4_000_000,
+    });
+    const stressLev5 = redTeamSvc.runLocalRedTeamStressTest({
+      domain: 'INVESTMENT_ALLOCATION',
+      capitalVnd: 12_000_000,
+      leverageMultiple: 5,
+      monthlyStudentBudgetVnd: 4_000_000,
+    });
+    const stressProject = redTeamSvc.runLocalRedTeamStressTest({
+      domain: 'PROJECT_STARTUP_CAREER',
+      capitalVnd: 12_000_000,
+      monthlyStudentBudgetVnd: 4_000_000,
+    });
+
+    const worstInvest = stressNoLev.scenarios.find((s) => s.label === 'Kịch bản xấu');
+    const worstProj = stressProject.scenarios.find((s) => s.label === 'Kịch bản xấu');
+
+    const mathOk =
+      rec50 === 100 &&
+      rec35 === 53.8 &&
+      worstInvest?.returnPct === -35 &&
+      worstInvest?.recoveryNeededPct === 53.8 &&
+      worstProj?.returnPct === -50 &&
+      worstProj?.recoveryNeededPct === 100 &&
+      stressLev5.liquidationDropPct === 20 &&
+      stressNoLev.studentRunwayMonthsAtRisk === 3;
+
+    const passed = has3Diacritics && has3Ascii && mathOk;
+    results.push({
+      name: 'Test_Day28_CognitiveBias_And_StressTest_Math',
+      input: 'detectCognitiveBiases (có dấu & không dấu) + runLocalRedTeamStressTest (-50%->+100%, -35%->+53.8%, 5x->20%, runway 12tr/4tr=3)',
+      mode: 'DAY28_BIAS_AND_STRESS_MATH',
+      output: [
+        `biasesDia=${biasesDiacritics.map((b) => b.code).join(',')}`,
+        `biasesAscii=${biasesAscii.map((b) => b.code).join(',')}`,
+        `rec(-50)=${rec50}%, rec(-35)=${rec35}%, liq5x=${stressLev5.liquidationDropPct}%, runway=${stressNoLev.studentRunwayMonthsAtRisk}m`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Bắt chuẩn 3 nhóm thiên kiến (FOMO/SUNK_COST/LEVERAGE) cả có dấu & không dấu; Stress-Test chuẩn toán học (-50%->+100%, -35%->+53.8%, 5x->20% cháy TK, runway=3 tháng)`
+        : 'Thất bại: Lỗi phát hiện thiên kiến hoặc công thức Stress-Test định lượng',
+    });
+  }
+
+  // TEST 141: Test_Day28_ContextSlice_And_ReportParser
+  {
+    const intent = redTeamSvc.detectRedTeamIntent('Có nên all-in NVDA với 20tr dùng đòn bẩy x3 không');
+    const mockEvidence = {
+      marketSnapshots: [
+        {
+          symbol: 'NVDA',
+          name: 'NVIDIA Corp',
+          price: 138.5,
+          currency: 'USD',
+          changePct: -2.4,
+          source: 'Yahoo Finance',
+          sourceUrl: 'https://finance.yahoo.com/quote/NVDA',
+        },
+      ],
+      newsItems: [
+        {
+          title: 'NVIDIA mở rộng đơn hàng chip AI thế hệ mới',
+          source: 'Reuters',
+          url: 'https://www.reuters.com/technology/nvidia-ai-chip-demand',
+          polarity: 'POSITIVE',
+        },
+        {
+          title: 'Rủi ro siết kiểm soát xuất khẩu bán dẫn gây áp lực biên lợi nhuận',
+          source: 'Reuters',
+          url: 'https://www.reuters.com/technology/semiconductor-export-risks',
+          polarity: 'RISK',
+        },
+      ],
+      internalNotes: ['Ngân sách SV tháng 2026-12: hạn mức 4tr đ, đã chi 1.8tr đ (45%)'],
+      sources: [
+        {
+          title: 'NVDA — Yahoo Finance',
+          url: 'https://finance.yahoo.com/quote/NVDA',
+          source: 'Yahoo Finance',
+        },
+        {
+          title: 'Semiconductor export risks — Reuters',
+          url: 'https://www.reuters.com/technology/semiconductor-export-risks',
+          source: 'Reuters',
+        },
+      ],
+      stressTest: redTeamSvc.runLocalRedTeamStressTest({
+        domain: 'INVESTMENT_ALLOCATION',
+        capitalVnd: 20_000_000,
+        leverageMultiple: 3,
+        monthlyStudentBudgetVnd: 4_000_000,
+      }),
+      evidenceCount: 4,
+    };
+
+    const contextSlice = redTeamSvc.buildRedTeamContextSlice(intent, mockEvidence, 2200);
+    const sliceOk =
+      contextSlice.length > 200 &&
+      contextSlice.length <= 2200 &&
+      contextSlice.includes('[RED_TEAM_STRATEGY_CONTEXT:') &&
+      contextSlice.includes('LOCAL_STRESS_TEST=') &&
+      contextSlice.includes('NVDA: 138.5 USD') &&
+      contextSlice.includes('### 1.') &&
+      contextSlice.includes('### 2.') &&
+      contextSlice.includes('### 3.') &&
+      contextSlice.includes('### 4.') &&
+      contextSlice.includes('### 5.');
+
+    const sampleMarkdownReply = [
+      '### 1. Cơ hội & Luận điểm Ủng hộ mạnh nhất (Steelman)',
+      '- Nhu cầu hạ tầng GPU cho AI tiếp tục mở rộng mạnh với biên lợi nhuận dẫn đầu ngành.',
+      '- Hệ sinh thái phần mềm CUDA tạo rào cản chuyển đổi rất cao cho doanh nghiệp.',
+      '',
+      '### 2. Phản biện Đỏ & Lỗ hổng cốt lõi (Red-Team)',
+      '- Bạn đang vướng bẫy FOMO (all-in) và đòn bẩy x3, chỉ cần cổ phiếu giảm -33.3% là cháy toàn bộ 20tr đ.',
+      '- Rủi ro siết xuất khẩu chip và định giá kỳ vọng cao dễ gây điều chỉnh sâu ngắn hạn.',
+      '',
+      '### 3. Stress-Test Định lượng & Pre-Mortem',
+      '- Với đòn bẩy 3x trên vốn 20tr đ (tương đương 5 tháng sinh hoạt phí), kịch bản xấu chạm -100%.',
+      '',
+      '### 4. Điểm mù & Điều kiện Dừng (Kill Criteria)',
+      '- Tuyệt đối không dùng margin > 1x; cắt lỗ nếu danh mục giảm quá -12% hoặc tỷ trọng vượt 25% tài sản.',
+      '',
+      '### 5. Bước đi Bất đối xứng (Asymmetric Next Step)',
+      '- Chia nhỏ giải ngân tối đa 3–4tr đ không đòn bẩy trong 3 tháng để kiểm chứng chịu đựng biến động.',
+    ].join('\n');
+
+    const meta = redTeamSvc.extractRedTeamMessageMeta(sampleMarkdownReply, intent, mockEvidence);
+    const metaBytes = Buffer.byteLength(JSON.stringify(meta), 'utf8');
+    const parserOk =
+      meta.bullPoints.length >= 2 &&
+      meta.bearPoints.length >= 2 &&
+      Boolean(meta.killCriteria && meta.killCriteria.includes('-12%')) &&
+      meta.riskLevel === 'HIGH' &&
+      meta.evidenceCount === 4 &&
+      metaBytes <= 2048;
+
+    const passed = sliceOk && parserOk;
+    results.push({
+      name: 'Test_Day28_ContextSlice_And_ReportParser',
+      input: 'buildRedTeamContextSlice (<= 2200 chars, 5 headings) + extractRedTeamMessageMeta (<= 2048 bytes)',
+      mode: 'DAY28_SLICE_AND_PARSER',
+      output: [
+        `sliceLen=${contextSlice.length}<=2200`,
+        `bull=${meta.bullPoints.length}, bear=${meta.bearPoints.length}, risk=${meta.riskLevel}`,
+        `metaBytes=${metaBytes}<=2048`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Context slice nén gọn ${contextSlice.length}<=2200 ký tự đủ số liệu thực + Stress-Test + 5 mục; Parser tách chuẩn ${meta.bullPoints.length} bull / ${meta.bearPoints.length} bear / killCriteria / risk=${meta.riskLevel} (${metaBytes}B <= 2048B)`
+        : 'Thất bại: Lỗi độ dài context slice hoặc parser trích xuất RedTeamMessageMeta',
+    });
+  }
+
+  // TEST 142: Test_Day28_FactVerification_And_KG_Interop
+  {
+    const factSvc = loadTsModule(path.join(__dirname, 'services/factVerificationService.ts'));
+    const kgSvc = loadTsModule(path.join(__dirname, 'services/knowledgeGraphService.ts'));
+
+    const rtSources = [
+      { engineTag: 'local:red-team-stress-test', title: 'Red-Team Stress-Test Engine (Cục bộ)' },
+      { title: 'FPT.VN — Yahoo Finance', url: 'https://finance.yahoo.com/quote/FPT.VN', source: 'Yahoo Finance' },
+      { title: 'Vietnam Tech Outlook — Reuters', url: 'https://www.reuters.com/technology/vietnam-tech', source: 'Reuters' },
+    ];
+    const rtEvidenceText = 'LOCAL_STRESS_TEST: Vốn=20tr đ | Kịch bản xấu -35% [cần +53.8% hòa vốn] | FPT.VN: 132000 VND (+1.2%)';
+    const rtAssistantReply =
+      '### 1. Cơ hội\n- FPT.VN hiện ở mức 132000 VND (+1.2%), tăng trưởng dịch vụ AI ổn định.\n### 3. Stress-Test\n- Nếu giảm -35% trên vốn 20tr đ, cần tăng +53.8% để hòa vốn.';
+
+    const factReport = factSvc.verifyAssistantResponse({
+      scope: 'FINANCE',
+      userMessage: 'phản biện kèo mua FPT 20tr giữ 2 năm',
+      assistantText: rtAssistantReply,
+      evidenceText: rtEvidenceText,
+      sources: rtSources,
+      basisHint: 'LOCAL_COMPUTE',
+    });
+
+    const factOk =
+      factReport &&
+      (factReport.level === 'VERIFIED_HIGH' || factReport.level === 'VERIFIED_MEDIUM') &&
+      factReport.score >= 80 &&
+      factReport.sources.length >= 2;
+
+    const baseGraph = kgSvc.createEmptyKnowledgeGraph();
+    const kgIngest = kgSvc.ingestInteractionToGraph(baseGraph, {
+      userText: 'phản biện kèo phân bổ 20tr vào FPT và NVDA giữa sóng chip AI',
+      explicitTickers: ['FPT', 'NVDA'],
+      domain: 'FINANCE_QUANT',
+    });
+    const hasFptNode = kgIngest.graph.nodes.some((n) => n.id === 'ticker:FPT');
+    const hasNvdaNode = kgIngest.graph.nodes.some((n) => n.id === 'ticker:NVDA');
+    const kgOk = kgIngest.changed && hasFptNode && hasNvdaNode && kgIngest.graph.edges.length > 0;
+
+    const passed = factOk && kgOk;
+    results.push({
+      name: 'Test_Day28_FactVerification_And_KG_Interop',
+      input: 'Red-Team real sources -> factVerificationService (Day 26) + knowledgeGraphService (Day 27) interop',
+      mode: 'DAY28_FACT_AND_KG_INTEROP',
+      output: [
+        `fact=${factReport.level}/${factReport.score}%/sources=${factReport.sources.length}`,
+        `kgNodes=${kgIngest.graph.nodes.length}/edges=${kgIngest.graph.edges.length}/FPT=${hasFptNode}/NVDA=${hasNvdaNode}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Fact Verification hợp lệ (${factReport.level}, ${factReport.score}%, ${factReport.sources.length} nguồn) & tương thích trọn vẹn Knowledge Graph (${kgIngest.graph.nodes.length} nút, ${kgIngest.graph.edges.length} cạnh)`
+        : 'Thất bại: Lỗi tương thích giữa Red-Team với Fact Verification Layer (Ngày 26) hoặc Knowledge Graph (Ngày 27)',
+    });
+  }
+
+  // TEST 143: Test_Day28_PromptBudget_Storage_And_ServerlessSlots
+  {
+    const prevAllPassed = results.slice(0, results.length).every((r) => r.passed);
+    const words = (aiService.SYSTEM_INSTRUCTION || '').trim().split(/\s+/).filter(Boolean);
+    const wordCount = words.length;
+    const promptBudgetOk = wordCount > 0 && wordCount < 450;
+
+    const apiFiles = fs
+      .readdirSync(path.join(__dirname, 'api'))
+      .filter((f) => f.endsWith('.js') && !f.startsWith('_'))
+      .sort();
+    const coreSlotsPresent =
+      apiFiles.includes('proxy.js') &&
+      apiFiles.includes('search.js') &&
+      apiFiles.includes('news.js') &&
+      apiFiles.includes('market.js') &&
+      apiFiles.length === 5; // 0 new endpoints added in Day 28
+
+    const backupSrc = fs.readFileSync(path.join(__dirname, 'services/backupService.ts'), 'utf8');
+    const storageKeysOk =
+      backupSrc.includes('CHAT_SESSIONS_V2') &&
+      backupSrc.includes('USER_MEMORY_PROFILE_V1') &&
+      backupSrc.includes('TOMORROW_THEME_MODE') &&
+      backupSrc.includes('TOMORROW_QUOTA_STATS_V1') &&
+      backupSrc.includes('TOMORROW_NOTEBOOKS_V1');
+
+    const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
+    const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
+    const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
+    const uiAndFilesOk =
+      appSource.includes('Online • v4.24') &&
+      appSource.includes('RedTeamModal') &&
+      appSource.includes('⚔️ Đang thu thập số liệu & phản biện 2 chiều...') &&
+      paletteSource.includes('act-red-team') &&
+      bubbleSource.includes('RedTeamStrategyCard') &&
+      fs.existsSync(path.join(__dirname, 'services/redTeamStrategyService.ts')) &&
+      fs.existsSync(path.join(__dirname, 'components/RedTeamStrategyCard.tsx')) &&
+      fs.existsSync(path.join(__dirname, 'components/RedTeamModal.tsx'));
+
+    const passed = prevAllPassed && promptBudgetOk && coreSlotsPresent && storageKeysOk && uiAndFilesOk;
+    results.push({
+      name: 'Test_Day28_PromptBudget_Storage_And_ServerlessSlots',
+      input: 'Regression Day 8–27 + SYSTEM_INSTRUCTION < 450w + 5 AsyncStorage keys + 0 new ./api/ endpoints + Online • v4.24',
+      mode: 'DAY28_BUDGET_STORAGE_SLOTS',
+      output: [
+        `prevAllPassed=${prevAllPassed} (${results.length} tests)`,
+        `SYSTEM_INSTRUCTION=${wordCount}w (< 450)`,
+        `storageKeysOk=${storageKeysOk}`,
+        `apiFiles=${apiFiles.length}/12 (${apiFiles.join(',')})`,
+        `uiAndFilesOk=${uiAndFilesOk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Hồi quy ${results.length}/${results.length} PASS, SYSTEM_INSTRUCTION=${wordCount} từ (< 450), 5 khóa AsyncStorage bất biến, 0 endpoint mới trong ./api/ (${apiFiles.length}/12), Online • v4.24 & RedTeamStrategyCard/Modal sẵn sàng`
+        : 'Thất bại: Vi phạm hồi quy, ngân sách SYSTEM_INSTRUCTION, 5 khóa AsyncStorage, slot ./api/ hoặc thiếu UI v4.24',
+    });
+  }
+
 // ==================== BÁO CÁO BẢNG TỔNG KẾT VÀ GHI FILE JSON ====================
-console.log('\n📊 BẢNG ĐIỂM KIỂM THỬ 138 SCENARIOS (TOMORROW V4.23.1 — ONLINE • V4.23.1 — KNOWLEDGE GRAPH + ALIGNED TABLE HOTFIX):');
+console.log('\n📊 BẢNG ĐIỂM KIỂM THỬ 143 SCENARIOS (TOMORROW V4.24 — ONLINE • V4.24 — RED-TEAM STRATEGY MODE):');
 console.log('-'.repeat(75));
 results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
@@ -8335,10 +8687,20 @@ console.log('='.repeat(75));
 
 console.log('\n📊 BẢNG ĐIỂM 6 KỊCH BẢN NGÀY 27 & HOTFIX V4.23.1 (KNOWLEDGE GRAPH + ALIGNED TABLE):');
 console.log('='.repeat(75));
-const day27Results = results.slice(132);
+const day27Results = results.slice(132, 138);
 day27Results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
   console.log(`${icon} [DAY27  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
+  console.log(`   Chi tiết: ${r.details}`);
+});
+console.log('='.repeat(75));
+
+console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 28 (RED-TEAM STRATEGY MODE — V4.24):');
+console.log('='.repeat(75));
+const day28Results = results.slice(138);
+day28Results.forEach((r, idx) => {
+  const icon = r.passed ? '✅' : '❌';
+  console.log(`${icon} [DAY28  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
   console.log(`   Chi tiết: ${r.details}`);
 });
 console.log('='.repeat(75));
@@ -8352,9 +8714,9 @@ console.log('='.repeat(75));
 
 // Ghi file training_results.json
 const reportData = {
-  version: 'v4.23.1',
+  version: 'v4.24',
   timestamp: new Date().toISOString(),
-  architecture: 'Tomorrow v4.23.1 — Day 27 + Hotfix (Semantic Aligned HTML Table Renderer, Smart Column Widths, Zero Left/Right Clipping)',
+  architecture: 'Tomorrow v4.24 — Day 28 (Red-Team Strategy Mode: Cognitive Bias Detector, Local Stress-Test Math, Real-Evidence Gathering, Ember Matrix Card & Cmd+K Modal)',
   totalScore,
   maxScore,
   allPassed,
@@ -8375,6 +8737,7 @@ const reportData = {
   day25Scenarios: day25Results,
   day26Scenarios: day26Results,
   day27Scenarios: day27Results,
+  day28Scenarios: day28Results,
   liveEvaluations: liveEvaluations.length > 0 ? liveEvaluations : undefined,
 };
 
