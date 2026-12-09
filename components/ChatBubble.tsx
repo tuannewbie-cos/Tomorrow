@@ -17,6 +17,7 @@ import { MarketChartCard } from './MarketChartCard';
 import { StudentBudgetCard } from './StudentBudgetCard';
 import { FactVerificationBadge } from './FactVerificationBadge';
 import { RedTeamStrategyCard } from './RedTeamStrategyCard';
+import { PiiShieldNotice } from './PiiShieldNotice';
 import type { MorningBriefingPayload } from '../services/morningBriefingService';
 import type { ChartRange, MarketChartHudPayload } from '../services/technicalIndicatorService';
 import type { RedTeamMessageMeta } from '../services/redTeamStrategyService';
@@ -51,6 +52,7 @@ interface ChatBubbleProps {
   forceExpandFactCheck?: boolean;
   onTightenRedTeamKillCriteria?: (meta: RedTeamMessageMeta) => void;
   onReverseRedTeam?: (meta: RedTeamMessageMeta) => void;
+  onOpenPrivacyCache?: () => void;
 }
 
 const QUANT_CALCULATOR_LABELS: Record<string, string> = {
@@ -86,6 +88,7 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
   forceExpandFactCheck = false,
   onTightenRedTeamKillCriteria,
   onReverseRedTeam,
+  onOpenPrivacyCache,
 }) => {
   const { width } = useWindowDimensions();
   const isDesktop = propIsDesktop ?? width >= 768;
@@ -397,6 +400,16 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
         </View>
       </View>
 
+      {/* Thanh thông báo ẩn danh PII siêu mảnh đơn sắc Ember (Ngày 29 — chỉ hiện khi lượt chat có ẩn danh PII) */}
+      {message.piiShield && message.piiShield.totalMasked > 0 ? (
+        <PiiShieldNotice
+          piiShield={message.piiShield}
+          theme={theme}
+          compact={compact}
+          onOpenPrivacyModal={onOpenPrivacyCache}
+        />
+      ) : null}
+
       {/* Danh sách các thẻ Nguồn trích dẫn (Source Pills) khi có tra cứu Web */}
       {isAI && message.sources && message.sources.length > 0 && (
         <View style={[styles.sourcesContainer, { maxWidth: isDesktop ? 760 : '90%' }]}>
@@ -473,6 +486,7 @@ export const ChatBubble = React.memo(ChatBubbleBase, (prevProps, nextProps) => {
     prevProps.message.financialMeta === nextProps.message.financialMeta &&
     prevProps.message.factVerification === nextProps.message.factVerification &&
     prevProps.message.redTeamMeta === nextProps.message.redTeamMeta &&
+    prevProps.message.piiShield === nextProps.message.piiShield &&
     prevProps.forceExpandFactCheck === nextProps.forceExpandFactCheck &&
     prevProps.isRefreshingBriefing === nextProps.isRefreshingBriefing &&
     prevProps.isUpdatingChart === nextProps.isUpdatingChart &&

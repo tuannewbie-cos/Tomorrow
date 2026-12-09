@@ -214,6 +214,8 @@ export function updateProfileWithVault(
     moodHistory: normVault.moodHistory,
     ...(normVault.budgetTracker ? { budgetTracker: normVault.budgetTracker } : {}),
     ...(normVault.knowledgeGraph ? { knowledgeGraph: normVault.knowledgeGraph } : {}),
+    ...(normVault.privacySettings ? { privacySettings: normVault.privacySettings } : {}),
+    ...(normVault.knowledgeGraph ? { knowledgeGraph: normVault.knowledgeGraph } : {}),
     schemaVersion: 2,
     lastActiveDate: new Date().toISOString(),
   };

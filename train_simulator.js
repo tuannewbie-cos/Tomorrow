@@ -5488,7 +5488,7 @@ async function runAllTests() {
 
     const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
-    const versionOk = /Online • v4\.(15|16(\.1)?|17|18|19|20|21|22|23(\.1)?|24)/.test(appSource);
+    const versionOk = /Online • v4\.(15|16(\.1)?|17|18|19|20|21|22|23(\.1)?|24|25)/.test(appSource);
     const paletteOk = paletteSource.includes('act-deep-research') && paletteSource.includes('onTriggerDeepResearch');
 
     const passed = prevAllPassed && budgetOk && functionCountOk && versionOk && paletteOk;
@@ -5795,7 +5795,7 @@ async function runAllTests() {
 
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(16(\.1)?|17|18|19|20|21|22|23(\.1)?|24)/.test(appSource) &&
+      /Online • v4\.(16(\.1)?|17|18|19|20|21|22|23(\.1)?|24|25)/.test(appSource) &&
       paletteSource.includes('act-pdf-reader') &&
       fs.existsSync(path.join(__dirname, 'public/pdf.worker.min.mjs'));
 
@@ -5853,7 +5853,7 @@ async function runAllTests() {
       extracted[0] === 'https://arxiv.org/abs/1706.03762' &&
       rawSample.includes(extracted[0]);
 
-    const versionHotfixOk = /Online • v4\.(16\.1|17|18|19|20|21|22|23(\.1)?|24)/.test(appSrc);
+    const versionHotfixOk = /Online • v4\.(16\.1|17|18|19|20|21|22|23(\.1)?|24|25)/.test(appSrc);
     const passed = contrastOk && preservesUrlInUserMsg && versionHotfixOk;
     results.push({
       name: 'Test_Day20_UserBubble_LinkContrast_And_Preservation',
@@ -6172,7 +6172,7 @@ async function runAllTests() {
     const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(17|18|19|20|21|22|23(\.1)?|24)/.test(appSource) &&
+      /Online • v4\.(17|18|19|20|21|22|23(\.1)?|24|25)/.test(appSource) &&
       paletteSource.includes('act-morning-briefing') &&
       fs.existsSync(path.join(__dirname, 'components/MorningBriefingCard.tsx'));
 
@@ -6485,7 +6485,7 @@ async function runAllTests() {
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(18|19|20|21|22|23(\.1)?|24)/.test(appSource) &&
+      /Online • v4\.(18|19|20|21|22|23(\.1)?|24|25)/.test(appSource) &&
       paletteSource.includes('act-quant-calculator') &&
       fs.existsSync(path.join(__dirname, 'components/QuantCalculatorModal.tsx')) &&
       bubbleSource.includes('message.quantMeta');
@@ -6802,7 +6802,7 @@ async function runAllTests() {
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(19|20|21|22|23(\.1)?|24)/.test(appSource) &&
+      /Online • v4\.(19|20|21|22|23(\.1)?|24|25)/.test(appSource) &&
       paletteSource.includes('act-financial-analyzer') &&
       fs.existsSync(path.join(__dirname, 'components/FinancialAnalyzerModal.tsx')) &&
       bubbleSource.includes('message.financialMeta');
@@ -7128,7 +7128,7 @@ async function runAllTests() {
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(20|21|22|23(\.1)?|24)/.test(appSource) &&
+      /Online • v4\.(20|21|22|23(\.1)?|24|25)/.test(appSource) &&
       paletteSource.includes('act-market-chart') &&
       fs.existsSync(path.join(__dirname, 'components/MarketChartCard.tsx')) &&
       bubbleSource.includes('message.chartPayload');
@@ -7448,7 +7448,7 @@ async function runAllTests() {
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(21|22|23(\.1)?|24)/.test(appSource) &&
+      /Online • v4\.(21|22|23(\.1)?|24|25)/.test(appSource) &&
       paletteSource.includes('act-student-budget') &&
       fs.existsSync(path.join(__dirname, 'components/StudentBudgetCard.tsx')) &&
       fs.existsSync(path.join(__dirname, 'components/StudentBudgetModal.tsx')) &&
@@ -7716,7 +7716,7 @@ async function runAllTests() {
       .sort();
 
     const uiAndInfraOk =
-      /Online • v4\.(22|23(\.1)?|24)/.test(appSource) &&
+      /Online • v4\.(22|23(\.1)?|24|25)/.test(appSource) &&
       paletteSource.includes('act-fact-check') &&
       bubbleSource.includes('message.factVerification') &&
       fs.existsSync(path.join(__dirname, 'components/FactVerificationBadge.tsx')) &&
@@ -8080,7 +8080,7 @@ async function runAllTests() {
     const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const uiAndFilesOk =
-      /Online • v4\.(23(\.1)?|24)/.test(appSource) &&
+      /Online • v4\.(23(\.1)?|24|25)/.test(appSource) &&
       paletteSource.includes('act-knowledge-graph') &&
       fs.existsSync(path.join(__dirname, 'services/knowledgeGraphService.ts')) &&
       fs.existsSync(path.join(__dirname, 'components/KnowledgeGraphModal.tsx'));
@@ -8146,7 +8146,7 @@ async function runAllTests() {
     const richSrcHotfix = fs.readFileSync(path.join(__dirname, 'components/RichMarkdownView.tsx'), 'utf8');
     const bubbleSrcHotfix = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const versionAndDomOk =
-      /Online • v4\.(23\.1|24)/.test(appSrcHotfix) &&
+      /Online • v4\.(23\.1|24|25)/.test(appSrcHotfix) &&
       richSrcHotfix.includes('<table') &&
       richSrcHotfix.includes('<colgroup>') &&
       bubbleSrcHotfix.includes('normalizeMarkdownTable') &&
@@ -8494,7 +8494,7 @@ async function runAllTests() {
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const uiAndFilesOk =
-      appSource.includes('Online • v4.24') &&
+      /Online • v4\.(?:24|25|[2-9]\d)/.test(appSource) &&
       appSource.includes('RedTeamModal') &&
       appSource.includes('⚔️ Đang thu thập số liệu & phản biện 2 chiều...') &&
       paletteSource.includes('act-red-team') &&
@@ -8523,8 +8523,420 @@ async function runAllTests() {
     });
   }
 
+  // ==================== BỘ KIỂM THỬ NGÀY 29: SMART CACHE & LOCAL PII MASKER (V4.25) ====================
+  const piiSvc = loadTsModule(path.join(__dirname, 'services/piiMaskerService.ts'));
+  const smartCacheSvc = loadTsModule(path.join(__dirname, 'services/smartCacheService.ts'));
+  const serverCacheLib = await import('./api/_lib/cache.js');
+
+  // TEST 144: Test_Day29_PII_Masker_VN_Patterns_And_Secrets
+  {
+    const samplePhone1 = '0912.345.678';
+    const samplePhone2 = '+84 987 654 321';
+    const sampleCccd = '001203012345';
+    const sampleBank = '1023456789';
+    const sampleCard = '4111-1111-1111-1111';
+    const samplePass = 'Pass@2026';
+    const sampleOpenAi = 'sk-proj-TestDemoKey1234567890abcdef';
+    const sampleGemini = 'AIzaSyTestDemoKey1234567890abcdef12';
+    const sampleEmail = 'sv.demo@uni.edu.vn';
+
+    const inputText =
+      `Liên hệ ${samplePhone1} hoặc ${samplePhone2} (lặp lại ${samplePhone1}), ` +
+      `CCCD ${sampleCccd}, STK VCB ${sampleBank}, thẻ ${sampleCard}, ` +
+      `mật khẩu: ${samplePass}, key ${sampleOpenAi} và ${sampleGemini}, email ${sampleEmail}`;
+
+    const masked = piiSvc.maskPiiLocally(inputText);
+    const rawValues = [
+      samplePhone1,
+      samplePhone2,
+      sampleCccd,
+      sampleBank,
+      sampleCard,
+      samplePass,
+      sampleOpenAi,
+      sampleGemini,
+      sampleEmail,
+    ];
+    const noRawLeakedInMasked = rawValues.every((v) => !masked.maskedText.includes(v));
+    const summaryJoined = (masked.redactionSummary || []).join(' | ');
+    const noRawLeakedInSummary = rawValues.every((v) => !summaryJoined.includes(v));
+
+    // Deterministic tokenization check: repeated phone1 maps to same <<PII_PHONE_1>>
+    const phoneMatches = masked.maskedText.match(/<<PII_PHONE_1>>/g) || [];
+    const deterministicOk = phoneMatches.length === 2 && masked.maskedText.includes('<<PII_PHONE_2>>');
+    const categoriesOk =
+      (masked.countsByCategory.VN_PHONE || 0) >= 3 &&
+      (masked.countsByCategory.NATIONAL_ID || 0) >= 1 &&
+      (masked.countsByCategory.BANK_ACCOUNT || 0) >= 1 &&
+      (masked.countsByCategory.PAYMENT_CARD || 0) >= 1 &&
+      (masked.countsByCategory.PASSWORD || 0) >= 1 &&
+      (masked.countsByCategory.SECRET_KEY || 0) >= 2 &&
+      (masked.countsByCategory.EMAIL || 0) >= 1;
+
+    const passed =
+      masked.hadPii &&
+      noRawLeakedInMasked &&
+      noRawLeakedInSummary &&
+      deterministicOk &&
+      categoriesOk;
+
+    results.push({
+      name: 'Test_Day29_PII_Masker_VN_Patterns_And_Secrets',
+      input: 'VN phones, CCCD, STK VCB, Luhn card, password, OpenAI/Gemini keys, email + deterministic reuse',
+      mode: 'DAY29_PII_PATTERNS',
+      output: [
+        `totalMasked=${masked.totalMasked}`,
+        `noRawInMasked=${noRawLeakedInMasked}`,
+        `noRawInSummary=${noRawLeakedInSummary}`,
+        `deterministic=${deterministicOk}`,
+        `summary=${JSON.stringify(masked.redactionSummary)}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Ẩn danh chuẩn xác đủ 7 nhóm VN/Secret (${masked.totalMasked} lượt), tái sử dụng token nhất quán, 0 rò rỉ giá trị thật vào maskedText hay redactionSummary`
+        : 'Thất bại: Chưa bắt đủ nhóm PII Việt Nam/Secret hoặc rò rỉ giá trị gốc',
+    });
+  }
+
+  // TEST 145: Test_Day29_PII_FalsePositive_Guard_Finance_STEM
+  {
+    const safeFinanceStemText =
+      'Danh mục 15.000.000đ, chi tiêu 3tr5, cổ phiếu FPT giá 95.000 VND với P/E 14.5, ROE 22%, kế hoạch năm 2026, chạy server 127.0.0.1 độ phức tạp O(n^2) đọc tại https://vnexpress.net/tin-4812345.html';
+    const safeRes = piiSvc.maskPiiLocally(safeFinanceStemText);
+    const zeroFalsePositive = !safeRes.hadPii && safeRes.maskedText === safeFinanceStemText;
+
+    const urlWithSecret = 'Kiểm tra endpoint https://api.example.com/data?symbol=FPT&api_key=sk-test1234567890abcdef&lang=vi';
+    const urlSecretRes = piiSvc.maskPiiLocally(urlWithSecret);
+    const urlSecretMasked =
+      urlSecretRes.hadPii &&
+      !urlSecretRes.maskedText.includes('sk-test1234567890abcdef') &&
+      urlSecretRes.maskedText.includes('https://api.example.com/data?symbol=FPT&api_key=<<PII_KEY_1>>&lang=vi');
+
+    const passed = zeroFalsePositive && urlSecretMasked;
+    results.push({
+      name: 'Test_Day29_PII_FalsePositive_Guard_Finance_STEM',
+      input: 'Currency/STEM/VNExpress URL (0 false positive) + URL ?api_key= secret masking',
+      mode: 'DAY29_PII_FALSE_POSITIVE_GUARD',
+      output: [
+        `zeroFalsePositive=${zeroFalsePositive}`,
+        `urlSecretMasked=${urlSecretMasked}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Bảo toàn 100% tiền tệ VN/USD, FPT, P/E, ROE, 2026, 127.0.0.1, O(n^2) & link vnexpress.net; đồng thời che gọn ?api_key= trong URL mà không hỏng đường dẫn'
+        : 'Thất bại: Che nhầm số liệu Tài chính/STEM/URL báo hoặc bỏ sót ?api_key= trong URL',
+    });
+  }
+
+  // TEST 146: Test_Day29_PII_Rehydration_And_Memory_Block
+  {
+    const customSettings = {
+      enabled: true,
+      maskEmails: true,
+      rehydrateNonSecrets: true,
+      customTerms: ['DuAnMat'],
+    };
+    const rawMsg =
+      'Dự án DuAnMat dùng SĐT 0912.345.678, mật khẩu: SecretPass#99 và key sk-live-9876543210abcdefghij';
+    const maskRes = piiSvc.maskPiiLocally(rawMsg, customSettings);
+
+    const fakeAiReply =
+      'Đã ghi nhận <<PII_CUSTOM_1>> với liên hệ <<PII_PHONE_1>>; không lưu <<PII_PASS_1>> hay <<PII_KEY_1>>.';
+    const rehydrated = piiSvc.rehydratePiiReply(fakeAiReply, maskRes.tokenMap, customSettings);
+    const rehydrateOk =
+      rehydrated.includes('DuAnMat') &&
+      rehydrated.includes('0912.345.678') &&
+      !rehydrated.includes('SecretPass#99') &&
+      !rehydrated.includes('sk-live-9876543210abcdefghij') &&
+      rehydrated.includes('[Đã ẩn mật khẩu]') &&
+      rehydrated.includes('[Đã ẩn khóa bí mật]');
+
+    const sanitizedMem = piiSvc.sanitizeForMemoryStorage(
+      'Ghi chú: STK VCB 1023456789, CCCD 001203012345, mật khẩu: SecretPass#99, key sk-live-9876543210abcdefghij'
+    );
+    const memSanitizeOk =
+      !sanitizedMem.includes('1023456789') &&
+      !sanitizedMem.includes('001203012345') &&
+      !sanitizedMem.includes('SecretPass#99') &&
+      !sanitizedMem.includes('sk-live-9876543210abcdefghij');
+
+    const memVaultSvc = loadTsModule(path.join(__dirname, 'services/memoryVaultService.ts'));
+    const mergedVault = memVaultSvc.mergeMemoryIntoVault(
+      memVaultSvc.EMPTY_STRUCTURED_VAULT,
+      {
+        memory_note: 'Mật khẩu wifi là SecretPass#99 và key sk-live-9876543210abcdefghij',
+        userMessage: 'ghi nhớ mật khẩu: SecretPass#99',
+      }
+    );
+    const vaultJson = JSON.stringify(mergedVault);
+    const vaultCleanOk =
+      !vaultJson.includes('SecretPass#99') &&
+      !vaultJson.includes('sk-live-9876543210abcdefghij');
+
+    const passed = rehydrateOk && memSanitizeOk && vaultCleanOk;
+    results.push({
+      name: 'Test_Day29_PII_Rehydration_And_Memory_Block',
+      input: 'rehydratePiiReply (safe restore + keep secrets hidden) + sanitizeForMemoryStorage + mergeMemoryIntoVault',
+      mode: 'DAY29_PII_REHYDRATE_AND_MEMORY',
+      output: [
+        `rehydrateOk=${rehydrateOk}`,
+        `memSanitizeOk=${memSanitizeOk}`,
+        `vaultCleanOk=${vaultCleanOk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Khôi phục cục bộ chuẩn SĐT/từ khóa riêng, giữ kín tuyệt đối mật khẩu & API key ([Đã ẩn ...]), chặn 100% bí mật lọt vào USER_MEMORY_PROFILE_V1'
+        : 'Thất bại: Lỗi khôi phục cục bộ hoặc rò rỉ bí mật vào bộ nhớ dài hạn',
+    });
+  }
+
+  // TEST 147: Test_Day29_SmartCache_SWR_CanonicalKey_And_StaleFallback
+  {
+    smartCacheSvc.invalidateSmartCache();
+    smartCacheSvc.resetSmartCacheStats();
+    smartCacheSvc.resetSmartCacheLimits();
+
+    // 1. Canonical key test (client + server L2)
+    const k1 = smartCacheSvc.normalizeSmartCacheKey('market', '/api/market?symbols=FPT,BTC');
+    const k2 = smartCacheSvc.normalizeSmartCacheKey('market', '/api/market?symbols=btc, fpt');
+    const s1 = serverCacheLib.normalizeServerCacheKey('/api/market?category=stocks&symbols=FPT,BTC');
+    const s2 = serverCacheLib.normalizeServerCacheKey('/api/market?symbols=btc, fpt&category=stocks');
+    const canonicalOk = k1 === k2 && s1 === s2;
+
+    // 2. SWR lifecycle with deterministic clock: MISS -> FRESH_HIT -> STALE_HIT (bg revalidate) -> STALE_FALLBACK
+    let virtualNow = 1_000_000;
+    let fetchCalls = 0;
+    let shouldFail = false;
+
+    const r1 = await smartCacheSvc.fetchWithSmartCache({
+      namespace: 'market',
+      key: '/api/market?symbols=FPT,BTC',
+      freshMs: 60_000,
+      staleMs: 300_000,
+      nowProvider: () => virtualNow,
+      fetcher: async () => {
+        fetchCalls += 1;
+        return { ok: true, rev: fetchCalls };
+      },
+    });
+
+    // Fresh hit at +10s with differently formatted key
+    virtualNow += 10_000;
+    const r2 = await smartCacheSvc.fetchWithSmartCache({
+      namespace: 'market',
+      key: '/api/market?symbols=btc, fpt',
+      freshMs: 60_000,
+      staleMs: 300_000,
+      nowProvider: () => virtualNow,
+      fetcher: async () => {
+        fetchCalls += 1;
+        return { ok: true, rev: fetchCalls };
+      },
+    });
+
+    // Stale hit at +120s (between 60s freshMs and 300s staleMs) -> returns rev 1 immediately + triggers bg refresh to rev 2
+    virtualNow += 110_000;
+    const r3 = await smartCacheSvc.fetchWithSmartCache({
+      namespace: 'market',
+      key: '/api/market?symbols=FPT,BTC',
+      freshMs: 60_000,
+      staleMs: 300_000,
+      nowProvider: () => virtualNow,
+      fetcher: async () => {
+        fetchCalls += 1;
+        return { ok: true, rev: fetchCalls };
+      },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 15));
+
+    // After background revalidate completed, cache holds rev 2 fresh
+    const r3AfterBg = await smartCacheSvc.fetchWithSmartCache({
+      namespace: 'market',
+      key: '/api/market?symbols=FPT,BTC',
+      freshMs: 60_000,
+      staleMs: 300_000,
+      nowProvider: () => virtualNow,
+      fetcher: async () => {
+        fetchCalls += 1;
+        return { ok: true, rev: fetchCalls };
+      },
+    });
+
+    // Expired at +500s while upstream fails -> returns STALE_FALLBACK with rev 2
+    virtualNow += 500_000;
+    shouldFail = true;
+    const r4Fallback = await smartCacheSvc.fetchWithSmartCache({
+      namespace: 'market',
+      key: '/api/market?symbols=FPT,BTC',
+      freshMs: 60_000,
+      staleMs: 300_000,
+      nowProvider: () => virtualNow,
+      fetcher: async () => {
+        if (shouldFail) throw new Error('Simulated upstream 503');
+        return { ok: true, rev: 999 };
+      },
+    });
+
+    // 3. In-flight coalescing: 2 concurrent calls -> exactly 1 fetch
+    let coalescedFetches = 0;
+    const [c1, c2] = await Promise.all([
+      smartCacheSvc.fetchWithSmartCache({
+        namespace: 'news',
+        key: '/api/news?category=world',
+        fetcher: async () => {
+          coalescedFetches += 1;
+          await new Promise((resolve) => setTimeout(resolve, 25));
+          return { ok: true, items: ['headline-1'] };
+        },
+      }),
+      smartCacheSvc.fetchWithSmartCache({
+        namespace: 'news',
+        key: '/api/news?category=world',
+        fetcher: async () => {
+          coalescedFetches += 1;
+          await new Promise((resolve) => setTimeout(resolve, 25));
+          return { ok: true, items: ['headline-1'] };
+        },
+      }),
+    ]);
+    const coalescingOk = coalescedFetches === 1 && c1.ok && c2.ok;
+
+    // 4. LRU eviction when exceeding maxEntries
+    smartCacheSvc.invalidateSmartCache();
+    smartCacheSvc.configureSmartCacheLimits({ maxEntries: 3 });
+    for (let i = 1; i <= 4; i++) {
+      await smartCacheSvc.fetchWithSmartCache({
+        namespace: 'search',
+        key: `/api/search?q=item${i}`,
+        fetcher: async () => ({ ok: true, i }),
+      });
+    }
+    const lruSnap = smartCacheSvc.getSmartCacheSnapshot();
+    const lruOk = lruSnap.totalEntries === 3 && lruSnap.evictions >= 1;
+
+    // 5. Server L2 header check (X-Tomorrow-Cache-Age & CDN-Cache-Control stale-if-error)
+    const mockHdrs = {};
+    serverCacheLib.applyCacheHeaders(
+      { setHeader: (k, v) => { mockHdrs[k] = v; } },
+      'MARKET_LIVE',
+      'HIT',
+      42
+    );
+    const serverHeaderOk =
+      mockHdrs['X-Tomorrow-Cache-Age'] === '42' &&
+      String(mockHdrs['CDN-Cache-Control'] || '').includes('stale-if-error=');
+
+    smartCacheSvc.resetSmartCacheLimits();
+    smartCacheSvc.invalidateSmartCache();
+    smartCacheSvc.resetSmartCacheStats();
+
+    const swrOk =
+      r1.cacheStatus === 'MISS' &&
+      r2.cacheStatus === 'FRESH_HIT' &&
+      r3.cacheStatus === 'STALE_HIT' &&
+      r3.data?.rev === 1 &&
+      r3AfterBg.cacheStatus === 'FRESH_HIT' &&
+      r3AfterBg.data?.rev === 2 &&
+      r4Fallback.ok &&
+      r4Fallback.cacheStatus === 'STALE_FALLBACK' &&
+      r4Fallback.data?.rev === 2;
+
+    const passed = canonicalOk && swrOk && coalescingOk && lruOk && serverHeaderOk;
+    results.push({
+      name: 'Test_Day29_SmartCache_SWR_CanonicalKey_And_StaleFallback',
+      input: 'Canonical keys + FRESH_HIT + STALE_HIT bg revalidate + in-flight coalescing + LRU eviction + STALE_FALLBACK + L2 headers',
+      mode: 'DAY29_SMART_CACHE_SWR',
+      output: [
+        `canonicalOk=${canonicalOk}`,
+        `swrOk=${swrOk}`,
+        `coalescingOk=${coalescingOk} (fetches=${coalescedFetches})`,
+        `lruOk=${lruOk} (entries=${lruSnap.totalEntries}, evictions=${lruSnap.evictions})`,
+        `serverHeaderOk=${serverHeaderOk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Chuẩn hóa khóa đồng bộ Client/L2, SWR FRESH_HIT -> STALE_HIT làm mới ngầm -> STALE_FALLBACK khi lỗi mạng, gộp 2 gọi song song = 1 fetch, đẩy LRU chuẩn & header X-Tomorrow-Cache-Age hoạt động'
+        : 'Thất bại: Lỗi Smart Cache SWR, coalescing, LRU hoặc chuẩn hóa khóa',
+    });
+  }
+
+  // TEST 148: Test_Day29_PromptBudget_StorageKeys_And_SlotGuard
+  {
+    const prevAllPassed = results.slice(0, results.length).every((r) => r.passed);
+    const words = (aiService.SYSTEM_INSTRUCTION || '').trim().split(/\s+/).filter(Boolean);
+    const wordCount = words.length;
+    const promptBudgetOk = wordCount > 0 && wordCount < 450;
+
+    const apiFiles = fs
+      .readdirSync(path.join(__dirname, 'api'))
+      .filter((f) => f.endsWith('.js') && !f.startsWith('_'))
+      .sort();
+    const slotGuardOk =
+      apiFiles.includes('proxy.js') &&
+      apiFiles.includes('search.js') &&
+      apiFiles.includes('news.js') &&
+      apiFiles.includes('market.js') &&
+      apiFiles.length === 5; // 0 new endpoints added in Day 29
+
+    const backupSrc = fs.readFileSync(path.join(__dirname, 'services/backupService.ts'), 'utf8');
+    const storageKeysOk =
+      backupSrc.includes('CHAT_SESSIONS_V2') &&
+      backupSrc.includes('USER_MEMORY_PROFILE_V1') &&
+      backupSrc.includes('TOMORROW_THEME_MODE') &&
+      backupSrc.includes('TOMORROW_QUOTA_STATS_V1') &&
+      backupSrc.includes('TOMORROW_NOTEBOOKS_V1');
+
+    const smartCacheSrc = fs.readFileSync(path.join(__dirname, 'services/smartCacheService.ts'), 'utf8');
+    const noAsyncStorageInCache =
+      !smartCacheSrc.includes('@react-native-async-storage') &&
+      !/\bAsyncStorage\./.test(smartCacheSrc);
+
+    const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
+    const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
+    const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
+    const uiAndFilesOk =
+      appSource.includes('Online • v4.25') &&
+      appSource.includes('PrivacyCacheModal') &&
+      paletteSource.includes('act-privacy-cache') &&
+      bubbleSource.includes('PiiShieldNotice') &&
+      fs.existsSync(path.join(__dirname, 'services/piiMaskerService.ts')) &&
+      fs.existsSync(path.join(__dirname, 'services/smartCacheService.ts')) &&
+      fs.existsSync(path.join(__dirname, 'components/PiiShieldNotice.tsx')) &&
+      fs.existsSync(path.join(__dirname, 'components/PrivacyCacheModal.tsx'));
+
+    const passed =
+      prevAllPassed &&
+      promptBudgetOk &&
+      slotGuardOk &&
+      storageKeysOk &&
+      noAsyncStorageInCache &&
+      uiAndFilesOk;
+
+    results.push({
+      name: 'Test_Day29_PromptBudget_StorageKeys_And_SlotGuard',
+      input: 'Regression Day 8–28 + SYSTEM_INSTRUCTION < 450w + 5 AsyncStorage keys + 0 new ./api/ endpoints + Online • v4.25',
+      mode: 'DAY29_BUDGET_STORAGE_SLOTS',
+      output: [
+        `prevAllPassed=${prevAllPassed} (${results.length} tests)`,
+        `SYSTEM_INSTRUCTION=${wordCount}w (< 450)`,
+        `storageKeysOk=${storageKeysOk} (noAsyncInCache=${noAsyncStorageInCache})`,
+        `apiFiles=${apiFiles.length}/12 (${apiFiles.join(',')})`,
+        `uiAndFilesOk=${uiAndFilesOk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Hồi quy ${results.length}/${results.length} PASS, SYSTEM_INSTRUCTION=${wordCount} từ (< 450), 5 khóa AsyncStorage bất biến (Smart Cache không chạm AsyncStorage), 0 endpoint mới trong ./api/ (${apiFiles.length}/12), Online • v4.25 & PiiShieldNotice/PrivacyCacheModal sẵn sàng`
+        : 'Thất bại: Vi phạm hồi quy, ngân sách SYSTEM_INSTRUCTION, 5 khóa AsyncStorage, slot ./api/ hoặc thiếu UI v4.25',
+    });
+  }
+
 // ==================== BÁO CÁO BẢNG TỔNG KẾT VÀ GHI FILE JSON ====================
-console.log('\n📊 BẢNG ĐIỂM KIỂM THỬ 143 SCENARIOS (TOMORROW V4.24 — ONLINE • V4.24 — RED-TEAM STRATEGY MODE):');
+console.log(`\n📊 BẢNG ĐIỂM KIỂM THỬ ${results.length} SCENARIOS (TOMORROW V4.25 — ONLINE • V4.25 — SMART CACHE & LOCAL PII MASKER):`);
 console.log('-'.repeat(75));
 results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
@@ -8697,10 +9109,20 @@ console.log('='.repeat(75));
 
 console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 28 (RED-TEAM STRATEGY MODE — V4.24):');
 console.log('='.repeat(75));
-const day28Results = results.slice(138);
+const day28Results = results.slice(138, 143);
 day28Results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
   console.log(`${icon} [DAY28  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
+  console.log(`   Chi tiết: ${r.details}`);
+});
+console.log('='.repeat(75));
+
+console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 29 (SMART CACHE & LOCAL PII MASKER — V4.25):');
+console.log('='.repeat(75));
+const day29Results = results.slice(143);
+day29Results.forEach((r, idx) => {
+  const icon = r.passed ? '✅' : '❌';
+  console.log(`${icon} [DAY29  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
   console.log(`   Chi tiết: ${r.details}`);
 });
 console.log('='.repeat(75));
@@ -8714,9 +9136,9 @@ console.log('='.repeat(75));
 
 // Ghi file training_results.json
 const reportData = {
-  version: 'v4.24',
+  version: 'v4.25',
   timestamp: new Date().toISOString(),
-  architecture: 'Tomorrow v4.24 — Day 28 (Red-Team Strategy Mode: Cognitive Bias Detector, Local Stress-Test Math, Real-Evidence Gathering, Ember Matrix Card & Cmd+K Modal)',
+  architecture: 'Tomorrow v4.25 — Day 29 (Smart Cache SWR/LRU/Stale Fallback + Local VN-Aware PII Masker, Privacy Shield Notice & Cmd+K Control Modal)',
   totalScore,
   maxScore,
   allPassed,
@@ -8738,6 +9160,7 @@ const reportData = {
   day26Scenarios: day26Results,
   day27Scenarios: day27Results,
   day28Scenarios: day28Results,
+  day29Scenarios: day29Results,
   liveEvaluations: liveEvaluations.length > 0 ? liveEvaluations : undefined,
 };
 

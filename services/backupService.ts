@@ -40,6 +40,7 @@ import {
   type StudentBudgetState,
 } from './studentBudgetService';
 import { mergeKnowledgeGraphs } from './knowledgeGraphService';
+import { normalizePrivacySettings } from './piiMaskerService';
 
 export const BACKUP_APP_NAME = 'Tomorrow' as const;
 export const BACKUP_SCHEMA_VERSION = 1 as const;
@@ -208,6 +209,7 @@ function buildProfileFromVault(
     moodHistory: vault.moodHistory,
     ...(vault.budgetTracker ? { budgetTracker: vault.budgetTracker } : {}),
     ...(vault.knowledgeGraph ? { knowledgeGraph: vault.knowledgeGraph } : {}),
+    ...(vault.privacySettings ? { privacySettings: normalizePrivacySettings(vault.privacySettings) } : {}),
   };
 }
 
@@ -551,6 +553,16 @@ function mergeVaults(
     backupVault.knowledgeGraph
   );
 
+  const mergedPrivacySettings = normalizePrivacySettings({
+    ...(currentVault.privacySettings || {}),
+    ...(backupVault.privacySettings || {}),
+    customTerms: mergeUniqueStrings(
+      currentVault.privacySettings?.customTerms || [],
+      backupVault.privacySettings?.customTerms || [],
+      12
+    ),
+  });
+
   return {
     schemaVersion: 2,
     pronouns,
@@ -563,6 +575,7 @@ function mergeVaults(
     moodHistory,
     ...(mergedBudgetTracker ? { budgetTracker: mergedBudgetTracker } : {}),
     knowledgeGraph: mergedKnowledgeGraph,
+    privacySettings: mergedPrivacySettings,
     updatedAt: Math.max(currentVault.updatedAt || 0, backupVault.updatedAt || 0, Date.now()),
   };
 }

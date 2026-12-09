@@ -1,5 +1,13 @@
-// services/edgeProxyService.ts — Tomorrow v4.12 Edge Proxy Client Hub
-// Unified API base URL resolution, L1 RAM cache (<= 60 entries), and in-flight deduplication
+// services/edgeProxyService.ts — Tomorrow v4.25 Edge Proxy Client Hub (Smart Cache Integrated)
+// Unified API base URL resolution + SWR/LRU Smart Cache + In-Flight Coalescing + Stale Fallback
+
+import {
+  fetchWithSmartCache,
+  getSmartCacheSnapshot,
+  invalidateSmartCache,
+  type SmartCacheNamespace,
+  type SmartCacheStatus,
+} from './smartCacheService';
 
 export type EdgeCacheProfile =
   | 'MARKET_LIVE'
@@ -25,6 +33,7 @@ export interface EdgeProxyResult<T> {
   meta?: EdgeProxyMeta;
   contentType?: string;
   fromL1Cache: boolean;
+  cacheStatus?: SmartCacheStatus;
   status?: number;
   error?: string;
 }
@@ -33,6 +42,7 @@ export interface HubEndpointResult<T> {
   ok: boolean;
   data?: T;
   fromL1Cache: boolean;
+  cacheStatus?: SmartCacheStatus;
   status?: number;
   error?: string;
 }
@@ -64,6 +74,7 @@ export interface FetchHubEndpointOptions {
   ttlMs?: number;
   bypassCache?: boolean;
   cacheKey?: string;
+  namespace?: SmartCacheNamespace;
 }
 
 interface ProxyEnvelope<T> {
@@ -75,24 +86,42 @@ interface ProxyEnvelope<T> {
   reason?: string;
 }
 
-interface L1CacheEntry {
-  value: unknown;
-  expiresAt: number;
-}
-
-const L1_MAX_ENTRIES = 60;
 const DEFAULT_L1_TTL_BY_PROFILE: Record<EdgeCacheProfile, number> = {
-  MARKET_LIVE: 30 * 1000,
-  NEWS_FEED: 90 * 1000,
-  SEARCH_RESULT: 60 * 1000,
-  WEATHER: 180 * 1000,
-  SCIENCE_STATIC: 300 * 1000,
-  URL_READER: 180 * 1000,
+  MARKET_LIVE: 60 * 1000,
+  NEWS_FEED: 180 * 1000,
+  SEARCH_RESULT: 180 * 1000,
+  WEATHER: 600 * 1000,
+  SCIENCE_STATIC: 1800 * 1000,
+  URL_READER: 600 * 1000,
   NO_STORE: 0,
 };
 
-const l1Cache = new Map<string, L1CacheEntry>();
-const inFlightRequests = new Map<string, Promise<HubEndpointResult<unknown>>>();
+const uncachedInFlight = new Map<string, Promise<HubEndpointResult<unknown>>>();
+
+/**
+ * Infers SmartCacheNamespace from API path and optional EdgeCacheProfile.
+ */
+export function inferSmartCacheNamespace(
+  pathWithQuery: string,
+  profile?: EdgeCacheProfile
+): SmartCacheNamespace {
+  if (profile === 'WEATHER') return 'weather';
+  if (profile === 'SCIENCE_STATIC') return 'science';
+  if (profile === 'URL_READER') return 'url_reader';
+  if (profile === 'MARKET_LIVE') return 'market';
+  if (profile === 'NEWS_FEED') return 'news';
+  if (profile === 'SEARCH_RESULT') return 'search';
+
+  const lower = (pathWithQuery || '').toLowerCase();
+  if (lower.includes('/api/market')) return 'market';
+  if (lower.includes('/api/news')) return 'news';
+  if (lower.includes('/api/search') || lower.includes('/api/research')) return 'search';
+  if (lower.includes('profile=weather') || lower.includes('open-meteo')) return 'weather';
+  if (lower.includes('profile=science_static')) return 'science';
+  if (lower.includes('action=read') || lower.includes('profile=url_reader')) return 'url_reader';
+  if (lower.includes('briefing')) return 'briefing';
+  return 'search';
+}
 
 /**
  * Resolves the API Hub base URL cleanly across macOS WKWebView, Web Production, and local Expo dev.
@@ -130,60 +159,81 @@ export function buildHubUrl(pathWithQuery: string): string {
   return base ? `${base}${normalizedPath}` : normalizedPath;
 }
 
-function pruneL1Cache(now: number = Date.now()): void {
-  for (const [key, entry] of l1Cache.entries()) {
-    if (now >= entry.expiresAt) {
-      l1Cache.delete(key);
-    }
-  }
-}
-
-function readL1Cache<T>(key: string): T | null {
-  const entry = l1Cache.get(key);
-  if (!entry) return null;
-  if (Date.now() >= entry.expiresAt) {
-    l1Cache.delete(key);
-    return null;
-  }
-  l1Cache.delete(key);
-  l1Cache.set(key, entry);
-  return entry.value as T;
-}
-
-function writeL1Cache(key: string, value: unknown, ttlMs: number): void {
-  if (!key || ttlMs <= 0) return;
-  const now = Date.now();
-  pruneL1Cache(now);
-
-  if (l1Cache.size >= L1_MAX_ENTRIES && !l1Cache.has(key)) {
-    const oldestKey = l1Cache.keys().next().value;
-    if (oldestKey !== undefined) {
-      l1Cache.delete(oldestKey);
-    }
-  }
-
-  l1Cache.set(key, {
-    value,
-    expiresAt: now + ttlMs,
-  });
-}
-
 export function clearEdgeProxyCache(): void {
-  l1Cache.clear();
-  inFlightRequests.clear();
+  invalidateSmartCache();
+  uncachedInFlight.clear();
 }
 
 export function getEdgeProxyCacheStats(): { l1Size: number; inFlightCount: number } {
-  pruneL1Cache();
+  const snap = getSmartCacheSnapshot();
   return {
-    l1Size: l1Cache.size,
-    inFlightCount: inFlightRequests.size,
+    l1Size: snap.totalEntries,
+    inFlightCount: snap.inFlightCount + uncachedInFlight.size,
   };
+}
+
+async function performRawHubFetch<T>(
+  fullUrl: string,
+  method: 'GET' | 'POST',
+  timeoutMs: number,
+  options: FetchHubEndpointOptions
+): Promise<{ ok: boolean; data?: T; status?: number; error?: string }> {
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+
+  try {
+    const fetchFn = globalThis.fetch;
+    if (typeof fetchFn !== 'function') {
+      return {
+        ok: false,
+        error: 'Global fetch is unavailable',
+      };
+    }
+
+    const headers: Record<string, string> = {
+      'X-Tomorrow-Client': 'tomorrow-app-v4.25',
+      ...(options.headers || {}),
+    };
+    if (method === 'POST' && !headers['Content-Type']) {
+      headers['Content-Type'] = 'application/json';
+    }
+
+    const response = await fetchFn(fullUrl, {
+      method,
+      headers,
+      body: method === 'POST' ? JSON.stringify(options.body || {}) : undefined,
+      signal: controller ? controller.signal : undefined,
+    });
+
+    const status = response.status;
+    if (!response.ok) {
+      return {
+        ok: false,
+        status,
+        error: `HTTP ${status}`,
+      };
+    }
+
+    const parsed = (await response.json()) as T;
+    return {
+      ok: true,
+      data: parsed,
+      status,
+    };
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Hub request failed';
+    return {
+      ok: false,
+      error: message,
+    };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 /**
  * Calls any Tomorrow Hub endpoint (/api/search, /api/proxy, /api/news, /api/market)
- * with L1 RAM caching and concurrent in-flight request deduplication.
+ * routed through Smart Cache (SWR + LRU + In-Flight Coalescing + Stale Fallback).
  */
 export async function fetchHubEndpoint<T>(
   pathWithQuery: string,
@@ -202,97 +252,86 @@ export async function fetchHubEndpoint<T>(
       ? `POST:${fullUrl}:${JSON.stringify(options.body || {})}`
       : `GET:${fullUrl}`);
 
+  // Route cacheable requests through Smart Cache (SWR + LRU + Coalescing + Stale Fallback)
   if (!bypassCache && ttlMs > 0) {
-    const cached = readL1Cache<T>(dedupKey);
-    if (cached !== null) {
+    const namespace = options.namespace || inferSmartCacheNamespace(pathWithQuery);
+    let lastHttpStatus: number | undefined;
+
+    const smartRes = await fetchWithSmartCache<T>({
+      namespace,
+      key: dedupKey,
+      freshMs: ttlMs,
+      bypassCache: false,
+      label: pathWithQuery,
+      validateValue: (val) => {
+        if (val === null || val === undefined) return false;
+        if (typeof val === 'object' && 'ok' in (val as Record<string, unknown>)) {
+          return (val as Record<string, unknown>).ok !== false;
+        }
+        return true;
+      },
+      fetcher: async () => {
+        const raw = await performRawHubFetch<T>(fullUrl, method, timeoutMs, options);
+        lastHttpStatus = raw.status;
+        if (!raw.ok || raw.data === undefined) {
+          throw new Error(raw.error || 'Hub request failed');
+        }
+        return raw.data;
+      },
+    });
+
+    if (smartRes.ok && smartRes.data !== undefined) {
       return {
         ok: true,
-        data: cached,
-        fromL1Cache: true,
-        status: 200,
+        data: smartRes.data,
+        fromL1Cache: smartRes.fromCache,
+        cacheStatus: smartRes.cacheStatus,
+        status: smartRes.fromCache ? 200 : (lastHttpStatus ?? 200),
       };
     }
+
+    return {
+      ok: false,
+      fromL1Cache: false,
+      cacheStatus: smartRes.cacheStatus,
+      status: lastHttpStatus,
+      error: smartRes.error || 'Hub request failed',
+    };
   }
 
+  // Non-cached path (ttlMs === 0 or bypassCache === true): preserve in-flight dedup when not bypassing
   if (!bypassCache) {
-    const existingFlight = inFlightRequests.get(dedupKey);
+    const existingFlight = uncachedInFlight.get(dedupKey);
     if (existingFlight) {
       return (await existingFlight) as HubEndpointResult<T>;
     }
   }
 
   const requestPromise = (async (): Promise<HubEndpointResult<unknown>> => {
-    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
-
     try {
-      const fetchFn = globalThis.fetch;
-      if (typeof fetchFn !== 'function') {
-        return {
-          ok: false,
-          fromL1Cache: false,
-          error: 'Global fetch is unavailable',
-        };
-      }
-
-      const headers: Record<string, string> = {
-        'X-Tomorrow-Client': 'tomorrow-app-v4.12',
-        ...(options.headers || {}),
-      };
-      if (method === 'POST' && !headers['Content-Type']) {
-        headers['Content-Type'] = 'application/json';
-      }
-
-      const response = await fetchFn(fullUrl, {
-        method,
-        headers,
-        body: method === 'POST' ? JSON.stringify(options.body || {}) : undefined,
-        signal: controller ? controller.signal : undefined,
-      });
-
-      const status = response.status;
-      if (!response.ok) {
-        return {
-          ok: false,
-          fromL1Cache: false,
-          status,
-          error: `HTTP ${status}`,
-        };
-      }
-
-      const parsed = (await response.json()) as T;
-      if (!bypassCache && ttlMs > 0) {
-        writeL1Cache(dedupKey, parsed, ttlMs);
-      }
-
+      const raw = await performRawHubFetch<T>(fullUrl, method, timeoutMs, options);
       return {
-        ok: true,
-        data: parsed,
+        ok: raw.ok,
+        data: raw.data,
         fromL1Cache: false,
-        status,
-      };
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Hub request failed';
-      return {
-        ok: false,
-        fromL1Cache: false,
-        error: message,
+        cacheStatus: 'MISS',
+        status: raw.status,
+        error: raw.error,
       };
     } finally {
-      if (timer) clearTimeout(timer);
-      inFlightRequests.delete(dedupKey);
+      uncachedInFlight.delete(dedupKey);
     }
   })();
 
   if (!bypassCache) {
-    inFlightRequests.set(dedupKey, requestPromise);
+    uncachedInFlight.set(dedupKey, requestPromise);
   }
 
   return (await requestPromise) as HubEndpointResult<T>;
 }
 
 /**
- * Fetches an allowlisted upstream target through /api/proxy with normalized envelope & L1 cache.
+ * Fetches an allowlisted upstream target through /api/proxy with normalized envelope & Smart Cache.
  */
 export async function fetchViaEdgeProxy<T = unknown>(
   targetUrl: string,
@@ -311,6 +350,7 @@ export async function fetchViaEdgeProxy<T = unknown>(
 
   const effectiveTtl =
     typeof options.ttlMs === 'number' ? options.ttlMs : DEFAULT_L1_TTL_BY_PROFILE[profile];
+  const namespace = inferSmartCacheNamespace(targetUrl, profile);
 
   const hubRes = await fetchHubEndpoint<ProxyEnvelope<T>>(
     `/api/proxy?${params.toString()}`,
@@ -319,6 +359,7 @@ export async function fetchViaEdgeProxy<T = unknown>(
       timeoutMs: options.timeoutMs ?? 5000,
       ttlMs: effectiveTtl,
       bypassCache: options.bypassCache,
+      namespace,
     }
   );
 
@@ -326,6 +367,7 @@ export async function fetchViaEdgeProxy<T = unknown>(
     return {
       ok: false,
       fromL1Cache: false,
+      cacheStatus: hubRes.cacheStatus,
       status: hubRes.status,
       error: hubRes.error || 'Proxy hub request failed',
     };
@@ -336,6 +378,7 @@ export async function fetchViaEdgeProxy<T = unknown>(
     return {
       ok: false,
       fromL1Cache: false,
+      cacheStatus: hubRes.cacheStatus,
       status: hubRes.status,
       error: envelope.reason || envelope.error || 'Proxy target rejected',
     };
@@ -347,6 +390,7 @@ export async function fetchViaEdgeProxy<T = unknown>(
     meta: envelope.meta,
     contentType: envelope.contentType,
     fromL1Cache: hubRes.fromL1Cache,
+    cacheStatus: hubRes.cacheStatus,
     status: hubRes.status ?? 200,
   };
 }

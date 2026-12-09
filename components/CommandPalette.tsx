@@ -36,6 +36,7 @@ import {
   Activity,
   Wallet,
   ShieldCheck,
+  Shield,
   Network,
   Swords,
 } from 'lucide-react-native';
@@ -80,6 +81,7 @@ export interface CommandPaletteProps {
   onTriggerFactCheck?: () => void;
   onOpenKnowledgeGraph?: () => void;
   onOpenRedTeam?: () => void;
+  onOpenPrivacyCache?: () => void;
   isSplitPanes?: boolean;
   theme: ThemeColors;
   themeMode: ThemeMode;
@@ -119,6 +121,7 @@ export interface PaletteItem {
     | 'fact_check'
     | 'knowledge_graph'
     | 'red_team'
+    | 'privacy_cache'
     | 'recall_turn';
   sessionId?: string;
   notebookId?: string;
@@ -207,6 +210,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onTriggerFactCheck,
   onOpenKnowledgeGraph,
   onOpenRedTeam,
+  onOpenPrivacyCache,
   isSplitPanes = false,
   theme,
   themeMode,
@@ -476,6 +480,19 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         },
       },
       {
+        id: 'act-privacy-cache',
+        type: 'action',
+        title: '🛡️ Smart Cache & Bảo mật PII (Privacy Shield)',
+        subtitle: 'Quản lý ẩn danh cục bộ SĐT/STK/API Key (0-token) & giám sát bộ đệm SWR Tin tức/Thị trường',
+        badge: 'Shield',
+        iconType: 'privacy_cache',
+        group: 'actions',
+        action: () => {
+          onClose();
+          onOpenPrivacyCache?.();
+        },
+      },
+      {
         id: 'act-news-radar',
         type: 'action',
         title: '📡 Quét Tin tức Thế giới & VN (News Radar)',
@@ -541,7 +558,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         },
       },
     ],
-    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onOpenKnowledgeGraph, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
+    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onOpenKnowledgeGraph, onOpenRedTeam, onOpenPrivacyCache, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
   );
 
   // Nhóm Các Phiên Gần Đây (hiển thị khi chưa tìm kiếm)
@@ -828,6 +845,24 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         matchedActions.push(rtAction);
       }
     }
+    if (
+      'smart cache bảo mật pii ẩn danh privacy shield bộ đệm swr lru'.includes(q) ||
+      'pii'.includes(q) ||
+      'bảo mật'.includes(q) ||
+      'bao mat'.includes(q) ||
+      'ẩn danh'.includes(q) ||
+      'an danh'.includes(q) ||
+      'privacy'.includes(q) ||
+      'shield'.includes(q) ||
+      'cache'.includes(q) ||
+      'bộ đệm'.includes(q) ||
+      'bo dem'.includes(q)
+    ) {
+      const pcAction = quickActions.find((a) => a.id === 'act-privacy-cache');
+      if (pcAction && !matchedActions.includes(pcAction)) {
+        matchedActions.push(pcAction);
+      }
+    }
 
     const matchedSessions: PaletteItem[] = [];
 
@@ -1028,6 +1063,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         return <Network size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'red_team':
         return <Swords size={16} color={isSelected ? activeColor : theme.textPrimary} />;
+      case 'privacy_cache':
+        return <Shield size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'recall_turn':
         return <Clock size={15} color={isSelected ? activeColor : theme.textSecondary} />;
       case 'session':

@@ -1,4 +1,18 @@
 import { ChatMessage, EmotionData, UserMemoryProfile, WebSource, UserMemoryVault, StructuredMemoryVault, ChatSession, QuantMessageMeta, FinancialAnalysisMeta } from '../types/chat';
+import {
+  maskPiiLocally,
+  maskMessagesForApi,
+  rehydratePiiReply,
+  sanitizeForMemoryStorage,
+  normalizePrivacySettings,
+  buildPiiShieldDirective,
+  buildPiiShieldMeta,
+  recordSessionPiiMask,
+  type PiiCategory,
+  type PiiMaskResult,
+  type PiiPrivacySettings,
+  type PiiShieldMessageMeta,
+} from './piiMaskerService';
 import { Notebook } from '../storage/notebookStorage';
 import { JarvisIntent, ConversationState } from '../types/jarvis';
 import {
@@ -573,6 +587,7 @@ export interface AIResponsePayload {
   financialMeta?: FinancialAnalysisMeta;
   factVerification?: FactVerificationReport;
   redTeamMeta?: RedTeamMessageMeta;
+  piiShield?: PiiShieldMessageMeta;
   // Các trường tương thích ngược nếu module cũ có tham chiếu
   reply?: string;
   emotion?: EmotionData;
@@ -3809,6 +3824,43 @@ async function doSendMessageToTomorrow(
     const userStyle = extractUserStyleLocal(userText, recentChats);
     const initialVault = migrateAndNormalizeVault(userMemory.vault || userMemory, chrono);
 
+    // 0-PII. LỚP ẨN DANH DỮ LIỆU NHẠY CẢM CỤC BỘ (Ngày 29 — < 2ms, 0 token AI, RAM-only tokenMap)
+    const privacySettings: PiiPrivacySettings = normalizePrivacySettings(
+      initialVault.privacySettings || userMemory?.privacySettings
+    );
+    let piiTokenMap: Record<string, string> = {};
+    const piiCountsByCategory: Partial<Record<PiiCategory, number>> = {};
+    let piiTotalMasked = 0;
+    const absorbPiiResult = (res: {
+      hadPii: boolean;
+      totalMasked: number;
+      countsByCategory: Partial<Record<PiiCategory, number>>;
+      tokenMap: Record<string, string>;
+    }) => {
+      piiTokenMap = res.tokenMap;
+      if (!res.hadPii || res.totalMasked <= 0) return;
+      piiTotalMasked += res.totalMasked;
+      for (const [k, v] of Object.entries(res.countsByCategory || {})) {
+        const cat = k as PiiCategory;
+        if (typeof v === 'number' && v > 0) {
+          piiCountsByCategory[cat] = (piiCountsByCategory[cat] || 0) + v;
+        }
+      }
+    };
+
+    const userMaskResult = maskPiiLocally(userText, privacySettings, piiTokenMap);
+    absorbPiiResult(userMaskResult);
+    const safeUserText = userMaskResult.maskedText;
+
+    const historyMaskResult = maskMessagesForApi(recentChats, privacySettings, piiTokenMap);
+    absorbPiiResult(historyMaskResult);
+    const safeRecentChats = historyMaskResult.maskedMessages;
+
+    const safePreviousSessionMessages =
+      Array.isArray(previousSessionMessages) && previousSessionMessages.length > 0
+        ? maskMessagesForApi(previousSessionMessages, privacySettings, piiTokenMap).maskedMessages
+        : previousSessionMessages;
+
     // 0-KG. XỬ LÝ LỆNH ĐỒ THỊ TRI THỨC TƯỜNG MINH CỤC BỘ (< 3ms, 0 TOKEN AI — Ngày 27)
     if (
       !attachedPdf &&
@@ -3922,6 +3974,16 @@ async function doSendMessageToTomorrow(
       if (activeDocs.length > 0) {
         deepReaderSlice = buildDeepReaderPromptSlice(activeDocs, userText, 15000);
         if (deepReaderSlice.formattedContext) {
+          const docMaskResult = maskPiiLocally(
+            deepReaderSlice.formattedContext,
+            privacySettings,
+            piiTokenMap
+          );
+          absorbPiiResult(docMaskResult);
+          deepReaderSlice = {
+            ...deepReaderSlice,
+            formattedContext: docMaskResult.maskedText,
+          };
           isDeepReaderTurn = true;
         }
       }
@@ -4065,8 +4127,8 @@ async function doSendMessageToTomorrow(
       try {
         if (onSearchStatusChange) onSearchStatusChange(true);
         webSearchContext = await performSmartWebSearch(
-          userText,
-          recentChats,
+          safeUserText,
+          safeRecentChats,
           forceWebSearch,
           chrono,
           quotedMatch,
@@ -4166,7 +4228,7 @@ async function doSendMessageToTomorrow(
         directive.domain = 'FINANCE_QUANT';
       }
       try {
-        redTeamEvidence = await gatherRedTeamRealEvidence(redTeamIntent, userText, {
+        redTeamEvidence = await gatherRedTeamRealEvidence(redTeamIntent, safeUserText, {
           memoryVault: initialVault,
           sessionId: effectiveSessionId,
           capitalVndOverride: redTeamOptions?.capitalVnd,
@@ -4405,7 +4467,7 @@ async function doSendMessageToTomorrow(
 
     if (shouldFetchScienceRef) {
       try {
-        scienceRefBundle = await fetchScienceReference(userText, { timeoutMs: 3500 });
+        scienceRefBundle = await fetchScienceReference(safeUserText, { timeoutMs: 3500 });
       } catch (e: any) {
         console.warn('[ScienceRef] Lỗi tra cứu khoa học qua /api/proxy:', e?.message || e);
       }
@@ -4550,7 +4612,9 @@ async function doSendMessageToTomorrow(
       const prefix = `[QUOTED_SELECTION: excerpt="`;
       const suffix = `" | matchedSourceTitle="${srcTitle}" | matchedSourceUrl="${srcUrl}" | intent="${intentLabel}"]`;
       const maxExcerptLen = Math.max(40, 680 - prefix.length - suffix.length);
-      const safeExcerpt = quotedMatch.quotedText
+      const maskedQuoteExcerpt = maskPiiLocally(quotedMatch.quotedText, privacySettings, piiTokenMap);
+      absorbPiiResult(maskedQuoteExcerpt);
+      const safeExcerpt = maskedQuoteExcerpt.maskedText
         .replace(/[\r\n]+/g, ' ')
         .replace(/"/g, "'")
         .slice(0, maxExcerptLen);
@@ -4592,22 +4656,22 @@ async function doSendMessageToTomorrow(
         ? `${redTeamContextSlice}\n[RED_TEAM_RULE: Trả lời trọn vẹn trong ĐÚNG 1 bong bóng sạch sẽ (mảng "replies" có đúng 1 phần tử). Giữ chính xác tuyệt đối số liệu trong LOCAL_STRESS_TEST & REAL_DATA, tuân thủ đúng 5 tiêu đề Markdown ### 1..5.]\n\n`
         : '';
 
-    let finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${redTeamPrefix}${briefingPrefix}${quantPrefix}${financialPrefix}${chartPrefix}${budgetPrefix}${sciencePrefix}${quotePrefix}${userText}\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
+    let finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${redTeamPrefix}${briefingPrefix}${quantPrefix}${financialPrefix}${chartPrefix}${budgetPrefix}${sciencePrefix}${quotePrefix}${safeUserText}\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
     if (isDeepReaderTurn && deepReaderSlice.formattedContext) {
       const extraWebBlock =
         webSearchContext.searched && webSearchContext.formattedContext
           ? `\n\n${webSearchContext.formattedContext}`
           : '';
-      finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${financialPrefix}${quotePrefix}${deepReaderSlice.formattedContext}${extraWebBlock}\n\n[CÂU HỎI / TIN NHẮN CỦA NGƯỜI DÙNG]:\n${userText}\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
+      finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${financialPrefix}${quotePrefix}${deepReaderSlice.formattedContext}${extraWebBlock}\n\n[CÂU HỎI / TIN NHẮN CỦA NGƯỜI DÙNG]:\n${safeUserText}\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
     } else if (webSearchContext.searched && webSearchContext.formattedContext) {
       if (isLiveMarketData) {
-        finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${quotePrefix}${webSearchContext.formattedContext}\n\n[CÂU HỎI / TIN NHẮN CỦA NGƯỜI DÙNG]:\n${userText}\n\n[QUY TẮC BẮT BUỘC KHI CÓ DỮ LIỆU THỊ TRƯỜNG THỰC]:\n- Dùng chính xác số liệu trong [LIVE_MARKET_DATA] ở trên để trả lời trọn vẹn trong 1 bong bóng duy nhất (mảng "replies" có đúng 1 phần tử).\n- Trình bày bảng Markdown gọn sắc (Mã/Tài sản | Giá hiện tại | Biến động | Nguồn) và ghi rõ giờ cập nhật GMT+7.\n- Nếu có EXACT_FX_CONVERSION đã tính sẵn, bắt buộc dùng đúng con số đó.\n- Nếu có SJC_FEED_UNAVAILABLE, ghi rõ chỉ có giá vàng thế giới & mức quy đổi tham khảo, CẤM tự bịa giá SJC.\n- KHÔNG xả link URL thô dài vì cụm Nguồn trích dẫn đã gắn tự động bên dưới.\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
+        finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${quotePrefix}${webSearchContext.formattedContext}\n\n[CÂU HỎI / TIN NHẮN CỦA NGƯỜI DÙNG]:\n${safeUserText}\n\n[QUY TẮC BẮT BUỘC KHI CÓ DỮ LIỆU THỊ TRƯỜNG THỰC]:\n- Dùng chính xác số liệu trong [LIVE_MARKET_DATA] ở trên để trả lời trọn vẹn trong 1 bong bóng duy nhất (mảng "replies" có đúng 1 phần tử).\n- Trình bày bảng Markdown gọn sắc (Mã/Tài sản | Giá hiện tại | Biến động | Nguồn) và ghi rõ giờ cập nhật GMT+7.\n- Nếu có EXACT_FX_CONVERSION đã tính sẵn, bắt buộc dùng đúng con số đó.\n- Nếu có SJC_FEED_UNAVAILABLE, ghi rõ chỉ có giá vàng thế giới & mức quy đổi tham khảo, CẤM tự bịa giá SJC.\n- KHÔNG xả link URL thô dài vì cụm Nguồn trích dẫn đã gắn tự động bên dưới.\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
       } else if (isDeepResearchDossier) {
-        finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${quotePrefix}${webSearchContext.formattedContext}\n\n[CÂU HỎI / TIN NHẮN CỦA NGƯỜI DÙNG]:\n${userText}\n\n[QUY TẮC BẮT BUỘC KHI CÓ HỒ SƠ NGHIÊN CỨU SÂU]:\n- Tổng hợp đa nguồn từ [AUTONOMOUS_RESEARCH_DOSSIER] và [DEEP_PAGE_EXCERPTS] ở trên thành 1 báo cáo mạch lạc trong ĐÚNG 1 bong bóng duy nhất (mảng "replies" có đúng 1 phần tử).\n- Cấu trúc gợi ý rõ ràng: Tóm tắt cốt lõi -> Phân tích đa chiều / Đối chiếu bằng chứng (dùng bảng Markdown nếu là so sánh) -> Rủi ro / Điểm cần lưu ý.\n- Gắn trích dẫn số [1], [2], [3]... khớp đúng chỉ số trong [RANKED_SOURCES]; CẤM bịa số liệu hoặc trích dẫn ngoài hồ sơ, CẤM xả URL thô dài.\n- CẤM câu mở đầu/kết thúc rập khuôn kiểu "chờ mình chút" hay "hy vọng giúp ích".\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
+        finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${quotePrefix}${webSearchContext.formattedContext}\n\n[CÂU HỎI / TIN NHẮN CỦA NGƯỜI DÙNG]:\n${safeUserText}\n\n[QUY TẮC BẮT BUỘC KHI CÓ HỒ SƠ NGHIÊN CỨU SÂU]:\n- Tổng hợp đa nguồn từ [AUTONOMOUS_RESEARCH_DOSSIER] và [DEEP_PAGE_EXCERPTS] ở trên thành 1 báo cáo mạch lạc trong ĐÚNG 1 bong bóng duy nhất (mảng "replies" có đúng 1 phần tử).\n- Cấu trúc gợi ý rõ ràng: Tóm tắt cốt lõi -> Phân tích đa chiều / Đối chiếu bằng chứng (dùng bảng Markdown nếu là so sánh) -> Rủi ro / Điểm cần lưu ý.\n- Gắn trích dẫn số [1], [2], [3]... khớp đúng chỉ số trong [RANKED_SOURCES]; CẤM bịa số liệu hoặc trích dẫn ngoài hồ sơ, CẤM xả URL thô dài.\n- CẤM câu mở đầu/kết thúc rập khuôn kiểu "chờ mình chút" hay "hy vọng giúp ích".\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
       } else if (isNewsRadarLive) {
-        finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${quotePrefix}${webSearchContext.formattedContext}\n\n[CÂU HỎI / TIN NHẮN CỦA NGƯỜI DÙNG]:\n${userText}\n\n[QUY TẮC BẮT BUỘC KHI CÓ DỮ LIỆU NEWS RADAR LIVE]:\n- Chỉ dùng sự kiện từ [NEWS_RADAR_LIVE] ở trên để trả lời trọn vẹn trong 1 bong bóng duy nhất (mảng "replies" có đúng 1 phần tử).\n- Trình bày dạng danh sách đánh số 1., 2., 3.... với **tiêu đề in đậm** + 1-2 dòng tóm tắt sắc gọn + [Tên báo • độ mới].\n- KHÔNG xả link URL thô vào nội dung vì cụm Nguồn trích dẫn đã gắn tự động bên dưới.\n- CẤM hứa hẹn câu giờ kiểu 'chờ mình chút', CẤM bịa thêm sự kiện.\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
+        finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${quotePrefix}${webSearchContext.formattedContext}\n\n[CÂU HỎI / TIN NHẮN CỦA NGƯỜI DÙNG]:\n${safeUserText}\n\n[QUY TẮC BẮT BUỘC KHI CÓ DỮ LIỆU NEWS RADAR LIVE]:\n- Chỉ dùng sự kiện từ [NEWS_RADAR_LIVE] ở trên để trả lời trọn vẹn trong 1 bong bóng duy nhất (mảng "replies" có đúng 1 phần tử).\n- Trình bày dạng danh sách đánh số 1., 2., 3.... với **tiêu đề in đậm** + 1-2 dòng tóm tắt sắc gọn + [Tên báo • độ mới].\n- KHÔNG xả link URL thô vào nội dung vì cụm Nguồn trích dẫn đã gắn tự động bên dưới.\n- CẤM hứa hẹn câu giờ kiểu 'chờ mình chút', CẤM bịa thêm sự kiện.\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
       } else {
-        finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${quotePrefix}${webSearchContext.formattedContext}\n\n[CÂU HỎI / TIN NHẮN CỦA NGƯỜI DÙNG]:\n${userText}\n\n[QUY TẮC BẮT BUỘC KHI CÓ DỮ LIỆU TÌM KIẾM WEB THỜI GIAN THỰC]:\n- Bắt buộc dùng sự kiện, số liệu, ngày tháng từ [DỮ LIỆU WEB THỜI GIAN THỰC] ở trên để trả lời chính xác tuyệt đối, KHÔNG dùng dữ liệu quá khứ.\n- TUYỆT ĐỐI CẤM hứa hẹn câu giờ kiểu 'chờ mình chút', 'để mình tìm' vì dữ liệu đã được cung cấp sẵn ngay ở trên.\n- Nếu người dùng có yêu cầu xin link/đường dẫn: Hãy chèn trực tiếp Markdown link gọn ([Tên nguồn — Tiêu đề](https://...)) từ kết quả tìm kiếm vào câu trả lời.\n- Vẫn giữ nguyên xưng hô và cá tính bạn bè như đã chỉ định, trả lời súc tích, sắc bén, tự nhiên.\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
+        finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${quotePrefix}${webSearchContext.formattedContext}\n\n[CÂU HỎI / TIN NHẮN CỦA NGƯỜI DÙNG]:\n${safeUserText}\n\n[QUY TẮC BẮT BUỘC KHI CÓ DỮ LIỆU TÌM KIẾM WEB THỜI GIAN THỰC]:\n- Bắt buộc dùng sự kiện, số liệu, ngày tháng từ [DỮ LIỆU WEB THỜI GIAN THỰC] ở trên để trả lời chính xác tuyệt đối, KHÔNG dùng dữ liệu quá khứ.\n- TUYỆT ĐỐI CẤM hứa hẹn câu giờ kiểu 'chờ mình chút', 'để mình tìm' vì dữ liệu đã được cung cấp sẵn ngay ở trên.\n- Nếu người dùng có yêu cầu xin link/đường dẫn: Hãy chèn trực tiếp Markdown link gọn ([Tên nguồn — Tiêu đề](https://...)) từ kết quả tìm kiếm vào câu trả lời.\n- Vẫn giữ nguyên xưng hô và cá tính bạn bè như đã chỉ định, trả lời súc tích, sắc bén, tự nhiên.\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
       }
     }
 
@@ -4640,11 +4704,12 @@ async function doSendMessageToTomorrow(
             if (!explicitTickers.includes(sym)) explicitTickers.push(sym);
           }
         }
+        const sanitizedKgUserText = sanitizeForMemoryStorage(userText);
         const ingested = ingestInteractionToGraph(currentVault.knowledgeGraph, {
-          userText,
+          userText: sanitizedKgUserText,
           explicitTickers: explicitTickers.length > 0 ? explicitTickers : undefined,
           domain: directive.domain,
-          sourceTitle: attachedPdf?.fileName,
+          sourceTitle: attachedPdf?.fileName ? sanitizeForMemoryStorage(attachedPdf.fileName) : undefined,
         });
         if (ingested.changed) {
           knowledgeGraphChanged = true;
@@ -4655,10 +4720,10 @@ async function doSendMessageToTomorrow(
           };
           // Lưu nền bất đồng bộ, tuyệt đối không chặn hay làm lỗi luồng chat chính
           recordKnowledgeGraphFromInteraction({
-            userText,
+            userText: sanitizedKgUserText,
             explicitTickers: explicitTickers.length > 0 ? explicitTickers : undefined,
             domain: directive.domain,
-            sourceTitle: attachedPdf?.fileName,
+            sourceTitle: attachedPdf?.fileName ? sanitizeForMemoryStorage(attachedPdf.fileName) : undefined,
           }).catch(() => {});
         }
       } catch {
@@ -4748,6 +4813,50 @@ async function doSendMessageToTomorrow(
       finalUserMessage += `\n\n${factVerificationDirective}`;
     }
 
+    // Tổng hợp kết quả PII Shield cho lượt gọi (0 chứa giá trị thật) & bơm thẻ ngắn khi hadPii === true
+    const piiAggregateResult: PiiMaskResult = {
+      maskedText: safeUserText,
+      hadPii: piiTotalMasked > 0,
+      totalMasked: piiTotalMasked,
+      countsByCategory: piiCountsByCategory,
+      redactionSummary: Object.entries(piiCountsByCategory)
+        .filter(([, count]) => typeof count === 'number' && count > 0)
+        .map(([cat, count]) => {
+          const labels: Record<PiiCategory, string> = {
+            SECRET_KEY: 'API Key / Secret',
+            PASSWORD: 'Mật khẩu / PIN',
+            PAYMENT_CARD: 'Thẻ thanh toán',
+            BANK_ACCOUNT: 'STK ngân hàng',
+            NATIONAL_ID: 'CCCD / CMND / MST',
+            VN_PHONE: 'SĐT',
+            EMAIL: 'Email',
+            CUSTOM_TERM: 'Từ khóa riêng',
+          };
+          return `${labels[cat as PiiCategory] || cat} (${count})`;
+        }),
+      tokenMap: piiTokenMap,
+    };
+
+    if (piiAggregateResult.hadPii) {
+      finalUserMessage += `\n\n${buildPiiShieldDirective()}`;
+      recordSessionPiiMask(piiAggregateResult);
+    }
+
+    const piiShieldMeta = buildPiiShieldMeta(piiAggregateResult);
+    const applyPiiPostProcessing = (targetPayload: AIResponsePayload) => {
+      if (piiAggregateResult.hadPii && Array.isArray(targetPayload.replies)) {
+        targetPayload.replies = targetPayload.replies.map((r) =>
+          typeof r === 'string' ? rehydratePiiReply(r, piiTokenMap, privacySettings) : r
+        );
+        if (typeof targetPayload.reply === 'string') {
+          targetPayload.reply = rehydratePiiReply(targetPayload.reply, piiTokenMap, privacySettings);
+        }
+      }
+      if (piiShieldMeta) {
+        targetPayload.piiShield = piiShieldMeta;
+      }
+    };
+
     const attachRedTeamMetadata = (targetPayload: AIResponsePayload) => {
       if (!redTeamActive || !redTeamEvidence) return;
       const combinedReply = (targetPayload.replies || []).join('\n').trim();
@@ -4824,8 +4933,8 @@ async function doSendMessageToTomorrow(
 
     const systemPrompt = buildSystemPrompt(
       userMemory,
-      recentChats,
-      previousSessionMessages,
+      safeRecentChats,
+      safePreviousSessionMessages,
       userStyle.styleHint,
       chrono,
       memorySlice,
@@ -4867,7 +4976,7 @@ async function doSendMessageToTomorrow(
           const baseVault = targetPayload.memoryUpdate?.vault
             ? migrateAndNormalizeVault(targetPayload.memoryUpdate.vault, chrono)
             : currentVault;
-          const updatedVault = mergeMemoryIntoVault(baseVault, { memory_note: psychNote, userMessage: userText }, chrono, directive.psych);
+          const updatedVault = mergeMemoryIntoVault(baseVault, { memory_note: psychNote, userMessage: sanitizeForMemoryStorage(userText) }, chrono, directive.psych);
           targetPayload.memoryUpdate = updateProfileWithVault(userMemory, updatedVault);
         }
       }
@@ -4886,14 +4995,14 @@ async function doSendMessageToTomorrow(
         const openAiRaw = await callOpenAI(
           systemPrompt,
           finalUserMessage,
-          recentChats,
+          safeRecentChats,
           effectiveImageBase64,
           directive.dynamicMaxTokens,
           directive.dynamicTimeout,
           directive.temperature ?? 0.75,
           externalSignal
         );
-        let parsed = parseAIResponseJson(openAiRaw, userText, recentChats, webSearchContext.sources);
+        let parsed = parseAIResponseJson(openAiRaw, safeUserText, safeRecentChats, webSearchContext.sources);
         if (
           parsed &&
           parsed.replies &&
@@ -4905,14 +5014,14 @@ async function doSendMessageToTomorrow(
             const retryRaw = await callOpenAI(
               systemPrompt,
               forcedMsg,
-              recentChats,
+              safeRecentChats,
               effectiveImageBase64,
               directive.dynamicMaxTokens,
               directive.dynamicTimeout,
               0.25,
               externalSignal
             );
-            const retryParsed = parseAIResponseJson(retryRaw, userText, recentChats, webSearchContext.sources);
+            const retryParsed = parseAIResponseJson(retryRaw, safeUserText, safeRecentChats, webSearchContext.sources);
             if (retryParsed && retryParsed.replies && !isEmptyTeaserReply(retryParsed.replies)) {
               parsed = retryParsed;
             }
@@ -4926,7 +5035,7 @@ async function doSendMessageToTomorrow(
           const rawNote = parsed.memory_note || (parsed as any).memoryNote || '';
           const rawUpdate = (parsed as any).memory_update;
           if (rawNote || rawUpdate) {
-            let noteToSave = rawNote;
+            let noteToSave = sanitizeForMemoryStorage(rawNote);
             if (chrono.period !== 'LATE_NIGHT' && (noteToSave.toLowerCase().includes('thức khuya') || noteToSave.toLowerCase().includes('thức đêm'))) {
               noteToSave = '';
               parsed.memory_note = '';
@@ -4937,7 +5046,7 @@ async function doSendMessageToTomorrow(
               {
                 memory_note: noteToSave,
                 memory_update: rawUpdate,
-                userMessage: userText,
+                userMessage: sanitizeForMemoryStorage(userText),
               },
               chrono,
               directive.psych
@@ -4963,6 +5072,7 @@ async function doSendMessageToTomorrow(
           }
           attachRedTeamMetadata(parsed);
           attachFactVerificationReport(parsed);
+          applyPiiPostProcessing(parsed);
           return parsed;
         }
       } catch (err: any) {
@@ -4994,14 +5104,14 @@ async function doSendMessageToTomorrow(
           webSearchContext.searched && !isLiveMarketData,
           directive.dynamicMaxTokens,
           directive.dynamicTimeout,
-          recentChats,
+          safeRecentChats,
           directive.temperature ?? 0.7,
           preferSmartFlash,
           hasImage,
           failoverTrace,
           externalSignal
         );
-        let parsed = parseAIResponseJson(rawRes.text, userText, recentChats, webSearchContext.sources);
+        let parsed = parseAIResponseJson(rawRes.text, safeUserText, safeRecentChats, webSearchContext.sources);
         if (
           parsed &&
           parsed.replies &&
@@ -5018,14 +5128,14 @@ async function doSendMessageToTomorrow(
               webSearchContext.searched && !isLiveMarketData,
               directive.dynamicMaxTokens,
               directive.dynamicTimeout,
-              recentChats,
+              safeRecentChats,
               0.25,
               preferSmartFlash,
               hasImage,
               failoverTrace,
               externalSignal
             );
-            const retryParsed = parseAIResponseJson(retryRes.text, userText, recentChats, webSearchContext.sources);
+            const retryParsed = parseAIResponseJson(retryRes.text, safeUserText, safeRecentChats, webSearchContext.sources);
             if (retryParsed && retryParsed.replies && !isEmptyTeaserReply(retryParsed.replies)) {
               parsed = retryParsed;
             }
@@ -5039,7 +5149,7 @@ async function doSendMessageToTomorrow(
           const rawNote = parsed.memory_note || (parsed as any).memoryNote || '';
           const rawUpdate = (parsed as any).memory_update;
           if (rawNote || rawUpdate) {
-            let noteToSave = rawNote;
+            let noteToSave = sanitizeForMemoryStorage(rawNote);
             if (chrono.period !== 'LATE_NIGHT' && (noteToSave.toLowerCase().includes('thức khuya') || noteToSave.toLowerCase().includes('thức đêm'))) {
               noteToSave = '';
               parsed.memory_note = '';
@@ -5050,7 +5160,7 @@ async function doSendMessageToTomorrow(
               {
                 memory_note: noteToSave,
                 memory_update: rawUpdate,
-                userMessage: userText,
+                userMessage: sanitizeForMemoryStorage(userText),
               },
               chrono,
               directive.psych
@@ -5080,6 +5190,7 @@ async function doSendMessageToTomorrow(
           }
           attachRedTeamMetadata(parsed);
           attachFactVerificationReport(parsed, rawRes.groundingSources || []);
+          applyPiiPostProcessing(parsed);
           return parsed;
         }
       } catch (err: any) {
@@ -5100,11 +5211,11 @@ async function doSendMessageToTomorrow(
     console.error('[Vision/AI Failover Trace]:', failoverTrace);
     const debugCode = failoverTrace.map((t) => t.replace(/https?:\/\/[^\s]+/g, '').replace(/[{}"]/g, '')).join(' | ').slice(0, 150);
     console.warn('[AI Router Failover]:', 'Toàn bộ API Cloud đã cạn hoặc quá tải, kích hoạt Local Resilient Fallback Engine');
-    const fallbackRes = localResilientFallback(userText, !!effectiveImageBase64, userMemory, chrono, debugCode);
+    const fallbackRes = localResilientFallback(safeUserText, !!effectiveImageBase64, userMemory, chrono, debugCode);
     const fallbackNote = fallbackRes.memory_note || (fallbackRes as any).memoryNote || '';
     const fallbackUpdate = (fallbackRes as any).memory_update;
     if (fallbackNote || fallbackUpdate) {
-      let noteToSave = fallbackNote;
+      let noteToSave = sanitizeForMemoryStorage(fallbackNote);
       if (chrono.period !== 'LATE_NIGHT' && (noteToSave.toLowerCase().includes('thức khuya') || noteToSave.toLowerCase().includes('thức đêm'))) {
         noteToSave = '';
         fallbackRes.memory_note = '';
@@ -5115,7 +5226,7 @@ async function doSendMessageToTomorrow(
         {
           memory_note: noteToSave,
           memory_update: fallbackUpdate,
-          userMessage: userText,
+          userMessage: sanitizeForMemoryStorage(userText),
         },
         chrono,
         directive.psych
@@ -5137,6 +5248,7 @@ async function doSendMessageToTomorrow(
     }
     attachRedTeamMetadata(fallbackRes);
     attachFactVerificationReport(fallbackRes);
+    applyPiiPostProcessing(fallbackRes);
     return fallbackRes;
   } catch (error: any) {
     if (error instanceof UserAbortError || error?.name === 'UserAbortError' || externalSignal?.aborted) {

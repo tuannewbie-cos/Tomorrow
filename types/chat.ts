@@ -7,6 +7,10 @@ import type {
 import type { FactVerificationReport } from '../services/factVerificationService';
 import type { KnowledgeGraphState } from '../services/knowledgeGraphService';
 import type { RedTeamMessageMeta } from '../services/redTeamStrategyService';
+import type {
+  PiiPrivacySettings,
+  PiiShieldMessageMeta,
+} from '../services/piiMaskerService';
 
 export interface EmotionData {
   emoji: string;
@@ -76,6 +80,7 @@ export interface ChatMessage {
   budgetSummary?: StudentBudgetMessagePayload;
   factVerification?: FactVerificationReport;
   redTeamMeta?: RedTeamMessageMeta;
+  piiShield?: PiiShieldMessageMeta;
 }
 
 export interface StudySubject {
@@ -117,6 +122,7 @@ export interface StructuredMemoryVault {
   moodHistory: MoodEntry[];      // Tối đa 5 mốc tâm lý theo ngày
   budgetTracker?: StudentBudgetState; // Ngày 25: Sổ chi tiêu sinh viên (lưu trong USER_MEMORY_PROFILE_V1)
   knowledgeGraph?: KnowledgeGraphState; // Ngày 27: Đồ thị Tri thức cá nhân cục bộ (lưu trong USER_MEMORY_PROFILE_V1)
+  privacySettings?: PiiPrivacySettings; // Ngày 29: Cấu hình ẩn danh PII cục bộ (lưu trong USER_MEMORY_PROFILE_V1)
   updatedAt: number;
 }
 
@@ -132,6 +138,7 @@ export interface UserMemoryVault {
   moodHistory?: MoodEntry[];
   budgetTracker?: StudentBudgetState;
   knowledgeGraph?: KnowledgeGraphState;
+  privacySettings?: PiiPrivacySettings;
   updatedAt?: number;
 }
 
@@ -154,6 +161,7 @@ export interface UserMemoryProfile {
   moodHistory?: MoodEntry[];
   budgetTracker?: StudentBudgetState;
   knowledgeGraph?: KnowledgeGraphState;
+  privacySettings?: PiiPrivacySettings;
 }
 
 export interface ChatSession {

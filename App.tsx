@@ -68,6 +68,8 @@ import { FinancialAnalyzerModal } from './components/FinancialAnalyzerModal';
 import { StudentBudgetModal } from './components/StudentBudgetModal';
 import { KnowledgeGraphModal } from './components/KnowledgeGraphModal';
 import { RedTeamModal } from './components/RedTeamModal';
+import { PrivacyCacheModal } from './components/PrivacyCacheModal';
+import type { PiiPrivacySettings } from './services/piiMaskerService';
 import {
   detectRedTeamIntent,
   type RedTeamMessageMeta,
@@ -205,6 +207,7 @@ interface ChatPaneViewProps {
   expandedFactCheckMsgId?: string | null;
   onTightenRedTeamKillCriteria?: (paneId: string, meta: RedTeamMessageMeta) => void;
   onReverseRedTeam?: (paneId: string, meta: RedTeamMessageMeta) => void;
+  onOpenPrivacyCache?: () => void;
   onScroll: (e: any) => void;
   onScrollDownPress: () => void;
   setFlatListRef: (r: FlatList<ChatMessage> | null) => void;
@@ -248,6 +251,7 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
   expandedFactCheckMsgId = null,
   onTightenRedTeamKillCriteria,
   onReverseRedTeam,
+  onOpenPrivacyCache,
   statusText,
   isDropdownOpen,
   showScrollDown,
@@ -801,6 +805,7 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
                       ? (meta) => onReverseRedTeam(pane.id, meta)
                       : undefined
                   }
+                  onOpenPrivacyCache={onOpenPrivacyCache}
                 />
               )}
               style={styles.flatListStyle}
@@ -926,6 +931,7 @@ export default function App() {
   const [isStudentBudgetOpen, setIsStudentBudgetOpen] = useState<boolean>(false);
   const [isKnowledgeGraphModalOpen, setIsKnowledgeGraphModalOpen] = useState<boolean>(false);
   const [isRedTeamModalOpen, setIsRedTeamModalOpen] = useState<boolean>(false);
+  const [isPrivacyCacheModalOpen, setIsPrivacyCacheModalOpen] = useState<boolean>(false);
   const [isBackupRestoreOpen, setIsBackupRestoreOpen] = useState<boolean>(false);
   const [expandedFactCheckMsgId, setExpandedFactCheckMsgId] = useState<string | null>(null);
 
@@ -1802,6 +1808,32 @@ export default function App() {
     saveUserMemoryProfile(nextProfile);
   }, []);
 
+  // Cập nhật cấu hình Ẩn danh PII cục bộ trong USER_MEMORY_PROFILE_V1 (Ngày 29 — 0 khóa AsyncStorage mới)
+  const handleUpdatePrivacySettings = useCallback((nextPrivacy: PiiPrivacySettings) => {
+    const currentMem = userMemoryRef.current;
+    const baseVault = migrateAndNormalizeVault(currentMem.vault || currentMem);
+    const updatedVault: StructuredMemoryVault = {
+      ...baseVault,
+      privacySettings: nextPrivacy,
+      updatedAt: Date.now(),
+    };
+    const nextProfile: UserMemoryProfile = {
+      ...currentMem,
+      vault: updatedVault,
+      privacySettings: nextPrivacy,
+      ...(updatedVault.budgetTracker ? { budgetTracker: updatedVault.budgetTracker } : {}),
+      ...(updatedVault.knowledgeGraph ? { knowledgeGraph: updatedVault.knowledgeGraph } : {}),
+      studySubjects: updatedVault.studySubjects,
+      financeGoals: updatedVault.financeGoals,
+      moodHistory: updatedVault.moodHistory,
+      schemaVersion: 2,
+      lastActiveDate: new Date().toISOString(),
+    };
+    userMemoryRef.current = nextProfile;
+    setUserMemory(nextProfile);
+    saveUserMemoryProfile(nextProfile);
+  }, []);
+
   // Cập nhật Đồ thị Tri thức cá nhân trực tiếp trong USER_MEMORY_PROFILE_V1 (Ngày 27)
   const handleUpdateKnowledgeGraph = useCallback((nextGraph: KnowledgeGraphState) => {
     const currentMem = userMemoryRef.current;
@@ -2312,6 +2344,7 @@ export default function App() {
           financialMeta: index === 0 ? aiResponse.financialMeta : undefined,
           redTeamMeta: index === 0 ? aiResponse.redTeamMeta : undefined,
           factVerification: isLastReply ? aiResponse.factVerification : undefined,
+          piiShield: isLastReply ? aiResponse.piiShield : undefined,
         };
 
         currentHistory = [...currentHistory, aiMsg];
@@ -3288,7 +3321,7 @@ export default function App() {
               <Text style={[styles.headerTitle, { color: themeMode === 'dark' ? '#FFFFFF' : '#09090B' }]}>Tomorrow</Text>
               <View style={[styles.liveBadge, { backgroundColor: theme.liveBadgeBg }]}>
                 <Dot size={18} color={theme.liveBadgeText} />
-                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.24</Text>
+                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.25</Text>
               </View>
             </View>
           </View>
@@ -3526,6 +3559,7 @@ export default function App() {
                         }
                       )
                     }
+                    onOpenPrivacyCache={() => setIsPrivacyCacheModalOpen(true)}
                     statusText={statusText}
                     isDropdownOpen={openDropdownPaneId === pane.id}
                     showScrollDown={!!scrollDownByPane[pane.id]}
@@ -3608,6 +3642,7 @@ export default function App() {
           onOpenStudentBudget={() => setIsStudentBudgetOpen(true)}
           onOpenKnowledgeGraph={() => setIsKnowledgeGraphModalOpen(true)}
           onOpenRedTeam={() => setIsRedTeamModalOpen(true)}
+          onOpenPrivacyCache={() => setIsPrivacyCacheModalOpen(true)}
           onTriggerFactCheck={() => {
             setIsCommandPaletteOpen(false);
             const targetId = activePaneIdRef.current || panesRef.current[0]?.id || 'pane-1';
@@ -3781,6 +3816,19 @@ export default function App() {
               opts
             );
           }}
+        />
+
+        {/* Modal Smart Cache & Bảo mật PII Cục bộ (Ngày 29) */}
+        <PrivacyCacheModal
+          visible={isPrivacyCacheModalOpen}
+          onClose={() => setIsPrivacyCacheModalOpen(false)}
+          theme={theme}
+          themeMode={themeMode}
+          privacySettings={
+            (userMemory.vault as StructuredMemoryVault | undefined)?.privacySettings ||
+            userMemory.privacySettings
+          }
+          onSavePrivacySettings={handleUpdatePrivacySettings}
         />
 
         {/* Modal Quản lý Hồ sơ Tri thức Đa chiều (Memory Vault) */}

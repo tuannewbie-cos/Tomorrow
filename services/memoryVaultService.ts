@@ -30,6 +30,12 @@ import {
   type KnowledgeGraphState,
   type IngestGraphInput,
 } from './knowledgeGraphService';
+import {
+  DEFAULT_PII_PRIVACY_SETTINGS,
+  normalizePrivacySettings,
+  sanitizeForMemoryStorage,
+  type PiiPrivacySettings,
+} from './piiMaskerService';
 
 export const VAULT_STORAGE_KEY = 'USER_MEMORY_PROFILE_V1';
 
@@ -103,6 +109,7 @@ export function migrateAndNormalizeVault(raw: any, chrono?: any): StructuredMemo
       financeGoals: [],
       moodHistory: [],
       knowledgeGraph: createEmptyKnowledgeGraph(),
+      privacySettings: { ...DEFAULT_PII_PRIVACY_SETTINGS, customTerms: [] },
       updatedAt: Date.now(),
     };
   }
@@ -131,6 +138,7 @@ export function migrateAndNormalizeVault(raw: any, chrono?: any): StructuredMemo
       moodHistory: v.moodHistory || src.moodHistory || [],
       budgetTracker: v.budgetTracker ?? src.budgetTracker,
       knowledgeGraph: v.knowledgeGraph ?? src.knowledgeGraph,
+      privacySettings: v.privacySettings ?? src.privacySettings,
     };
   }
 
@@ -277,6 +285,8 @@ export function migrateAndNormalizeVault(raw: any, chrono?: any): StructuredMemo
     knowledgeGraph = pruneKnowledgeGraph(knowledgeGraph, nowIso);
   }
 
+  const privacySettings = normalizePrivacySettings(src.privacySettings);
+
   return {
     schemaVersion: 2,
     pronouns,
@@ -289,6 +299,7 @@ export function migrateAndNormalizeVault(raw: any, chrono?: any): StructuredMemo
     moodHistory: moodHistory.slice(0, 5),
     ...(budgetTracker ? { budgetTracker } : {}),
     knowledgeGraph,
+    privacySettings,
     updatedAt: typeof src.updatedAt === 'number' ? src.updatedAt : Date.now(),
   };
 }
@@ -342,6 +353,7 @@ export function mergeMemoryIntoVault(
     moodHistory: [...current.moodHistory],
     ...(current.budgetTracker ? { budgetTracker: current.budgetTracker } : {}),
     ...(current.knowledgeGraph ? { knowledgeGraph: current.knowledgeGraph } : {}),
+    privacySettings: normalizePrivacySettings(current.privacySettings),
     updatedAt: Date.now(),
   };
 
@@ -350,9 +362,17 @@ export function mergeMemoryIntoVault(
       ? { memory_note: payload }
       : payload || {};
 
-  const rawNote = (payloadObj.memory_note || payloadObj.memoryNote || '').trim();
-  const userText = (payloadObj.userMessage || payloadObj.userText || '').trim();
-  const updateObj = payloadObj.memory_update || {};
+  // Ngày 29: Chặn rò rỉ bí mật (API Key / Mật khẩu / Số thẻ / STK / CCCD) vào Trí nhớ dài hạn
+  const rawNote = sanitizeForMemoryStorage((payloadObj.memory_note || payloadObj.memoryNote || '').trim());
+  const userText = sanitizeForMemoryStorage((payloadObj.userMessage || payloadObj.userText || '').trim());
+  const rawUpdateObj = payloadObj.memory_update || {};
+  const updateObj = {
+    ...rawUpdateObj,
+    ...(rawUpdateObj.text ? { text: sanitizeForMemoryStorage(rawUpdateObj.text) } : {}),
+    ...(rawUpdateObj.note ? { note: sanitizeForMemoryStorage(rawUpdateObj.note) } : {}),
+    ...(rawUpdateObj.goal ? { goal: sanitizeForMemoryStorage(rawUpdateObj.goal) } : {}),
+    ...(rawUpdateObj.focusTopic ? { focusTopic: sanitizeForMemoryStorage(rawUpdateObj.focusTopic) } : {}),
+  };
 
   const combined = [rawNote, updateObj.text, updateObj.subject, updateObj.goal, userText]
     .filter(Boolean)
@@ -771,7 +791,12 @@ export async function saveStructuredVault(vault: StructuredMemoryVault): Promise
       : createEmptyKnowledgeGraph();
     const normalizedVaultToSave: StructuredMemoryVault = {
       ...vault,
+      favorites: (vault.favorites || []).map((f) => sanitizeForMemoryStorage(f)),
+      activeProjects: (vault.activeProjects || []).map((p) => sanitizeForMemoryStorage(p)),
+      habits: (vault.habits || []).map((h) => sanitizeForMemoryStorage(h)),
+      recentContext: (vault.recentContext || []).map((rc) => sanitizeForMemoryStorage(rc)),
       knowledgeGraph: prunedGraph,
+      privacySettings: normalizePrivacySettings(vault.privacySettings),
     };
 
     const updatedProfile: UserMemoryProfile = {
@@ -792,6 +817,7 @@ export async function saveStructuredVault(vault: StructuredMemoryVault): Promise
       moodHistory: normalizedVaultToSave.moodHistory,
       ...(normalizedVaultToSave.budgetTracker ? { budgetTracker: normalizedVaultToSave.budgetTracker } : {}),
       knowledgeGraph: prunedGraph,
+      privacySettings: normalizedVaultToSave.privacySettings,
     };
 
     await AsyncStorage.setItem(VAULT_STORAGE_KEY, JSON.stringify(updatedProfile));
@@ -836,7 +862,12 @@ export async function recordKnowledgeGraphFromInteraction(
 ): Promise<{ graph: KnowledgeGraphState; changed: boolean }> {
   try {
     const vault = await loadStructuredVault();
-    const result = ingestInteractionToGraph(vault.knowledgeGraph, input);
+    const sanitizedInput: IngestGraphInput = {
+      ...input,
+      userText: sanitizeForMemoryStorage(input.userText || ''),
+      ...(input.sourceTitle ? { sourceTitle: sanitizeForMemoryStorage(input.sourceTitle) } : {}),
+    };
+    const result = ingestInteractionToGraph(vault.knowledgeGraph, sanitizedInput);
     if (result.changed) {
       const updatedVault: StructuredMemoryVault = {
         ...vault,
@@ -850,4 +881,35 @@ export async function recordKnowledgeGraphFromInteraction(
     console.warn('[MemoryVaultService] Lỗi cập nhật Knowledge Graph từ hội thoại:', err);
     return { graph: createEmptyKnowledgeGraph(), changed: false };
   }
+}
+
+/**
+ * 6. CẤU HÌNH ẨN DANH PII CỤC BỘ (NGÀY 29) — LƯU GỌN TRONG USER_MEMORY_PROFILE_V1 (0 KHÓA MỚI)
+ */
+export async function loadPrivacySettings(): Promise<PiiPrivacySettings> {
+  try {
+    const vault = await loadStructuredVault();
+    return normalizePrivacySettings(vault.privacySettings);
+  } catch (err) {
+    console.warn('[MemoryVaultService] Lỗi tải Privacy Settings:', err);
+    return { ...DEFAULT_PII_PRIVACY_SETTINGS, customTerms: [] };
+  }
+}
+
+export async function savePrivacySettings(
+  next: Partial<PiiPrivacySettings>
+): Promise<PiiPrivacySettings> {
+  const normalized = normalizePrivacySettings(next);
+  try {
+    const vault = await loadStructuredVault();
+    const updatedVault: StructuredMemoryVault = {
+      ...vault,
+      privacySettings: normalized,
+      updatedAt: Date.now(),
+    };
+    await saveStructuredVault(updatedVault);
+  } catch (err) {
+    console.warn('[MemoryVaultService] Lỗi lưu Privacy Settings:', err);
+  }
+  return normalized;
 }
