@@ -8,6 +8,7 @@ import {
   type SmartCacheNamespace,
   type SmartCacheStatus,
 } from './smartCacheService';
+import { maskOutboundQuery, maskPiiLocally } from './piiMaskerService';
 
 export type EdgeCacheProfile =
   | 'MARKET_LIVE'
@@ -191,17 +192,25 @@ async function performRawHubFetch<T>(
     }
 
     const headers: Record<string, string> = {
-      'X-Tomorrow-Client': 'tomorrow-app-v4.25',
+      'X-Tomorrow-Client': 'tomorrow-app-v4.26',
       ...(options.headers || {}),
     };
     if (method === 'POST' && !headers['Content-Type']) {
       headers['Content-Type'] = 'application/json';
     }
 
+    let safeBody = options.body;
+    if (method === 'POST' && safeBody && typeof safeBody === 'object' && typeof safeBody.query === 'string') {
+      safeBody = {
+        ...safeBody,
+        query: maskOutboundQuery(safeBody.query),
+      };
+    }
+
     const response = await fetchFn(fullUrl, {
       method,
       headers,
-      body: method === 'POST' ? JSON.stringify(options.body || {}) : undefined,
+      body: method === 'POST' ? JSON.stringify(safeBody || {}) : undefined,
       signal: controller ? controller.signal : undefined,
     });
 
@@ -338,8 +347,14 @@ export async function fetchViaEdgeProxy<T = unknown>(
   options: FetchViaEdgeProxyOptions = {}
 ): Promise<EdgeProxyResult<T>> {
   const profile: EdgeCacheProfile = options.profile || 'NEWS_FEED';
+  const safeTargetUrl = maskPiiLocally(targetUrl, {
+    enabled: true,
+    maskEmails: false,
+    rehydrateNonSecrets: false,
+    customTerms: [],
+  }).maskedText;
   const params = new URLSearchParams();
-  params.set('url', targetUrl);
+  params.set('url', safeTargetUrl);
   params.set('profile', profile);
   if (options.format) {
     params.set('format', options.format);

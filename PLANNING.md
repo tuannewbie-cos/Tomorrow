@@ -1,5 +1,5 @@
 # TOMORROW (PROTO-JARVIS) — 90-DAY EXECUTION ROADMAP & STATUS TRACKER
-> **File quy chuẩn:** `PLANNING.md` | **Phiên bản hiện tại:** `v4.25` | **Trạng thái:** ĐANG TRIỂN KHAI GIAI ĐOẠN 2 (Ngày 29 — Smart Cache & Local PII Masker `Online • v4.25`) — Hoạt động ổn định trên macOS & Vercel Web
+> **File quy chuẩn:** `PLANNING.md` | **Phiên bản hiện tại:** `v4.26` | **Trạng thái:** ✅ HOÀN THÀNH 100% GIAI ĐOẠN 2 (Ngày 16 – Ngày 30: Tin tức Thực & Tài chính Định lượng `Online • v4.26`) — Sẵn sàng bước sang Giai đoạn 3 (Phòng Lab STEM từ Ngày 31)
 
 Tài liệu này theo dõi toàn bộ tiến trình phát triển 90 ngày của dự án **Tomorrow (Proto-Jarvis)**, bảo đảm mọi phiên làm việc duy trì tính nhất quán kiến trúc, không suy giảm hiệu năng và bám sát lộ trình từ Core Chatbot đến Trợ lý Cá nhân AI Đa phương tiện thế hệ mới.
 
@@ -18,8 +18,8 @@ Tài liệu này theo dõi toàn bộ tiến trình phát triển 90 ngày của
 | Giai đoạn | Nội dung trọng tâm | Thời gian | Trạng thái |
 | :--- | :--- | :--- | :--- |
 | **Phase 1** | **Core Foundation, 3-Layer Reflex, Quota Shield & Vision Lab** | Ngày 1 – 15 | ✅ HOÀN THÀNH 100% (Mốc `Online • v4.11`) |
-| **Phase 2** | **Tri thức Chuyên sâu, Khoa học & Thị trường** | Ngày 16 – 30 | 🟡 Đang triển khai (Ngày 29: Smart Cache & Local PII Masker `Online • v4.25`) |
-| **Phase 3** | **Voice HUD, Realtime Waveform & Voiceprint** | Ngày 31 – 45 | ⚪ Chưa bắt đầu |
+| **Phase 2** | **Tin tức Thực & Tài chính Định lượng (Finance & Intel)** | Ngày 16 – 30 | ✅ HOÀN THÀNH 100% (Mốc `Online • v4.26` — Audit 100/100) |
+| **Phase 3** | **Phòng Lab STEM, Voice HUD & Đa phương tiện Chuyên sâu** | Ngày 31 – 45 | ⚪ Sẵn sàng khởi động (Baseline `v4.26` đạt 156/156 PASS) |
 | **Phase 4** | **Camera MediaPipe Nội bộ (100% Private RAM)** | Ngày 46 – 60 | ⚪ Chưa bắt đầu |
 | **Phase 5** | **Autonomous Local Memory & Knowledge Synthesis** | Ngày 61 – 75 | ⚪ Chưa bắt đầu |
 | **Phase 6** | **Multi-Provider Gateway & Desktop Native Matrix** | Ngày 76 – 90 | ⚪ Đã khởi tạo cổng nền tảng `types/providers.ts` |
@@ -554,6 +554,16 @@ Tài liệu này theo dõi toàn bộ tiến trình phát triển 90 ngày của
   + **Lớp Ẩn danh Dữ liệu Nhạy cảm Cục bộ (`services/piiMaskerService.ts`):** Chạy 100% cục bộ bằng TypeScript `< 2ms` (0 token AI, 0 thư viện ngoài), nhận diện 8 nhóm dữ liệu nhạy cảm ngữ cảnh sinh viên/lập trình viên/tài chính Việt Nam (`SECRET_KEY`, `PASSWORD`, `PAYMENT_CARD` có kiểm tra Luhn, `BANK_ACCOUNT`, `NATIONAL_ID`, `VN_PHONE`, `EMAIL`, `CUSTOM_TERM`), tokenization nhất quán `<<PII_...>>` trên RAM, rào chắn chống nhận diện nhầm cho tiền tệ VN/USD, mã CP, P/E, ROE, IP, `O(n^2)` và URL báo công khai (chỉ che query param nhạy cảm như `?api_key=`). Hỗ trợ `maskMessagesForApi`, `rehydratePiiReply` (chỉ khôi phục cục bộ nhóm không bí mật, giữ kín tuyệt đối API Key/Mật khẩu/Số thẻ) và `sanitizeForMemoryStorage` chặn rò rỉ bí mật vào `USER_MEMORY_PROFILE_V1` & Knowledge Graph.
   + **Smart Cache 2 tầng SWR + LRU + Stale Fallback (`services/smartCacheService.ts`, nâng cấp `services/edgeProxyService.ts` & `api/_lib/cache.js`):** Phân tầng TTL `freshMs`/`staleMs` cho 7 namespace (`market`, `news`, `weather`, `briefing`, `science`, `url_reader`, `search`), chuẩn hóa khóa truy vấn đồng bộ Client/L2, gộp yêu cầu song song (In-Flight Coalescing), quản trị RAM LRU (`<= 120` mục, `<= 4MB`), Negative-Cache Shield, `STALE_FALLBACK` khi upstream lỗi, gương nhẹ `sessionStorage` cho `market`/`news` (TUYỆT ĐỐI không chạm `AsyncStorage`), và bổ sung `normalizeServerCacheKey`, LRU 100 mục, `X-Tomorrow-Cache-Age` & `CDN-Cache-Control` (`stale-if-error`) trong `api/_lib/cache.js` (0 endpoint mới trong `./api/`).
   + **Tích hợp & UI Ember Monochrome (`DESIGN.md`):** Lưu gọn `privacySettings` trong `USER_MEMORY_PROFILE_V1` (tự động đi theo Backup/Restore JSON Ngày 15 — giữ nguyên đúng 5 khóa `AsyncStorage` bất biến, 0 thêm từ vào `SYSTEM_INSTRUCTION` < 450 từ). Thêm `components/PiiShieldNotice.tsx` siêu mảnh chỉ hiện khi lượt chat thực sự có ẩn danh PII, và `components/PrivacyCacheModal.tsx` 2 tab (Ẩn danh PII + Live 0-Token Preview / Smart Cache Telemetry & Clear theo nhóm) mở qua đúng 1 lệnh `🛡️ Smart Cache & Bảo mật PII (Privacy Shield)` (`act-privacy-cache`) trong `Cmd + K`. Bổ sung +5 test Ngày 29 đạt **148/148 PASS (1480/1480 điểm)**, cập nhật Header **`Online • v4.25`**.
+- [x] **Ngày 30 — CHỐT MỐC HOÀN THÀNH 100% GIAI ĐOẠN 2 (`milestone/phase2-finance-intel-audit` — `Online • v4.26`):**
+  + **Gia cố 4 Điểm Giao cắt Liên Mô-đun GĐ 2:**
+    1. **Phủ kín 100% Lớp Ẩn danh PII (`services/piiMaskerService.ts` -> `webSearchService.ts`, `webResearcherService.ts`, `redTeamStrategyService.ts`, `edgeProxyService.ts`, `memoryVaultService.ts`):** Mọi truy vấn outbound và sub-query đi qua `maskOutboundQuery` (bảo toàn `15.000.000đ`, `FPT`, `P/E 14.5`, STEM), và `saveStructuredVault` lọc sạch bí mật trên toàn bộ trường Vault (`studySubjects`, `financeGoals`, `budgetTracker`, `knowledgeGraph`).
+    2. **Trần Ngữ cảnh Tổng hợp (`composeBoundedPhase2Context(blocks, 4800)` trong `services/aiService.ts`):** Ưu tiên cứng 4 tầng (`CRITICAL_LOCAL_COMPUTE` -> `PRIMARY_EVIDENCE` -> `VERIFICATION_DIRECTIVE <= 220` -> `PERSONAL_MEMORY`), bảo toàn 100% số liệu cục bộ dưới trần `4800` ký tự.
+    3. **Sao lưu & Khôi phục Toàn vẹn Schema `v4.26` (`services/backupService.ts`):** Gắn `appVersion: "v4.26"` & `schemaPhase: "phase2-complete"` (tương thích ngược 100% `v4.11`–`v4.25`), lọc sạch bí mật trước khi xuất, khử trùng hoàn hảo giao dịch `budgetTracker` theo `id` & nút/cạnh `knowledgeGraph` (`pinned` + `<= 12000` ký tự) khi Import `MERGE`.
+    4. **Ma trận Phân tuyến Không Xung đột (`resolvePhase2PrimaryRoute` trong `services/aiService.ts`):** `STOP_SIGNAL`/`PING`/`MASKED_SADNESS` đi thẳng luồng tâm lý nhanh (bỏ qua 100% Quant, BCTC, Chart, Red-Team, Fact Verification); mở rộng hậu kiểm `LOCAL_COMPUTE` (`fv`, `liquidation_drop`, `recovery_needed`) trong `services/factVerificationService.ts`.
+  + **Động cơ Kiểm toán Hệ thống 6 Trụ cột (`services/phase2AuditService.ts`):** Thuần TypeScript `< 15ms`, 0 token AI (12 hạng mục định lượng: Kiến trúc, Lưu trữ & Sao lưu, Phân tuyến, Bảo mật PII, Smart Cache SWR, Kiểm chứng Số liệu) + `buildSafeAuditExportJson` sạch 100% PII/chat/API key.
+  + **Bảng Kiểm toán Mốc 30 Ngày 0-Token (`components/Phase2AuditModal.tsx`):** Chuẩn Ember Monochrome `DESIGN.md`, KPI 4 ô, 6 trụ cột kiểm toán, nút `Ping /api/proxy Health` theo yêu cầu (0 gọi mạng tự động), xuất `.json` & nhảy 1 chạm sang `BackupRestoreModal`; mở qua đúng 1 lệnh `✅ Kiểm toán Hệ thống — Mốc 30 Ngày (Phase 2 Audit)` (`act-phase2-audit`) trong `Cmd + K` (0 nút rác lên Header/Welcome/PromptBox).
+  + **Danh mục Mô-đun Giai đoạn 2 hoàn tất (`v4.12` → `v4.26`):** `api/_lib/*`, 5/12 Vercel slots (`proxy.js`, `search.js`, `news.js`, `market.js`, `research.js`), `edgeProxyService`, `newsRadarService`, `marketTickerService`, `webResearcherService`, `deepReaderService` & `pdfReaderService`, `morningBriefingService`, `quantCalculatorService` & `quantIntentRouter`, `financialStatementService` & `financialStatementParser`, `technicalIndicatorService` & `marketChartService`, `studentBudgetService`, `factVerificationService` & `scienceReferenceService`, `knowledgeGraphService`, `redTeamStrategyService`, `piiMaskerService`, `smartCacheService`, `phase2AuditService`.
+  + **Đường cơ sở Sẵn sàng Giai đoạn 3 (Phòng Lab STEM — từ Ngày 31):** **156/156 test PASS (1560/1560 điểm)**, điểm kiểm toán hệ thống **100/100 (`PASS`, 12/12 hạng mục)**, `SYSTEM_INSTRUCTION = 440` từ (`< 450`), đúng **5 khóa `AsyncStorage`** bất biến, **5/12 Vercel Serverless Functions** (0 endpoint mới ở Ngày 30), khóa cứng UI `DESIGN.md` Ember Monochrome, Header **`Online • v4.26`**.
 - [x] **Deep Research Mode:** Khả năng tự động tổng hợp tài liệu nhiều bước (multi-hop web queries + deep page reading `/api/research` — Ngày 19 `Online • v4.15`).
 - [x] **Market & Financial Intel:** Tích hợp dữ liệu thời gian thực cho tỷ giá, mã cổ phiếu, crypto, giá vàng qua Serverless API caching (`/api/market` — Ngày 18 `Online • v4.14`).
 - [ ] **Code Sandbox & Visual Artifacts:** Hỗ trợ render trực tiếp sơ đồ Mermaid, biểu đồ dữ liệu và khối mã có syntax highlighting chuẩn macOS.
@@ -604,7 +614,7 @@ Mỗi bước cập nhật tính năng mới phải tuân thủ nghiêm ngặt 3
    ```bash
    node train_simulator.js
    ```
-   *Yêu cầu bắt buộc: 39/39 kịch bản phải PASS (390/390 điểm) trước khi tạo commit.*
+   *Yêu cầu bắt buộc: 156/156 kịch bản phải PASS (1560/1560 điểm) trước khi tạo commit.*
 3. **Tăng Version Header & Deploy Production:**
    - Cập nhật số phiên bản trên `App.tsx` (VD: `Online • v4.7.7`).
    - Kiểm tra `.gitignore` đảm bảo không sót `.env` hoặc file nhạy cảm.

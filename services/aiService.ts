@@ -87,7 +87,10 @@ import {
 import {
   buildMorningBriefingContextTag,
   isBriefingFollowUpQuestion,
+  isMorningBriefingIntent,
 } from './morningBriefingService';
+import { detectChartCardIntent } from './marketChartService';
+import { detectAndParseStudentBudget } from './studentBudgetService';
 import {
   selectDynamicFewShot,
   FewShotCluster,
@@ -183,6 +186,310 @@ import {
   extractRedTeamMessageMeta,
   computeRecoveryNeededPct,
 } from './redTeamStrategyService';
+
+export type Phase2ContextPriority =
+  | 'CRITICAL_LOCAL_COMPUTE'
+  | 'PRIMARY_EVIDENCE'
+  | 'VERIFICATION_DIRECTIVE'
+  | 'PERSONAL_MEMORY';
+
+export interface Phase2ContextBlock {
+  id?: string;
+  priority?: Phase2ContextPriority;
+  content: string;
+}
+
+const PHASE2_PRIORITY_RANK: Record<Phase2ContextPriority, number> = {
+  CRITICAL_LOCAL_COMPUTE: 1,
+  PRIMARY_EVIDENCE: 2,
+  VERIFICATION_DIRECTIVE: 3,
+  PERSONAL_MEMORY: 4,
+};
+
+function inferPhase2BlockPriority(content: string): Phase2ContextPriority {
+  const upper = (content || '').toUpperCase();
+  if (
+    upper.includes('[QUANT_CALC_RESULT') ||
+    upper.includes('[QUANT_ENGINE_RESULT') ||
+    upper.includes('[FINANCIAL_ANALYSIS_RESULT') ||
+    upper.includes('[STUDENT_BUDGET_RESULT') ||
+    upper.includes('[STUDENT_BUDGET_CONTEXT') ||
+    upper.includes('[RED_TEAM_STRATEGY_CONTEXT')
+  ) {
+    return 'CRITICAL_LOCAL_COMPUTE';
+  }
+  if (
+    upper.includes('[FACT_VERIFICATION') ||
+    upper.includes('[VERIFY_RULE') ||
+    upper.includes('VERIFICATION_DIRECTIVE')
+  ) {
+    return 'VERIFICATION_DIRECTIVE';
+  }
+  if (
+    upper.includes('[MEMORY_SLICE') ||
+    upper.includes('[KNOWLEDGE_GRAPH_SLICE') ||
+    upper.includes('[KNOWLEDGE_GRAPH_FOCUS') ||
+    upper.includes('[SEMANTIC_RECALL') ||
+    upper.includes('[RECALL_MEMORY')
+  ) {
+    return 'PERSONAL_MEMORY';
+  }
+  return 'PRIMARY_EVIDENCE';
+}
+
+/**
+ * Day 30 Compound Context Budget Cap (pure function, < 1ms):
+ * Orders Phase 2 context blocks by strict priority:
+ * 1. CRITICAL_LOCAL_COMPUTE (never truncated/corrupted when within budget)
+ * 2. PRIMARY_EVIDENCE
+ * 3. VERIFICATION_DIRECTIVE (<= 220 chars)
+ * 4. PERSONAL_MEMORY (trimmed/omitted first when total approaches maxTotalChars)
+ * Guarantees output length <= maxTotalChars (default 4800).
+ */
+export function composeBoundedPhase2Context(
+  blocks: Array<Phase2ContextBlock | string>,
+  maxTotalChars: number = 4800
+): string {
+  const budget = Math.max(400, Math.floor(maxTotalChars || 4800));
+  const normalized: Array<{ priority: Phase2ContextPriority; content: string; order: number }> = [];
+
+  (blocks || []).forEach((item, idx) => {
+    const rawContent = typeof item === 'string' ? item : item?.content || '';
+    const trimmed = rawContent.trim();
+    if (!trimmed) return;
+    const priority =
+      typeof item === 'string'
+        ? inferPhase2BlockPriority(trimmed)
+        : item.priority || inferPhase2BlockPriority(trimmed);
+    normalized.push({ priority, content: trimmed, order: idx });
+  });
+
+  if (normalized.length === 0) return '';
+
+  // Sort strictly by priority tier (preserving relative order inside each tier)
+  normalized.sort((a, b) => {
+    const rankDiff = PHASE2_PRIORITY_RANK[a.priority] - PHASE2_PRIORITY_RANK[b.priority];
+    return rankDiff !== 0 ? rankDiff : a.order - b.order;
+  });
+
+  const criticalBlocks = normalized.filter((b) => b.priority === 'CRITICAL_LOCAL_COMPUTE');
+  const evidenceBlocks = normalized.filter((b) => b.priority === 'PRIMARY_EVIDENCE');
+  const verifyBlocks = normalized.filter((b) => b.priority === 'VERIFICATION_DIRECTIVE');
+  const memoryBlocks = normalized.filter((b) => b.priority === 'PERSONAL_MEMORY');
+
+  const selected: string[] = [];
+  let usedChars = 0;
+
+  const appendText = (text: string): void => {
+    const sep = selected.length > 0 ? 2 : 0;
+    selected.push(text);
+    usedChars += sep + text.length;
+  };
+
+  // Tier 1: CRITICAL_LOCAL_COMPUTE — highest priority, never corrupt numbers
+  for (const b of criticalBlocks) {
+    const sep = selected.length > 0 ? 2 : 0;
+    if (usedChars + sep + b.content.length <= budget) {
+      appendText(b.content);
+    } else {
+      const avail = budget - usedChars - sep;
+      if (avail > 80) {
+        appendText(`${b.content.slice(0, avail - 3).trim()}...`);
+      }
+    }
+  }
+
+  // Reserve small space for Tier 3 VERIFICATION_DIRECTIVE (<= 220 chars per directive) if present
+  const verifyPrepared = verifyBlocks.map((b) =>
+    b.content.length > 220 ? `${b.content.slice(0, 217).trim()}...` : b.content
+  );
+  const verifyReserve = verifyPrepared.reduce((acc, s) => acc + s.length + 2, 0);
+
+  // Tier 2: PRIMARY_EVIDENCE — uses remaining budget (keeping verifyReserve safe if space permits)
+  const evidenceCap =
+    usedChars + verifyReserve < budget ? budget - verifyReserve : budget;
+
+  for (const b of evidenceBlocks) {
+    const sep = selected.length > 0 ? 2 : 0;
+    const avail = evidenceCap - usedChars - sep;
+    if (avail <= 40) break;
+    if (b.content.length <= avail) {
+      appendText(b.content);
+    } else {
+      appendText(`${b.content.slice(0, avail - 3).trim()}...`);
+    }
+  }
+
+  // Tier 3: VERIFICATION_DIRECTIVE (<= 220 chars)
+  for (const vText of verifyPrepared) {
+    const sep = selected.length > 0 ? 2 : 0;
+    const avail = budget - usedChars - sep;
+    if (avail <= 24) break;
+    if (vText.length <= avail) {
+      appendText(vText);
+    } else {
+      appendText(`${vText.slice(0, avail - 3).trim()}...`);
+    }
+  }
+
+  // Tier 4: PERSONAL_MEMORY — trimmed/omitted first when total approaches budget
+  for (const b of memoryBlocks) {
+    const sep = selected.length > 0 ? 2 : 0;
+    const avail = budget - usedChars - sep;
+    if (avail < 60) break;
+    if (b.content.length <= avail) {
+      appendText(b.content);
+    } else {
+      appendText(`${b.content.slice(0, avail - 3).trim()}...`);
+    }
+  }
+
+  const combined = selected.join('\n\n');
+  return combined.length <= budget ? combined : combined.slice(0, budget);
+}
+
+export type Phase2PrimaryRoute =
+  | 'FAST_COMPANION_PSYCH'
+  | 'KNOWLEDGE_GRAPH_CMD'
+  | 'STUDENT_BUDGET'
+  | 'MORNING_BRIEFING'
+  | 'INTERACTIVE_CHART'
+  | 'QUANT_CALCULATOR'
+  | 'FINANCIAL_ANALYZER'
+  | 'RED_TEAM_STRATEGY'
+  | 'CONCEPT_OR_GENERAL';
+
+export interface Phase2RouteAuditResult {
+  route: Phase2PrimaryRoute;
+  intentMode: ReflexDirective['intentMode'];
+  psychState: PsychState;
+  verificationScope: VerificationScope;
+  triggers: {
+    fastPsychBypass: boolean;
+    knowledgeGraphCmd: boolean;
+    studentBudget: boolean;
+    morningBriefing: boolean;
+    interactiveChart: boolean;
+    quantCalculator: boolean;
+    financialAnalyzer: boolean;
+    redTeamStrategy: boolean;
+  };
+}
+
+/**
+ * Day 30 Zero-Collision Routing Audit Matrix (< 2ms, 0-token):
+ * Deterministic precedence order across all Phase 1 & Phase 2 modules.
+ */
+export function resolvePhase2PrimaryRoute(userText: string): Phase2RouteAuditResult {
+  const cleanText = (userText || '').trim();
+  const directive = buildLocalReflexDirective(cleanText, [], false);
+  const psychState = directive.psych?.psychState || 'NEUTRAL_CASUAL';
+
+  const fastPsychBypass =
+    directive.intentMode === 'STOP_SIGNAL' ||
+    directive.intentMode === 'PING' ||
+    psychState === 'MASKED_SADNESS';
+
+  if (fastPsychBypass) {
+    const verificationScope = classifyVerificationScope({
+      userMessage: cleanText,
+      personaMode: 'COMPANION_MIRROR',
+      expertDomain: 'GENERAL',
+      intentMode: directive.intentMode,
+      hasLocalFinanceEngine: false,
+      hasLiveMarketData: false,
+      hasPdfContext: false,
+      hasWebResearch: false,
+      hasScienceContext: false,
+    });
+    return {
+      route: 'FAST_COMPANION_PSYCH',
+      intentMode: directive.intentMode,
+      psychState,
+      verificationScope: psychState === 'MASKED_SADNESS' ? 'SKIP' : verificationScope,
+      triggers: {
+        fastPsychBypass: true,
+        knowledgeGraphCmd: false,
+        studentBudget: false,
+        morningBriefing: false,
+        interactiveChart: false,
+        quantCalculator: false,
+        financialAnalyzer: false,
+        redTeamStrategy: false,
+      },
+    };
+  }
+
+  const kgCmd = Boolean(parseKnowledgeGraphCommand(cleanText));
+  const budgetMatch = !kgCmd && Boolean(detectAndParseStudentBudget(cleanText));
+  const briefingMatch = !kgCmd && !budgetMatch && isMorningBriefingIntent(cleanText);
+  const chartMatch = !kgCmd && !budgetMatch && !briefingMatch && Boolean(detectChartCardIntent(cleanText));
+  const quantMatch =
+    !kgCmd &&
+    !budgetMatch &&
+    !briefingMatch &&
+    !chartMatch &&
+    Boolean(detectAndParseQuantQuery(cleanText));
+  const finMatch =
+    !kgCmd &&
+    !budgetMatch &&
+    !briefingMatch &&
+    !chartMatch &&
+    !quantMatch &&
+    detectFinancialAnalysisIntent({ userText: cleanText, attachedPdfDoc: null, hasSessionPdf: false }).shouldAnalyze;
+  const redTeamMatch =
+    !kgCmd &&
+    !budgetMatch &&
+    !briefingMatch &&
+    !chartMatch &&
+    !quantMatch &&
+    !finMatch &&
+    detectRedTeamIntent(cleanText, {
+      psychMode: directive.intentMode,
+      hasMaskedSadness: false,
+      isBudgetEntry: budgetMatch,
+      isPureQuantCalc: quantMatch,
+    }).shouldActivate;
+
+  let route: Phase2PrimaryRoute = 'CONCEPT_OR_GENERAL';
+  if (kgCmd) route = 'KNOWLEDGE_GRAPH_CMD';
+  else if (budgetMatch) route = 'STUDENT_BUDGET';
+  else if (briefingMatch) route = 'MORNING_BRIEFING';
+  else if (chartMatch) route = 'INTERACTIVE_CHART';
+  else if (quantMatch) route = 'QUANT_CALCULATOR';
+  else if (finMatch) route = 'FINANCIAL_ANALYZER';
+  else if (redTeamMatch) route = 'RED_TEAM_STRATEGY';
+
+  const hasLocalFinanceEngine = quantMatch || finMatch || chartMatch || budgetMatch || redTeamMatch;
+  const verificationScope = classifyVerificationScope({
+    userMessage: cleanText,
+    personaMode: hasLocalFinanceEngine ? 'JARVIS_LAB' : directive.dualPersona?.persona || 'COMPANION_MIRROR',
+    expertDomain: hasLocalFinanceEngine ? 'FINANCE_QUANT' : directive.domain,
+    intentMode: hasLocalFinanceEngine ? 'EXPERT_JARVIS' : directive.intentMode,
+    hasLocalFinanceEngine,
+    hasLiveMarketData: false,
+    hasPdfContext: false,
+    hasWebResearch: false,
+    hasScienceContext: false,
+  });
+
+  return {
+    route,
+    intentMode: directive.intentMode,
+    psychState,
+    verificationScope,
+    triggers: {
+      fastPsychBypass: false,
+      knowledgeGraphCmd: kgCmd,
+      studentBudget: budgetMatch,
+      morningBriefing: briefingMatch,
+      interactiveChart: chartMatch,
+      quantCalculator: quantMatch,
+      financialAnalyzer: finMatch,
+      redTeamStrategy: redTeamMatch,
+    },
+  };
+}
 
 export {
   isPlaceholderOrNoiseTitle,
@@ -4009,10 +4316,29 @@ async function doSendMessageToTomorrow(
     const effectiveBudgetTag = (budgetContextTag || '').trim().slice(0, 900);
     const hasBudgetContext = Boolean(effectiveBudgetTag);
 
+    // 0-FAST-PSYCH. RÀO CHẮN TỐC ĐỘ & ĐỒNG CẢM (Ngày 30): STOP_SIGNAL / PING / MASKED_SADNESS
+    // Đi thẳng luồng tâm lý nhanh, bỏ qua 100% Quant, BCTC, Chart, Red-Team & Fact Verification (0ms thừa)
+    const earlyLocalCheck =
+      !redTeamOptions?.forceRedTeam &&
+      !attachedPdf &&
+      !precomputedFinancialResult &&
+      !forceWebSearch &&
+      !quotedSelection?.text &&
+      !imageBase64
+        ? buildLocalReflexDirective(userText, recentChats, false, chrono, telemetry, false)
+        : null;
+    const isEarlyFastPsychBypass = Boolean(
+      earlyLocalCheck &&
+        (earlyLocalCheck.intentMode === 'STOP_SIGNAL' ||
+          earlyLocalCheck.intentMode === 'PING' ||
+          earlyLocalCheck.psych?.psychState === 'MASKED_SADNESS')
+    );
+
     // 0D. ĐỘNG CƠ TÀI CHÍNH ĐỊNH LƯỢNG CỤC BỘ (Ngày 22 — Quant Calculator Engine 0-Hallucination)
-    // Chạy trước Web Search (bỏ qua nếu đang đọc PDF/URL, Briefing, Chart HUD, Student Budget, precomputed Financial hoặc câu quá ngắn)
+    // Chạy trước Web Search (bỏ qua nếu đang đọc PDF/URL, Briefing, Chart HUD, Student Budget, precomputed Financial, Fast Psych Bypass hoặc câu quá ngắn)
     let quantPipelineResult: QuantPipelineResult | null = null;
     if (
+      !isEarlyFastPsychBypass &&
       !redTeamOptions?.forceRedTeam &&
       !precomputedFinancialResult &&
       !isDeepReaderTurn &&
@@ -4036,7 +4362,7 @@ async function doSendMessageToTomorrow(
     let financialMeta: FinancialAnalysisMeta | undefined = undefined;
     let financialSources: WebSource[] = [];
 
-    if (!redTeamOptions?.forceRedTeam && !financialResult && !hasQuantContext && !hasBriefingContext && !hasChartContext && !hasBudgetContext) {
+    if (!isEarlyFastPsychBypass && !redTeamOptions?.forceRedTeam && !financialResult && !hasQuantContext && !hasBriefingContext && !hasChartContext && !hasBudgetContext) {
       try {
         const sessionHasPdf = getSessionDocuments(effectiveSessionId).some((d) => d.kind === 'pdf');
         const finIntent = detectFinancialAnalysisIntent({
@@ -4097,6 +4423,7 @@ async function doSendMessageToTomorrow(
         userText
       );
     const preRedTeamCheck =
+      !isEarlyFastPsychBypass &&
       !hasQuantContext &&
       !hasFinancialAnalysis &&
       !hasBudgetContext &&
@@ -4113,6 +4440,7 @@ async function doSendMessageToTomorrow(
     const likelyRedTeamTurn = Boolean(redTeamOptions?.forceRedTeam || preRedTeamCheck?.shouldActivate);
 
     const shouldSkipExternalWeb =
+      isEarlyFastPsychBypass ||
       (likelyRedTeamTurn && !forceWebSearch) ||
       (isDeepReaderTurn && !deepRoute.alsoNeedsExternalWeb && !forceWebSearch) ||
       (hasQuantContext && !forceWebSearch) ||
@@ -4440,17 +4768,19 @@ async function doSendMessageToTomorrow(
     const hasLocalFinanceEngine = Boolean(
       hasQuantContext || hasFinancialAnalysis || hasChartContext || hasBudgetContext || hasRedTeamFinanceOrEvidence
     );
-    let verificationScope = classifyVerificationScope({
-      userMessage: userText,
-      personaMode: dualPersona.persona,
-      expertDomain: directive.domain,
-      intentMode: directive.intentMode,
-      hasLocalFinanceEngine,
-      hasLiveMarketData: isLiveMarketData || Boolean(redTeamEvidence && redTeamEvidence.marketSnapshots.length > 0),
-      hasPdfContext: isDeepReaderTurn,
-      hasWebResearch: Boolean(webSearchContext.searched) || Boolean(redTeamEvidence && redTeamEvidence.sources.length > 0),
-      hasScienceContext: false,
-    });
+    let verificationScope: VerificationScope = isEarlyFastPsychBypass
+      ? 'SKIP'
+      : classifyVerificationScope({
+          userMessage: userText,
+          personaMode: dualPersona.persona,
+          expertDomain: directive.domain,
+          intentMode: directive.intentMode,
+          hasLocalFinanceEngine,
+          hasLiveMarketData: isLiveMarketData || Boolean(redTeamEvidence && redTeamEvidence.marketSnapshots.length > 0),
+          hasPdfContext: isDeepReaderTurn,
+          hasWebResearch: Boolean(webSearchContext.searched) || Boolean(redTeamEvidence && redTeamEvidence.sources.length > 0),
+          hasScienceContext: false,
+        });
 
     let scienceRefBundle: ScienceReferenceBundle = {
       ok: false,
@@ -4547,18 +4877,6 @@ async function doSendMessageToTomorrow(
       verificationEvidenceParts.push(String(webSearchContext.formattedContext).slice(0, 4000));
       if (Array.isArray(webSearchContext.sources) && webSearchContext.sources.length > 0) {
         verificationRawSources.push(...webSearchContext.sources);
-      }
-    }
-    if (redTeamActive && redTeamEvidence) {
-      if (redTeamContextSlice) {
-        verificationEvidenceParts.push(redTeamContextSlice);
-      }
-      verificationRawSources.push({
-        engineTag: 'local:red-team-stress-test',
-        title: 'Red-Team Stress-Test Engine (Cục bộ)',
-      });
-      if (redTeamEvidence.sources.length > 0) {
-        verificationRawSources.push(...redTeamEvidence.sources);
       }
     }
     if (redTeamActive && redTeamEvidence) {
@@ -4811,6 +5129,49 @@ async function doSendMessageToTomorrow(
 
     if (factVerificationDirective) {
       finalUserMessage += `\n\n${factVerificationDirective}`;
+    }
+
+    // Ngày 30: Kiểm soát Trần Ngữ cảnh Tổng hợp (Compound Context Budget Cap <= 4800 ký tự)
+    // Khi nhiều lớp Giai đoạn 2 kích hoạt đồng thời (VD: PDF + BCTC + Red-Team + Verify + KG + Recall),
+    // nén theo đúng 4 tầng ưu tiên cứng để bảo vệ 100% số liệu cục bộ và chi phí token.
+    const activePhase2LayerCount =
+      (hasQuantContext ? 1 : 0) +
+      (hasFinancialAnalysis ? 1 : 0) +
+      (hasBudgetContext ? 1 : 0) +
+      (redTeamActive ? 1 : 0) +
+      (isDeepReaderTurn ? 1 : 0) +
+      (webSearchContext.searched ? 1 : 0) +
+      (scienceRefBundle.ok ? 1 : 0) +
+      (knowledgeGraphSlice ? 1 : 0) +
+      (semanticRecallTag ? 1 : 0);
+
+    if (activePhase2LayerCount >= 3 && finalUserMessage.length > 5600) {
+      const boundedCompoundBlock = composeBoundedPhase2Context(
+        [
+          ...(quantPrefix ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: quantPrefix }] : []),
+          ...(financialPrefix ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: financialPrefix }] : []),
+          ...(budgetPrefix ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: budgetPrefix }] : []),
+          ...(redTeamPrefix ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: redTeamPrefix }] : []),
+          ...(isDeepReaderTurn && deepReaderSlice.formattedContext
+            ? [{ priority: 'PRIMARY_EVIDENCE' as const, content: deepReaderSlice.formattedContext }]
+            : []),
+          ...(webSearchContext.searched && webSearchContext.formattedContext
+            ? [{ priority: 'PRIMARY_EVIDENCE' as const, content: String(webSearchContext.formattedContext) }]
+            : []),
+          ...(briefingPrefix ? [{ priority: 'PRIMARY_EVIDENCE' as const, content: briefingPrefix }] : []),
+          ...(chartPrefix ? [{ priority: 'PRIMARY_EVIDENCE' as const, content: chartPrefix }] : []),
+          ...(sciencePrefix ? [{ priority: 'PRIMARY_EVIDENCE' as const, content: sciencePrefix }] : []),
+          ...(quotePrefix ? [{ priority: 'PRIMARY_EVIDENCE' as const, content: quotePrefix }] : []),
+          ...(factVerificationDirective
+            ? [{ priority: 'VERIFICATION_DIRECTIVE' as const, content: factVerificationDirective }]
+            : []),
+          ...(knowledgeGraphSlice ? [{ priority: 'PERSONAL_MEMORY' as const, content: knowledgeGraphSlice }] : []),
+          ...(semanticRecallTag ? [{ priority: 'PERSONAL_MEMORY' as const, content: semanticRecallTag }] : []),
+        ],
+        4800
+      );
+      const tailParts = [dynamicFewShotTag, proactiveBridgeTag].filter((s) => Boolean(s && s.trim()));
+      finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${boundedCompoundBlock}\n\n[CÂU HỎI / TIN NHẮN CỦA NGƯỜI DÙNG]:\n${safeUserText}\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}${tailParts.length > 0 ? `\n\n${tailParts.join('\n\n')}` : ''}`;
     }
 
     // Tổng hợp kết quả PII Shield cho lượt gọi (0 chứa giá trị thật) & bơm thẻ ngắn khi hadPii === true

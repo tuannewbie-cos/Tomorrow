@@ -82,6 +82,7 @@ export interface CommandPaletteProps {
   onOpenKnowledgeGraph?: () => void;
   onOpenRedTeam?: () => void;
   onOpenPrivacyCache?: () => void;
+  onOpenPhase2Audit?: () => void;
   isSplitPanes?: boolean;
   theme: ThemeColors;
   themeMode: ThemeMode;
@@ -122,6 +123,7 @@ export interface PaletteItem {
     | 'knowledge_graph'
     | 'red_team'
     | 'privacy_cache'
+    | 'phase2_audit'
     | 'recall_turn';
   sessionId?: string;
   notebookId?: string;
@@ -211,6 +213,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onOpenKnowledgeGraph,
   onOpenRedTeam,
   onOpenPrivacyCache,
+  onOpenPhase2Audit,
   isSplitPanes = false,
   theme,
   themeMode,
@@ -493,6 +496,19 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         },
       },
       {
+        id: 'act-phase2-audit',
+        type: 'action',
+        title: '✅ Kiểm toán Hệ thống — Mốc 30 Ngày (Phase 2 Audit)',
+        subtitle: 'Tổng kiểm thử 6 trụ cột GĐ 2 (0-token), ping /api/proxy Health, xuất báo cáo JSON & sao lưu',
+        badge: 'Audit',
+        iconType: 'phase2_audit',
+        group: 'actions',
+        action: () => {
+          onClose();
+          onOpenPhase2Audit?.();
+        },
+      },
+      {
         id: 'act-news-radar',
         type: 'action',
         title: '📡 Quét Tin tức Thế giới & VN (News Radar)',
@@ -558,7 +574,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         },
       },
     ],
-    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onOpenKnowledgeGraph, onOpenRedTeam, onOpenPrivacyCache, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
+    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onOpenKnowledgeGraph, onOpenRedTeam, onOpenPrivacyCache, onOpenPhase2Audit, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
   );
 
   // Nhóm Các Phiên Gần Đây (hiển thị khi chưa tìm kiếm)
@@ -863,6 +879,25 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         matchedActions.push(pcAction);
       }
     }
+    if (
+      'kiểm toán hệ thống mốc 30 ngày phase 2 audit tổng duyệt giai đoạn 2 v4.26'.includes(q) ||
+      'audit'.includes(q) ||
+      'kiểm toán'.includes(q) ||
+      'kiem toan'.includes(q) ||
+      'mốc 30'.includes(q) ||
+      'moc 30'.includes(q) ||
+      'phase 2'.includes(q) ||
+      'phase2'.includes(q) ||
+      'giai đoạn 2'.includes(q) ||
+      'giai doan 2'.includes(q) ||
+      'tổng duyệt'.includes(q) ||
+      'tong duyet'.includes(q)
+    ) {
+      const auditAction = quickActions.find((a) => a.id === 'act-phase2-audit');
+      if (auditAction && !matchedActions.includes(auditAction)) {
+        matchedActions.push(auditAction);
+      }
+    }
 
     const matchedSessions: PaletteItem[] = [];
 
@@ -1065,6 +1100,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         return <Swords size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'privacy_cache':
         return <Shield size={16} color={isSelected ? activeColor : theme.textPrimary} />;
+      case 'phase2_audit':
+        return <CheckCircle2 size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'recall_turn':
         return <Clock size={15} color={isSelected ? activeColor : theme.textSecondary} />;
       case 'session':

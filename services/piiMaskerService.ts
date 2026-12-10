@@ -884,3 +884,57 @@ export function resetSessionPiiStats(): void {
     lastProtectedAt: null,
   };
 }
+
+/**
+ * Day 30 Cross-Module Hardening: Masks outbound search / research / red-team / proxy queries
+ * while preserving 100% of finance figures (15.000.000đ, 3tr5, P/E 14.5, ROE 18%), tickers (FPT, VCB, NVDA, BTC), and STEM terms.
+ */
+export function maskOutboundQuery(
+  query: string,
+  settings?: Partial<PiiPrivacySettings>
+): string {
+  if (typeof query !== 'string' || !query.trim()) return query;
+  const effectiveSettings = normalizePrivacySettings({
+    ...DEFAULT_PII_PRIVACY_SETTINGS,
+    ...(settings || {}),
+    enabled: settings?.enabled !== undefined ? settings.enabled : true,
+  });
+  return maskPiiLocally(query, effectiveSettings).maskedText;
+}
+
+/**
+ * Day 30 Audit Helper: Counts potential raw secrets/passwords/API keys inside an arbitrary storage object
+ * WITHOUT ever storing, returning, or logging any raw matched value.
+ */
+export function countRawSecretsInObject(value: unknown, maxDepth: number = 8): number {
+  if (maxDepth <= 0 || value === null || value === undefined) return 0;
+  if (typeof value === 'string') {
+    if (value.length < 6) return 0;
+    const res = maskPiiLocally(value, {
+      enabled: true,
+      maskEmails: false,
+      rehydrateNonSecrets: false,
+      customTerms: [],
+    });
+    const secretCount =
+      (res.countsByCategory.SECRET_KEY || 0) +
+      (res.countsByCategory.PASSWORD || 0) +
+      (res.countsByCategory.PAYMENT_CARD || 0);
+    return secretCount;
+  }
+  if (Array.isArray(value)) {
+    let total = 0;
+    for (const item of value) {
+      total += countRawSecretsInObject(item, maxDepth - 1);
+    }
+    return total;
+  }
+  if (typeof value === 'object') {
+    let total = 0;
+    for (const val of Object.values(value as Record<string, unknown>)) {
+      total += countRawSecretsInObject(val, maxDepth - 1);
+    }
+    return total;
+  }
+  return 0;
+}

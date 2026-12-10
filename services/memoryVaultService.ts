@@ -786,15 +786,44 @@ export async function saveStructuredVault(vault: StructuredMemoryVault): Promise
       } catch {}
     }
 
-    const prunedGraph = vault.knowledgeGraph
-      ? pruneKnowledgeGraph(vault.knowledgeGraph)
+    const rawGraph = vault.knowledgeGraph
+      ? {
+          ...vault.knowledgeGraph,
+          nodes: (vault.knowledgeGraph.nodes || []).map((node) => ({
+            ...node,
+            label: sanitizeForMemoryStorage(node.label || ''),
+            ...(node.lastContext ? { lastContext: sanitizeForMemoryStorage(node.lastContext) } : {}),
+          })),
+        }
       : createEmptyKnowledgeGraph();
+    const prunedGraph = pruneKnowledgeGraph(rawGraph);
+    const sanitizedBudget = vault.budgetTracker
+      ? {
+          ...vault.budgetTracker,
+          transactions: (vault.budgetTracker.transactions || []).map((tx) => ({
+            ...tx,
+            note: sanitizeForMemoryStorage(tx.note || ''),
+          })),
+        }
+      : undefined;
     const normalizedVaultToSave: StructuredMemoryVault = {
       ...vault,
       favorites: (vault.favorites || []).map((f) => sanitizeForMemoryStorage(f)),
       activeProjects: (vault.activeProjects || []).map((p) => sanitizeForMemoryStorage(p)),
       habits: (vault.habits || []).map((h) => sanitizeForMemoryStorage(h)),
       recentContext: (vault.recentContext || []).map((rc) => sanitizeForMemoryStorage(rc)),
+      studySubjects: (vault.studySubjects || []).map((s) => ({
+        ...s,
+        subject: sanitizeForMemoryStorage(s.subject || ''),
+        ...(s.focusTopic ? { focusTopic: sanitizeForMemoryStorage(s.focusTopic) } : {}),
+      })),
+      financeGoals: (vault.financeGoals || []).map((g) => ({
+        ...g,
+        goal: sanitizeForMemoryStorage(g.goal || ''),
+        ...(g.targetAmount ? { targetAmount: sanitizeForMemoryStorage(g.targetAmount) } : {}),
+        ...(g.note ? { note: sanitizeForMemoryStorage(g.note) } : {}),
+      })),
+      ...(sanitizedBudget ? { budgetTracker: sanitizedBudget } : {}),
       knowledgeGraph: prunedGraph,
       privacySettings: normalizePrivacySettings(vault.privacySettings),
     };

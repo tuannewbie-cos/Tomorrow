@@ -69,6 +69,7 @@ import { StudentBudgetModal } from './components/StudentBudgetModal';
 import { KnowledgeGraphModal } from './components/KnowledgeGraphModal';
 import { RedTeamModal } from './components/RedTeamModal';
 import { PrivacyCacheModal } from './components/PrivacyCacheModal';
+import { Phase2AuditModal } from './components/Phase2AuditModal';
 import type { PiiPrivacySettings } from './services/piiMaskerService';
 import {
   detectRedTeamIntent,
@@ -932,6 +933,7 @@ export default function App() {
   const [isKnowledgeGraphModalOpen, setIsKnowledgeGraphModalOpen] = useState<boolean>(false);
   const [isRedTeamModalOpen, setIsRedTeamModalOpen] = useState<boolean>(false);
   const [isPrivacyCacheModalOpen, setIsPrivacyCacheModalOpen] = useState<boolean>(false);
+  const [isPhase2AuditModalOpen, setIsPhase2AuditModalOpen] = useState<boolean>(false);
   const [isBackupRestoreOpen, setIsBackupRestoreOpen] = useState<boolean>(false);
   const [expandedFactCheckMsgId, setExpandedFactCheckMsgId] = useState<string | null>(null);
 
@@ -3321,7 +3323,7 @@ export default function App() {
               <Text style={[styles.headerTitle, { color: themeMode === 'dark' ? '#FFFFFF' : '#09090B' }]}>Tomorrow</Text>
               <View style={[styles.liveBadge, { backgroundColor: theme.liveBadgeBg }]}>
                 <Dot size={18} color={theme.liveBadgeText} />
-                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.25</Text>
+                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.26</Text>
               </View>
             </View>
           </View>
@@ -3643,6 +3645,7 @@ export default function App() {
           onOpenKnowledgeGraph={() => setIsKnowledgeGraphModalOpen(true)}
           onOpenRedTeam={() => setIsRedTeamModalOpen(true)}
           onOpenPrivacyCache={() => setIsPrivacyCacheModalOpen(true)}
+          onOpenPhase2Audit={() => setIsPhase2AuditModalOpen(true)}
           onTriggerFactCheck={() => {
             setIsCommandPaletteOpen(false);
             const targetId = activePaneIdRef.current || panesRef.current[0]?.id || 'pane-1';
@@ -3831,6 +3834,21 @@ export default function App() {
           onSavePrivacySettings={handleUpdatePrivacySettings}
         />
 
+        {/* Modal Kiểm toán Hệ thống Mốc 30 Ngày — Phase 2 Audit (Ngày 30) */}
+        <Phase2AuditModal
+          visible={isPhase2AuditModalOpen}
+          onClose={() => setIsPhase2AuditModalOpen(false)}
+          theme={theme}
+          themeMode={themeMode}
+          sessions={sessions}
+          memoryProfile={userMemory}
+          memoryVault={userMemory.vault as StructuredMemoryVault | undefined}
+          onOpenBackupRestore={() => {
+            setIsPhase2AuditModalOpen(false);
+            setIsBackupRestoreOpen(true);
+          }}
+        />
+
         {/* Modal Quản lý Hồ sơ Tri thức Đa chiều (Memory Vault) */}
         <MemoryVaultModal
           visible={isMemoryVaultOpen}
@@ -3847,10 +3865,15 @@ export default function App() {
               updatedVault.knowledgeGraph ??
               (userMemory.vault as StructuredMemoryVault | undefined)?.knowledgeGraph ??
               userMemory.knowledgeGraph;
+            const preservedPrivacy =
+              updatedVault.privacySettings ??
+              (userMemory.vault as StructuredMemoryVault | undefined)?.privacySettings ??
+              userMemory.privacySettings;
             const mergedVault: StructuredMemoryVault = {
               ...updatedVault,
               ...(preservedBudget ? { budgetTracker: preservedBudget } : {}),
               ...(preservedGraph ? { knowledgeGraph: preservedGraph } : {}),
+              ...(preservedPrivacy ? { privacySettings: preservedPrivacy } : {}),
             };
             const newProfile: UserMemoryProfile = {
               ...userMemory,

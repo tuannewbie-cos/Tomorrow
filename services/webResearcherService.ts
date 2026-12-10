@@ -3,6 +3,7 @@
 
 import { WebSource } from '../types/chat';
 import { fetchHubEndpoint } from './edgeProxyService';
+import { maskOutboundQuery } from './piiMaskerService';
 
 export interface ResearchSubQuery {
   hop: number;
@@ -243,7 +244,7 @@ export async function runAutonomousWebResearch(
   query: string,
   options: { maxHops?: number; maxDeepPages?: number; bypassCache?: boolean } = {}
 ): Promise<AutonomousResearchResult> {
-  const cleanQuery = (query || '').trim();
+  const cleanQuery = maskOutboundQuery((query || '').trim());
   const maxHops = options.maxHops ?? 3;
   const maxDeepPages = options.maxDeepPages ?? 3;
 

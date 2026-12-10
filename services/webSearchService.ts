@@ -17,6 +17,7 @@ import {
   runAutonomousWebResearch,
 } from './webResearcherService';
 import { isMorningBriefingIntent } from './morningBriefingService';
+import { maskOutboundQuery } from './piiMaskerService';
 
 export interface MatchedQuoteContext {
   quotedText: string;
@@ -899,9 +900,10 @@ export async function performSmartWebSearch(
   };
 
   try {
+    const maskedInputText = maskOutboundQuery(userText);
     const isAskLinkIntent =
       /\b(link|đường dẫn|duong dan|nguồn|nguon|trích dẫn|trich dan|bài gốc|bai goc|url|ở đâu|o dau|báo nào|bao nao)\b/i.test(
-        userText
+        maskedInputText
       );
     const hasQuoted = Boolean(quotedContext && quotedContext.quotedText);
 
@@ -951,7 +953,7 @@ export async function performSmartWebSearch(
         }
       } else if (isAskLinkIntent) {
         // User asked for link/source from a message without attached sources -> search excerpt
-        const entityQuery = quotedContext.quotedText
+        const entityQuery = maskOutboundQuery(quotedContext.quotedText)
           .replace(/\[[^\]]+\]/g, ' ')
           .replace(/[^\p{L}\p{N}\s]/gu, ' ')
           .replace(/\s+/g, ' ')
@@ -1006,8 +1008,8 @@ export async function performSmartWebSearch(
       return fallbackEmpty;
     }
 
-    let { query, url, refResolution } = buildOptimizedSearchQuery(userText, recentHistory);
-    query = resolveTemporalSearchQuery(query, chrono);
+    let { query, url, refResolution } = buildOptimizedSearchQuery(maskedInputText, recentHistory);
+    query = maskOutboundQuery(resolveTemporalSearchQuery(query, chrono));
     const topic: WebIntelTopic = refResolution?.isRef
       ? 'FOLLOWUP_REF'
       : forceDeepResearch

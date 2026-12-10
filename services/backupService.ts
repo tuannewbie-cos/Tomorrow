@@ -40,11 +40,12 @@ import {
   type StudentBudgetState,
 } from './studentBudgetService';
 import { mergeKnowledgeGraphs } from './knowledgeGraphService';
-import { normalizePrivacySettings } from './piiMaskerService';
+import { normalizePrivacySettings, sanitizeForMemoryStorage } from './piiMaskerService';
 
 export const BACKUP_APP_NAME = 'Tomorrow' as const;
 export const BACKUP_SCHEMA_VERSION = 1 as const;
-export const CURRENT_APP_VERSION = 'v4.11';
+export const CURRENT_APP_VERSION = 'v4.26';
+export const CURRENT_SCHEMA_PHASE = 'phase2-complete';
 
 export const IMMUTABLE_STORAGE_KEYS = [
   STORAGE_KEYS.CHAT_SESSIONS,
@@ -65,6 +66,7 @@ export interface TomorrowBackupData {
 export interface TomorrowBackupBundleV1 {
   app: 'Tomorrow';
   schemaVersion: 1;
+  schemaPhase?: string;
   exportedAt: string;
   appVersion: string;
   checksum: string;
@@ -138,10 +140,13 @@ function safeParseJson<T>(raw: string | null, fallback: T): T {
 /**
  * Loại bỏ đệ quy mọi trường nhạy cảm dạng apiKey / token nếu vô tình tồn tại trong object lưu trữ
  */
-function stripSensitiveFields<T>(value: T): T {
+function stripSensitiveFields<T>(value: T, sanitizeStrings: boolean = false): T {
+  if (typeof value === 'string') {
+    return (sanitizeStrings ? sanitizeForMemoryStorage(value) : value) as unknown as T;
+  }
   if (!value || typeof value !== 'object') return value;
   if (Array.isArray(value)) {
-    return value.map((item) => stripSensitiveFields(item)) as unknown as T;
+    return value.map((item) => stripSensitiveFields(item, sanitizeStrings)) as unknown as T;
   }
   const cleanObj: Record<string, any> = {};
   for (const [key, val] of Object.entries(value as Record<string, any>)) {
@@ -154,7 +159,7 @@ function stripSensitiveFields<T>(value: T): T {
     ) {
       continue;
     }
-    cleanObj[key] = stripSensitiveFields(val);
+    cleanObj[key] = stripSensitiveFields(val, sanitizeStrings);
   }
   return cleanObj as T;
 }
@@ -233,7 +238,7 @@ export async function buildBackupBundle(
   const chrono = buildChronoContext();
   const parsedMemory = safeParseJson<any>(rawMemory, null);
   const memoryData = parsedMemory
-    ? stripSensitiveFields(parsedMemory)
+    ? stripSensitiveFields(parsedMemory, true)
     : migrateAndNormalizeVault(null, chrono);
 
   const themeMode: 'dark' | 'light' = rawTheme === 'light' ? 'light' : 'dark';
@@ -260,6 +265,7 @@ export async function buildBackupBundle(
   return {
     app: BACKUP_APP_NAME,
     schemaVersion: BACKUP_SCHEMA_VERSION,
+    schemaPhase: CURRENT_SCHEMA_PHASE,
     exportedAt: new Date().toISOString(),
     appVersion,
     checksum,
@@ -417,6 +423,7 @@ export function validateAndPreviewBackup(rawText: string): BackupValidationResul
     const sanitizedBundle: TomorrowBackupBundleV1 = {
       app: 'Tomorrow',
       schemaVersion: 1,
+      ...(typeof parsed.schemaPhase === 'string' ? { schemaPhase: parsed.schemaPhase } : {}),
       exportedAt: preview.exportedAt || new Date().toISOString(),
       appVersion: preview.appVersion,
       checksum: typeof parsed.checksum === 'string' ? parsed.checksum : '',

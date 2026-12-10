@@ -598,6 +598,18 @@ const LABELED_METRIC_PATTERNS: Array<{ label: string; regex: RegExp }> = [
     regex: /\bNPV\b(?:\s*\([^)]*\))?\s*(?:=|la|là|dat|đạt|:|~|≈)?\s*([+-]?\d+(?:[.,]\d+)*)\s*(k|tr|triệu|tỷ|ty|vnd|usd|đ)?/gi,
   },
   {
+    label: 'fv',
+    regex: /(?:\bFV\b|giá trị cuối|gia tri cuoi|tổng tích lũy|tong tich luy)(?:\s*\([^)]*\))?\s*(?:=|la|là|dat|đạt|:|~|≈)?\s*([+-]?\d+(?:[.,]\d+)*)\s*(k|tr|triệu|tỷ|ty|vnd|usd|đ)?/gi,
+  },
+  {
+    label: 'liquidation_drop',
+    regex: /(?:cháy tài khoản|chay tai khoan|ngưỡng cháy|nguong chay|liquidation)\s*(?:=|la|là|ở|o|khi\s*giảm|khi\s*giam|:|~|≈)?\s*([+-]?\d+(?:[.,]\d+)?)\s*(%)/gi,
+  },
+  {
+    label: 'recovery_needed',
+    regex: /(?:cần gỡ|can go|hòa vốn|hoa von)\s*(?:=|la|là|lại|lai|:|~|≈)?\s*([+-]?\d+(?:[.,]\d+)?)\s*(%)/gi,
+  },
+  {
     label: 'molar_mass',
     regex: /(?:khối lượng mol|khoi luong mol|phân tử khối|phan tu khoi|molecular weight|molar mass)\b[^0-9\n]{0,28}([+-]?\d+(?:[.,]\d+)?)\s*(g\/mol|amu|u|da)?/gi,
   },

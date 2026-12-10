@@ -5488,7 +5488,7 @@ async function runAllTests() {
 
     const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
-    const versionOk = /Online • v4\.(15|16(\.1)?|17|18|19|20|21|22|23(\.1)?|24|25)/.test(appSource);
+    const versionOk = /Online • v4\.(15|16(\.1)?|17|18|19|20|21|22|23(\.1)?|24|25|26)/.test(appSource);
     const paletteOk = paletteSource.includes('act-deep-research') && paletteSource.includes('onTriggerDeepResearch');
 
     const passed = prevAllPassed && budgetOk && functionCountOk && versionOk && paletteOk;
@@ -5795,7 +5795,7 @@ async function runAllTests() {
 
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(16(\.1)?|17|18|19|20|21|22|23(\.1)?|24|25)/.test(appSource) &&
+      /Online • v4\.(16(\.1)?|17|18|19|20|21|22|23(\.1)?|24|25|26)/.test(appSource) &&
       paletteSource.includes('act-pdf-reader') &&
       fs.existsSync(path.join(__dirname, 'public/pdf.worker.min.mjs'));
 
@@ -5853,7 +5853,7 @@ async function runAllTests() {
       extracted[0] === 'https://arxiv.org/abs/1706.03762' &&
       rawSample.includes(extracted[0]);
 
-    const versionHotfixOk = /Online • v4\.(16\.1|17|18|19|20|21|22|23(\.1)?|24|25)/.test(appSrc);
+    const versionHotfixOk = /Online • v4\.(16\.1|17|18|19|20|21|22|23(\.1)?|24|25|26)/.test(appSrc);
     const passed = contrastOk && preservesUrlInUserMsg && versionHotfixOk;
     results.push({
       name: 'Test_Day20_UserBubble_LinkContrast_And_Preservation',
@@ -6172,7 +6172,7 @@ async function runAllTests() {
     const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(17|18|19|20|21|22|23(\.1)?|24|25)/.test(appSource) &&
+      /Online • v4\.(17|18|19|20|21|22|23(\.1)?|24|25|26)/.test(appSource) &&
       paletteSource.includes('act-morning-briefing') &&
       fs.existsSync(path.join(__dirname, 'components/MorningBriefingCard.tsx'));
 
@@ -6485,7 +6485,7 @@ async function runAllTests() {
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(18|19|20|21|22|23(\.1)?|24|25)/.test(appSource) &&
+      /Online • v4\.(18|19|20|21|22|23(\.1)?|24|25|26)/.test(appSource) &&
       paletteSource.includes('act-quant-calculator') &&
       fs.existsSync(path.join(__dirname, 'components/QuantCalculatorModal.tsx')) &&
       bubbleSource.includes('message.quantMeta');
@@ -6802,7 +6802,7 @@ async function runAllTests() {
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(19|20|21|22|23(\.1)?|24|25)/.test(appSource) &&
+      /Online • v4\.(19|20|21|22|23(\.1)?|24|25|26)/.test(appSource) &&
       paletteSource.includes('act-financial-analyzer') &&
       fs.existsSync(path.join(__dirname, 'components/FinancialAnalyzerModal.tsx')) &&
       bubbleSource.includes('message.financialMeta');
@@ -7128,7 +7128,7 @@ async function runAllTests() {
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(20|21|22|23(\.1)?|24|25)/.test(appSource) &&
+      /Online • v4\.(20|21|22|23(\.1)?|24|25|26)/.test(appSource) &&
       paletteSource.includes('act-market-chart') &&
       fs.existsSync(path.join(__dirname, 'components/MarketChartCard.tsx')) &&
       bubbleSource.includes('message.chartPayload');
@@ -7448,7 +7448,7 @@ async function runAllTests() {
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(21|22|23(\.1)?|24|25)/.test(appSource) &&
+      /Online • v4\.(21|22|23(\.1)?|24|25|26)/.test(appSource) &&
       paletteSource.includes('act-student-budget') &&
       fs.existsSync(path.join(__dirname, 'components/StudentBudgetCard.tsx')) &&
       fs.existsSync(path.join(__dirname, 'components/StudentBudgetModal.tsx')) &&
@@ -7716,7 +7716,7 @@ async function runAllTests() {
       .sort();
 
     const uiAndInfraOk =
-      /Online • v4\.(22|23(\.1)?|24|25)/.test(appSource) &&
+      /Online • v4\.(22|23(\.1)?|24|25|26)/.test(appSource) &&
       paletteSource.includes('act-fact-check') &&
       bubbleSource.includes('message.factVerification') &&
       fs.existsSync(path.join(__dirname, 'components/FactVerificationBadge.tsx')) &&
@@ -8080,7 +8080,7 @@ async function runAllTests() {
     const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const uiAndFilesOk =
-      /Online • v4\.(23(\.1)?|24|25)/.test(appSource) &&
+      /Online • v4\.(23(\.1)?|24|25|26)/.test(appSource) &&
       paletteSource.includes('act-knowledge-graph') &&
       fs.existsSync(path.join(__dirname, 'services/knowledgeGraphService.ts')) &&
       fs.existsSync(path.join(__dirname, 'components/KnowledgeGraphModal.tsx'));
@@ -8146,7 +8146,7 @@ async function runAllTests() {
     const richSrcHotfix = fs.readFileSync(path.join(__dirname, 'components/RichMarkdownView.tsx'), 'utf8');
     const bubbleSrcHotfix = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const versionAndDomOk =
-      /Online • v4\.(23\.1|24|25)/.test(appSrcHotfix) &&
+      /Online • v4\.(23\.1|24|25|26)/.test(appSrcHotfix) &&
       richSrcHotfix.includes('<table') &&
       richSrcHotfix.includes('<colgroup>') &&
       bubbleSrcHotfix.includes('normalizeMarkdownTable') &&
@@ -8899,7 +8899,7 @@ async function runAllTests() {
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const uiAndFilesOk =
-      appSource.includes('Online • v4.25') &&
+      /Online • v4\.(?:25|26|[2-9]\d)/.test(appSource) &&
       appSource.includes('PrivacyCacheModal') &&
       paletteSource.includes('act-privacy-cache') &&
       bubbleSource.includes('PiiShieldNotice') &&
@@ -8935,8 +8935,683 @@ async function runAllTests() {
     });
   }
 
+  // ==================== BỘ KIỂM THỬ NGÀY 30: PHASE 2 E2E AUDIT & HARDENING (V4.26 — 8 TESTS) ====================
+  const phase2AuditSvc = loadTsModule(path.join(__dirname, 'services/phase2AuditService.ts'));
+  const kgSvcDay30 = loadTsModule(path.join(__dirname, 'services/knowledgeGraphService.ts'));
+  const redTeamSvcDay30 = loadTsModule(path.join(__dirname, 'services/redTeamStrategyService.ts'));
+  const factSvcDay30 = loadTsModule(path.join(__dirname, 'services/factVerificationService.ts'));
+  const quantSvcDay30 = loadTsModule(path.join(__dirname, 'services/quantCalculatorService.ts'));
+  const finSvcDay30 = loadTsModule(path.join(__dirname, 'services/financialStatementService.ts'));
+
+  // TEST 149: Test_Day30_Routing_Precedence_Zero_Collision
+  {
+    const routeCases = [
+      { label: 'CasualStop', text: 'okk', expected: 'FAST_COMPANION_PSYCH' },
+      { label: 'MaskedSadness', text: 'ổn mà... k sao đâu :)', expected: 'FAST_COMPANION_PSYCH' },
+      { label: 'StudentBudget', text: 'sáng ăn phở 35k, cà phê 25k', expected: 'STUDENT_BUDGET' },
+      { label: 'QuantCalc', text: 'Mỗi tháng góp 2tr lãi 10%/năm trong 5 năm', expected: 'QUANT_CALCULATOR' },
+      {
+        label: 'FinancialBCTC',
+        text: 'doanh thu 12.500 tỷ, LNST 1.800 tỷ, VCSH 10.000 tỷ, vốn hóa 27.000 tỷ',
+        expected: 'FINANCIAL_ANALYZER',
+      },
+      { label: 'InteractiveChart', text: 'vẽ biểu đồ FPT 3 tháng có MA20', expected: 'INTERACTIVE_CHART' },
+      { label: 'MorningBriefing', text: 'báo cáo sáng', expected: 'MORNING_BRIEFING' },
+      { label: 'GraphCommand', text: 'theo dõi mã VCB', expected: 'KNOWLEDGE_GRAPH_CMD' },
+      { label: 'RedTeam', text: '/redteam vay margin mua cổ phiếu tăng nóng', expected: 'RED_TEAM_STRATEGY' },
+      { label: 'ConceptQuestion', text: 'RSI là gì?', expected: 'CONCEPT_OR_GENERAL' },
+    ];
+
+    const outcomes = routeCases.map((c) => {
+      const r = aiService.resolvePhase2PrimaryRoute(c.text);
+      const triggerCount = Object.values(r.triggers).filter(Boolean).length;
+      const singleTriggerOk = c.expected === 'CONCEPT_OR_GENERAL' ? triggerCount === 0 : triggerCount === 1;
+      const empathyClean =
+        c.label === 'MaskedSadness'
+          ? r.psychState === 'MASKED_SADNESS' && !r.triggers.redTeamStrategy && r.verificationScope === 'SKIP'
+          : true;
+      return {
+        label: c.label,
+        route: r.route,
+        expected: c.expected,
+        ok: r.route === c.expected && singleTriggerOk && empathyClean,
+      };
+    });
+
+    const passedCount = outcomes.filter((o) => o.ok).length;
+    const passed = passedCount === routeCases.length;
+    results.push({
+      name: 'Test_Day30_Routing_Precedence_Zero_Collision',
+      input: '10 câu đại diện xuyên suốt GĐ 1 & GĐ 2 (Stop, Masked Sadness, Budget, Quant, BCTC, Chart, Briefing, KG, Red-Team, RSI concept)',
+      mode: 'DAY30_ZERO_COLLISION_ROUTING',
+      output: outcomes.map((o) => `${o.label}:${o.route}${o.ok ? '✓' : '✕'}`),
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `10/10 câu định tuyến đúng duy nhất bộ xử lý mục tiêu (0 xung đột); buồn ẩn bỏ qua 100% Red-Team & Fact Verification`
+        : `Lệch tuyến (${passedCount}/10): ${outcomes.filter((o) => !o.ok).map((o) => `${o.label}=${o.route}`).join(', ')}`,
+    });
+  }
+
+  // TEST 150: Test_Day30_E2E_PII_Shield_Across_Research_RedTeam_Memory
+  {
+    const rawMixedQuery =
+      'Phản biện kế hoạch đầu tư vốn 15.000.000đ vào mã FPT có P/E 14.5, liên hệ SĐT 0912.345.678, STK VCB 1023456789 và khóa sk-test1234567890abcdef123456';
+    const maskedOutbound = piiSvc.maskOutboundQuery(rawMixedQuery);
+
+    const maskedAllPii =
+      !maskedOutbound.includes('0912.345.678') &&
+      !maskedOutbound.includes('1023456789') &&
+      !maskedOutbound.includes('sk-test1234567890abcdef123456');
+    const preservedFinance =
+      maskedOutbound.includes('15.000.000đ') &&
+      maskedOutbound.includes('FPT') &&
+      maskedOutbound.includes('P/E 14.5');
+
+    // Verify Red-Team gatherRedTeamRealEvidence masks outbound web/news sub-queries
+    const capturedQueries = [];
+    const rtIntent = redTeamSvcDay30.detectRedTeamIntent(
+      '/redteam mở dự án startup AI liên hệ 0912.345.678 khóa sk-test1234567890abcdef123456 vốn 15.000.000đ',
+      { forceRedTeam: true }
+    );
+    await redTeamSvcDay30.gatherRedTeamRealEvidence(rtIntent, rawMixedQuery, {
+      fetchNewsFn: async ({ query }) => {
+        capturedQueries.push(query);
+        return { ok: true, items: [] };
+      },
+      webSearchFn: async (q) => {
+        capturedQueries.push(q);
+        return { sources: [], formattedContext: '' };
+      },
+    });
+    const redTeamOutboundClean =
+      capturedQueries.length > 0 &&
+      capturedQueries.every(
+        (q) => !q.includes('0912.345.678') && !q.includes('sk-test1234567890abcdef123456')
+      );
+
+    // Verify Memory Vault blocks secrets on saveStructuredVault
+    Object.keys(asyncStorageMap).forEach((k) => delete asyncStorageMap[k]);
+    const dirtyVault = {
+      schemaVersion: 2,
+      pronouns: 't - m',
+      favorites: ['FPT', 'Key sk-test1234567890abcdef123456'],
+      activeProjects: ['Tomorrow'],
+      habits: [],
+      recentContext: ['STK VCB 1023456789, mật khẩu: Pass@2026'],
+      studySubjects: [{ id: 's1', subject: 'Tài chính P/E 14.5', level: 'learning', updatedAt: new Date().toISOString() }],
+      financeGoals: [{ id: 'f1', goal: 'Vốn 15.000.000đ', horizon: 'mid', updatedAt: new Date().toISOString() }],
+      moodHistory: [],
+      budgetTracker: {
+        monthlyLimitVnd: 4000000,
+        transactions: [
+          {
+            id: 'tx-pii-1',
+            type: 'expense',
+            amountVnd: 35000,
+            category: 'food',
+            note: 'Phở sáng mật khẩu: Pass@2026',
+            dateIso: '2026-12-10',
+            createdAt: Date.now(),
+          },
+        ],
+        updatedAt: Date.now(),
+      },
+      updatedAt: Date.now(),
+    };
+    await memoryVault.saveStructuredVault(dirtyVault);
+    const savedVaultStr = asyncStorageMap['USER_MEMORY_PROFILE_V1'] || '';
+    const memoryVaultClean =
+      !savedVaultStr.includes('sk-test1234567890abcdef123456') &&
+      !savedVaultStr.includes('Pass@2026') &&
+      !savedVaultStr.includes('1023456789') &&
+      savedVaultStr.includes('15.000.000đ') &&
+      savedVaultStr.includes('P/E 14.5');
+
+    const passed = maskedAllPii && preservedFinance && redTeamOutboundClean && memoryVaultClean;
+    results.push({
+      name: 'Test_Day30_E2E_PII_Shield_Across_Research_RedTeam_Memory',
+      input: 'Red-Team/Research/Memory có SĐT + STK + sk-test... trộn cùng 15.000.000đ, FPT, P/E 14.5',
+      mode: 'DAY30_E2E_PII_SHIELD',
+      output: [
+        `maskedAllPii=${maskedAllPii}`,
+        `preservedFinance=${preservedFinance}`,
+        `redTeamOutboundClean=${redTeamOutboundClean} (${capturedQueries.length} queries)`,
+        `memoryVaultClean=${memoryVaultClean}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Ẩn danh 100% SĐT/STK/API key trên mọi đường outbound & Memory Vault, đồng thời bảo toàn nguyên vẹn 15.000.000đ, FPT và P/E 14.5'
+        : 'Thất bại: Rò rỉ PII/secret hoặc làm hỏng dữ liệu tài chính hợp lệ',
+    });
+  }
+
+  // TEST 151: Test_Day30_Compound_Context_Budget_Cap
+  {
+    const criticalBctc =
+      '[FINANCIAL_ANALYSIS_RESULT: FPT | Doanh thu 12.500 tỷ | LNST 1.800 tỷ | ROE 18.0% | P/E 15.0 | Health 86/100]';
+    const criticalRedTeam =
+      '[RED_TEAM_STRATEGY_CONTEXT: Capital=20.000.000đ | Leverage=3x | Liquidation=-33.3% | RecoveryFrom50=+100.0%]';
+    const hugePdf = `[DEEP_READER_CONTEXT: ${'Trích đoạn báo cáo tài chính hợp nhất quý 3 năm 2026 của tập đoàn công nghệ. '.repeat(85)}]`;
+    const hugeWeb = `[WEB_SEARCH_CONTEXT: ${'Phân tích thị trường chứng khoán Việt Nam và triển vọng xuất khẩu phần mềm AI. '.repeat(45)}]`;
+    const verifyDir =
+      '[FACT_VERIFICATION: Bắt buộc giữ nguyên chính xác 100% số liệu trong LOCAL_COMPUTE, không tự bịa thêm.]';
+    const kgBlock = `[KNOWLEDGE_GRAPH_SLICE: ${'FPT -> AI_SEMICONDUCTOR, VCB -> VN_BANKING. '.repeat(25)}]`;
+    const memBlock = `[MEMORY_SLICE: ${'Sinh viên quan tâm tài chính định lượng và quản trị rủi ro. '.repeat(25)}]`;
+    const recallBlock = `[SEMANTIC_RECALL: ${'Đoạn hội thoại cũ về tối ưu danh mục đầu tư dài hạn. '.repeat(25)}]`;
+
+    const rawTotalLen =
+      criticalBctc.length +
+      criticalRedTeam.length +
+      hugePdf.length +
+      hugeWeb.length +
+      verifyDir.length +
+      kgBlock.length +
+      memBlock.length +
+      recallBlock.length;
+
+    const bounded = aiService.composeBoundedPhase2Context(
+      [
+        { priority: 'PERSONAL_MEMORY', content: memBlock },
+        { priority: 'PERSONAL_MEMORY', content: kgBlock },
+        { priority: 'PERSONAL_MEMORY', content: recallBlock },
+        { priority: 'PRIMARY_EVIDENCE', content: hugePdf },
+        { priority: 'PRIMARY_EVIDENCE', content: hugeWeb },
+        { priority: 'VERIFICATION_DIRECTIVE', content: verifyDir },
+        { priority: 'CRITICAL_LOCAL_COMPUTE', content: criticalBctc },
+        { priority: 'CRITICAL_LOCAL_COMPUTE', content: criticalRedTeam },
+      ],
+      4800
+    );
+
+    const underCap = rawTotalLen > 8000 && bounded.length <= 4800;
+    const criticalIntact =
+      bounded.includes('12.500 tỷ') &&
+      bounded.includes('ROE 18.0%') &&
+      bounded.includes('P/E 15.0') &&
+      bounded.includes('Capital=20.000.000đ') &&
+      bounded.includes('Liquidation=-33.3%') &&
+      bounded.includes('RecoveryFrom50=+100.0%');
+    const criticalFirst = bounded.indexOf('[FINANCIAL_ANALYSIS_RESULT') < bounded.indexOf('[DEEP_READER_CONTEXT');
+
+    const passed = underCap && criticalIntact && criticalFirst;
+    results.push({
+      name: 'Test_Day30_Compound_Context_Budget_Cap',
+      input: `Compound context gốc ${rawTotalLen} ký tự (> 8000) -> composeBoundedPhase2Context(..., 4800)`,
+      mode: 'DAY30_COMPOUND_CONTEXT_CAP',
+      output: [
+        `rawTotalLen=${rawTotalLen}`,
+        `boundedLen=${bounded.length} (<= 4800)`,
+        `criticalIntact=${criticalIntact}`,
+        `criticalFirst=${criticalFirst}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Nén ngữ cảnh tổng hợp từ ${rawTotalLen} xuống ${bounded.length}/4800 ký tự, bảo toàn 100% số liệu CRITICAL_LOCAL_COMPUTE ở tầng ưu tiên cao nhất`
+        : 'Thất bại: Vượt trần 4800 ký tự hoặc làm mất số liệu ở khối CRITICAL_LOCAL_COMPUTE',
+    });
+  }
+
+  // TEST 152: Test_Day30_Backup_Restore_Phase2_Full_Schema_Roundtrip
+  {
+    const nowIso = '2026-12-10T08:00:00.000Z';
+    const nowMs = Date.parse(nowIso);
+    Object.keys(asyncStorageMap).forEach((k) => delete asyncStorageMap[k]);
+
+    asyncStorageMap['CHAT_SESSIONS_V2'] = JSON.stringify([
+      {
+        id: 'sess-p2-1',
+        title: 'Phân tích FPT Q3',
+        notebookId: 'default-notebook',
+        updatedAt: nowMs,
+        messages: [{ id: 'm1', role: 'user', text: 'Phân tích FPT', timestamp: nowMs }],
+      },
+    ]);
+    asyncStorageMap['TOMORROW_NOTEBOOKS_V1'] = JSON.stringify([
+      { id: 'default-notebook', name: 'Ghi chú chung', createdAt: nowMs, updatedAt: nowMs },
+    ]);
+    asyncStorageMap['TOMORROW_THEME_MODE'] = 'dark';
+    asyncStorageMap['TOMORROW_QUOTA_STATS_V1'] = JSON.stringify({ date: '2026-12-10' });
+    asyncStorageMap['USER_MEMORY_PROFILE_V1'] = JSON.stringify({
+      userName: 'Tuấn',
+      vault: {
+        schemaVersion: 2,
+        pronouns: 't - m',
+        favorites: ['FPT'],
+        activeProjects: ['Tomorrow'],
+        habits: [],
+        recentContext: ['Secret sk-test1234567890abcdef123456'],
+        studySubjects: [{ id: 's1', subject: 'Giải tích 2', level: 'weak', updatedAt: nowIso }],
+        financeGoals: [{ id: 'f1', goal: 'Quỹ dự phòng', targetAmount: '15 triệu', horizon: 'mid', updatedAt: nowIso }],
+        moodHistory: [],
+        budgetTracker: {
+          monthlyLimitVnd: 4500000,
+          transactions: [
+            { id: 'tx-dup-1', type: 'expense', amountVnd: 35000, category: 'food', note: 'Phở bò', dateIso: '2026-12-10', createdAt: nowMs - 2000 },
+            { id: 'tx-bak-2', type: 'expense', amountVnd: 25000, category: 'food', note: 'Cà phê', dateIso: '2026-12-10', createdAt: nowMs - 1000 },
+          ],
+          updatedAt: nowMs,
+        },
+        knowledgeGraph: {
+          schemaVersion: 1,
+          nodes: [
+            { id: 'ticker:FPT', label: 'FPT', type: 'TICKER', symbol: 'FPT', mentions: 5, weight: 88, pinned: true, firstSeenAt: nowIso, lastSeenAt: nowIso },
+            { id: 'tech:AI_ML', label: 'AI & Machine Learning', type: 'TECH_DOMAIN', mentions: 3, weight: 65, pinned: false, firstSeenAt: nowIso, lastSeenAt: nowIso },
+          ],
+          edges: [
+            { id: 'ticker:FPT__CO_MENTIONED__tech:AI_ML', sourceId: 'ticker:FPT', targetId: 'tech:AI_ML', relation: 'CO_MENTIONED', strength: 4, updatedAt: nowIso },
+          ],
+          updatedAt: nowIso,
+        },
+        updatedAt: nowMs,
+      },
+    });
+
+    const exported = await backupService.buildBackupBundle('v4.26');
+    const serialized = JSON.stringify(exported);
+    const preview = backupService.validateAndPreviewBackup(serialized);
+    const exportSafe =
+      exported.appVersion === 'v4.26' &&
+      exported.schemaPhase === 'phase2-complete' &&
+      preview.valid &&
+      preview.checksumValid &&
+      !serialized.includes('sk-test1234567890abcdef123456');
+
+    // Now simulate machine already having overlapping + different items before MERGE restore
+    asyncStorageMap['USER_MEMORY_PROFILE_V1'] = JSON.stringify({
+      userName: 'Tuấn',
+      vault: {
+        schemaVersion: 2,
+        pronouns: 't - m',
+        favorites: ['FPT'],
+        activeProjects: ['Tomorrow'],
+        habits: [],
+        recentContext: [],
+        studySubjects: [
+          { id: 's1-local', subject: 'Giải tích 2', level: 'learning', updatedAt: '2026-12-09T08:00:00.000Z' },
+          { id: 's2-local', subject: 'Xác suất thống kê', level: 'strong', updatedAt: nowIso },
+        ],
+        financeGoals: [{ id: 'f1-local', goal: 'Quỹ dự phòng', targetAmount: '15 triệu', horizon: 'mid', updatedAt: nowIso }],
+        moodHistory: [],
+        budgetTracker: {
+          monthlyLimitVnd: 4000000,
+          transactions: [
+            { id: 'tx-dup-1', type: 'expense', amountVnd: 35000, category: 'food', note: 'Phở bò', dateIso: '2026-12-10', createdAt: nowMs - 2000 },
+            { id: 'tx-local-3', type: 'expense', amountVnd: 50000, category: 'study', note: 'In tài liệu', dateIso: '2026-12-10', createdAt: nowMs - 500 },
+          ],
+          updatedAt: nowMs - 5000,
+        },
+        knowledgeGraph: {
+          schemaVersion: 1,
+          nodes: [
+            { id: 'ticker:FPT', label: 'FPT', type: 'TICKER', symbol: 'FPT', mentions: 2, weight: 50, pinned: false, firstSeenAt: nowIso, lastSeenAt: nowIso },
+            { id: 'ticker:VCB', label: 'VCB', type: 'TICKER', symbol: 'VCB', mentions: 4, weight: 70, pinned: true, firstSeenAt: nowIso, lastSeenAt: nowIso },
+          ],
+          edges: [],
+          updatedAt: nowIso,
+        },
+        updatedAt: nowMs - 5000,
+      },
+    });
+
+    const restored = await backupService.restoreBackupBundle(exported, 'MERGE');
+    const mergedVault = restored.memoryVault;
+    const txIds = (mergedVault.budgetTracker?.transactions || []).map((t) => t.id);
+    const uniqueTxOk = txIds.length === 3 && new Set(txIds).size === 3 && mergedVault.budgetTracker?.monthlyLimitVnd === 4500000;
+    const mergedNodes = mergedVault.knowledgeGraph?.nodes || [];
+    const mergedNodeIds = mergedNodes.map((n) => n.id);
+    const fptNode = mergedNodes.find((n) => n.id === 'ticker:FPT');
+    const vcbNode = mergedNodes.find((n) => n.id === 'ticker:VCB');
+    const aiNode = mergedNodes.find((n) => n.id === 'tech:AI_ML');
+    const graphMergeOk =
+      Boolean(fptNode && fptNode.pinned === true && fptNode.mentions === 5) &&
+      Boolean(vcbNode && vcbNode.pinned === true) &&
+      Boolean(aiNode) &&
+      new Set(mergedNodeIds).size === mergedNodeIds.length &&
+      JSON.stringify(mergedVault.knowledgeGraph).length <= 12000;
+    const subjectsDedupOk = mergedVault.studySubjects.length === 2 && mergedVault.financeGoals.length === 1;
+
+    const passed = exportSafe && uniqueTxOk && graphMergeOk && subjectsDedupOk;
+    results.push({
+      name: 'Test_Day30_Backup_Restore_Phase2_Full_Schema_Roundtrip',
+      input: 'Export v4.26 (phase2-complete + secret scrub) -> Validate Checksum -> Import MERGE full schema',
+      mode: 'DAY30_BACKUP_PHASE2_ROUNDTRIP',
+      output: [
+        `exportSafe=${exportSafe}`,
+        `uniqueTxOk=${uniqueTxOk} (txs=${txIds.length}, limit=${mergedVault.budgetTracker?.monthlyLimitVnd})`,
+        `graphMergeOk=${graphMergeOk} (nodes=${mergedVault.knowledgeGraph?.nodes?.length || 0}, fptPinned=${fptNode?.pinned})`,
+        `subjectsDedupOk=${subjectsDedupOk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Export v4.26 (schemaPhase=phase2-complete) sạch secret + checksum chuẩn; Import MERGE khử trùng 100% giao dịch/nút Graph/môn học và bảo toàn trạng thái pinned'
+        : 'Thất bại: Lỗi export/checksum, rò rỉ secret hoặc trùng lặp dữ liệu khi Merge',
+    });
+  }
+
+  // TEST 153: Test_Day30_FactVerification_CrossModule_LocalCompute
+  {
+    const quantRes = quantSvcDay30.calculateDca({
+      periodicContribution: 2_000_000,
+      annualRatePct: 10,
+      years: 5,
+    });
+    const quantEvidence = `[QUANT_ENGINE_RESULT: DCA 2.000.000đ/tháng x 5 năm @ 10%/năm | Tổng vốn 120.000.000đ | Giá trị cuối ${Math.round(quantRes.finalValue).toLocaleString('vi-VN')}đ]`;
+    const quantMatch = factSvcDay30.verifyAssistantResponse({
+      scope: 'FINANCE',
+      userMessage: 'DCA 2tr 10% 5 năm',
+      assistantText: `Tổng vốn góp 120.000.000đ, giá trị cuối đạt ${Math.round(quantRes.finalValue).toLocaleString('vi-VN')}đ.`,
+      evidenceText: quantEvidence,
+      sources: [{ engineTag: 'local:quant-calculator', title: 'Quant Calculator' }],
+      basisHint: 'LOCAL_COMPUTE',
+    });
+    const quantDrift = factSvcDay30.verifyAssistantResponse({
+      scope: 'FINANCE',
+      userMessage: 'DCA 2tr 10% 5 năm',
+      assistantText: 'Tổng vốn góp 120.000.000đ, giá trị cuối đạt 260.000.000đ.',
+      evidenceText: quantEvidence,
+      sources: [{ engineTag: 'local:quant-calculator', title: 'Quant Calculator' }],
+      basisHint: 'LOCAL_COMPUTE',
+    });
+
+    const finRes = finSvcDay30.analyzeFinancialStatement({
+      ticker: 'FPT',
+      revenue: 12500,
+      netIncome: 1800,
+      equity: 10000,
+      marketCap: 27000,
+    });
+    const finRoe = finRes.profitability.roePct;
+    const finPe = finRes.valuation.pe;
+    const finEvidence = `[FINANCIAL_ANALYSIS_RESULT: FPT | ROE ${finRoe}% | P/E ${finPe}]`;
+    const finMatch = factSvcDay30.verifyAssistantResponse({
+      scope: 'FINANCE',
+      userMessage: 'Phân tích BCTC FPT',
+      assistantText: `FPT đạt ROE ${finRoe}% và P/E ${finPe}.`,
+      evidenceText: finEvidence,
+      sources: [{ engineTag: 'local:financial-analyzer', title: 'Financial Analyzer' }],
+      basisHint: 'LOCAL_COMPUTE',
+    });
+
+    const stress = redTeamSvcDay30.runLocalRedTeamStressTest({
+      domain: 'INVESTMENT_ALLOCATION',
+      capitalVnd: 20_000_000,
+      leverageMultiple: 5,
+    });
+    const rtEvidence = `[RED_TEAM_STRATEGY_CONTEXT: Capital 20.000.000đ | Margin 5x | Cháy tài khoản -${stress.liquidationDropPct}% | Lỗ -50% cần gỡ +100%]`;
+    const rtMatch = factSvcDay30.verifyAssistantResponse({
+      scope: 'FINANCE',
+      userMessage: '/redteam margin 5x',
+      assistantText: `Với vốn 20.000.000đ đòn bẩy 5x, cháy tài khoản -${stress.liquidationDropPct}%; lỗ -50% cần gỡ +100%.`,
+      evidenceText: rtEvidence,
+      sources: [{ engineTag: 'local:red-team-stress-test', title: 'Red-Team Stress-Test' }],
+      basisHint: 'LOCAL_COMPUTE',
+    });
+    const rtDrift = factSvcDay30.verifyAssistantResponse({
+      scope: 'FINANCE',
+      userMessage: '/redteam margin 5x',
+      assistantText: 'Với đòn bẩy 5x, cháy tài khoản -45% và lỗ -50% cần gỡ +50%.',
+      evidenceText: rtEvidence,
+      sources: [{ engineTag: 'local:red-team-stress-test', title: 'Red-Team Stress-Test' }],
+      basisHint: 'LOCAL_COMPUTE',
+    });
+
+    const passed =
+      quantMatch.level === 'VERIFIED_HIGH' &&
+      finMatch.level === 'VERIFIED_HIGH' &&
+      rtMatch.level === 'VERIFIED_HIGH' &&
+      quantDrift.warnings.some((w) => w.code === 'NUMERIC_MISMATCH') &&
+      rtDrift.warnings.some((w) => w.code === 'NUMERIC_MISMATCH');
+
+    results.push({
+      name: 'Test_Day30_FactVerification_CrossModule_LocalCompute',
+      input: 'Quant (Ngày 22) + BCTC (Ngày 23) + Red-Team Stress-Test (Ngày 28) -> Fact Verification Layer (Ngày 26)',
+      mode: 'DAY30_FACT_VERIFY_CROSS_MODULE',
+      output: [
+        `quantMatch=${quantMatch.level}, quantDrift=${quantDrift.warnings.map((w) => w.code).join(',')}`,
+        `finMatch=${finMatch.level}`,
+        `rtMatch=${rtMatch.level}, rtDrift=${rtDrift.warnings.map((w) => w.code).join(',')}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Cả 3 nguồn LOCAL_COMPUTE (Quant, BCTC, Red-Team) đều đạt VERIFIED_HIGH khi khớp số liệu và bắt tức thì NUMERIC_MISMATCH khi AI viết lệch số'
+        : 'Thất bại: Fact Verification không công nhận LOCAL_COMPUTE hoặc bỏ sót lệch số',
+    });
+  }
+
+  // TEST 154: Test_Day30_SmartCache_Graph_Briefing_Sync
+  {
+    const nowIso = '2026-12-10T08:00:00.000Z';
+    const kgState = {
+      schemaVersion: 1,
+      nodes: [
+        { id: 'ticker:FPT', label: 'FPT', type: 'TICKER', symbol: 'FPT', mentions: 6, weight: 95, pinned: true, firstSeenAt: nowIso, lastSeenAt: nowIso },
+        { id: 'ticker:NVDA', label: 'NVDA', type: 'TICKER', symbol: 'NVDA', mentions: 4, weight: 88, pinned: true, firstSeenAt: nowIso, lastSeenAt: nowIso },
+        { id: 'tech:AI_ML', label: 'AI & Machine Learning', type: 'TECH_DOMAIN', mentions: 5, weight: 82, pinned: true, firstSeenAt: nowIso, lastSeenAt: nowIso },
+      ],
+      edges: [],
+      updatedAt: nowIso,
+    };
+
+    const briefingVault = {
+      schemaVersion: 2,
+      favorites: [],
+      activeProjects: [],
+      habits: [],
+      recentContext: [],
+      studySubjects: [],
+      financeGoals: [],
+      moodHistory: [],
+      knowledgeGraph: kgState,
+      updatedAt: Date.parse(nowIso),
+    };
+    const watchlist = morningBriefingService.deriveTrackedMarketSymbols(briefingVault, 4);
+    const briefingHasPinned = watchlist.includes('FPT') && watchlist.includes('NVDA');
+
+    const aiNewsScore = kgSvcDay30.scoreNewsRelevanceAgainstGraph(
+      { title: 'FPT mở rộng nhà máy AI cùng NVDA tại châu Á', snippet: 'Hợp tác AI & Machine Learning' },
+      kgState
+    );
+    const randomNewsScore = kgSvcDay30.scoreNewsRelevanceAgainstGraph(
+      { title: 'Lễ hội ẩm thực đường phố cuối tuần', snippet: 'Hoạt động giải trí địa phương' },
+      kgState
+    );
+    const newsScoringOk = aiNewsScore.score > randomNewsScore.score && aiNewsScore.score > 0;
+
+    smartCacheSvc.invalidateSmartCache();
+    smartCacheSvc.resetSmartCacheStats();
+    let clock = 2_000_000;
+    let calls = 0;
+    const first = await smartCacheSvc.fetchWithSmartCache({
+      namespace: 'market',
+      key: '/api/market?symbols=NVDA,FPT',
+      freshMs: 60_000,
+      staleMs: 300_000,
+      nowProvider: () => clock,
+      fetcher: async () => {
+        calls += 1;
+        return { ok: true, items: [{ symbol: 'FPT', price: 145000 }] };
+      },
+    });
+    const second = await smartCacheSvc.fetchWithSmartCache({
+      namespace: 'market',
+      key: '/api/market?symbols=fpt, nvda',
+      freshMs: 60_000,
+      staleMs: 300_000,
+      nowProvider: () => clock + 5000,
+      fetcher: async () => {
+        calls += 1;
+        return { ok: true, items: [{ symbol: 'FPT', price: 146000 }] };
+      },
+    });
+    // Advance beyond staleMs and simulate upstream error -> STALE_FALLBACK
+    clock += 400_000;
+    const staleFb = await smartCacheSvc.fetchWithSmartCache({
+      namespace: 'market',
+      key: '/api/market?symbols=FPT,NVDA',
+      freshMs: 60_000,
+      staleMs: 300_000,
+      nowProvider: () => clock,
+      fetcher: async () => {
+        throw new Error('Simulated upstream 503');
+      },
+    });
+    const cacheSyncOk =
+      first.cacheStatus === 'MISS' &&
+      second.cacheStatus === 'FRESH_HIT' &&
+      calls === 1 &&
+      staleFb.ok &&
+      staleFb.cacheStatus === 'STALE_FALLBACK';
+
+    const passed = briefingHasPinned && newsScoringOk && cacheSyncOk;
+    results.push({
+      name: 'Test_Day30_SmartCache_Graph_Briefing_Sync',
+      input: 'Knowledge Graph (FPT/NVDA/AI pinned) -> Morning Briefing + News Radar + Smart Cache SWR/STALE_FALLBACK',
+      mode: 'DAY30_CACHE_GRAPH_BRIEFING_SYNC',
+      output: [
+        `briefingHasPinned=${briefingHasPinned} (${watchlist.join(',')})`,
+        `newsScoringOk=${newsScoringOk} (ai=${aiNewsScore.score} > rand=${randomNewsScore.score})`,
+        `cacheSyncOk=${cacheSyncOk} (2nd=${second.cacheStatus}, 3rd=${staleFb.cacheStatus}, fetches=${calls})`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Morning Briefing đọc chuẩn mã ghim FPT/NVDA từ Knowledge Graph, News Radar chấm điểm khớp chủ đề, Smart Cache SWR trả FRESH_HIT & STALE_FALLBACK chính xác'
+        : 'Thất bại: Lệch đồng bộ giữa Knowledge Graph, Morning Briefing, News Radar hoặc Smart Cache',
+    });
+  }
+
+  // TEST 155: Test_Day30_Architecture_Locks_Slots_Keys_PromptBudget
+  {
+    const apiFiles = fs
+      .readdirSync(path.join(__dirname, 'api'))
+      .filter((f) => f.endsWith('.js') && !f.startsWith('_'))
+      .sort();
+    const coreEndpointsPresent =
+      apiFiles.includes('proxy.js') &&
+      apiFiles.includes('search.js') &&
+      apiFiles.includes('news.js') &&
+      apiFiles.includes('market.js') &&
+      apiFiles.length <= 6; // 0 new endpoints on Day 30 (5/12 active incl. Day 19 research.js)
+
+    const vercelRaw = fs.readFileSync(path.join(__dirname, 'vercel.json'), 'utf8');
+    const vercelJson = JSON.parse(vercelRaw);
+    const rewritesExcludeApi =
+      Array.isArray(vercelJson.rewrites) &&
+      vercelJson.rewrites.some((r) => typeof r.source === 'string' && r.source.includes('(?!api/)'));
+
+    const immutableKeys = backupService.IMMUTABLE_STORAGE_KEYS || [];
+    const exact5Keys =
+      immutableKeys.length === 5 &&
+      ['CHAT_SESSIONS_V2', 'USER_MEMORY_PROFILE_V1', 'TOMORROW_THEME_MODE', 'TOMORROW_QUOTA_STATS_V1', 'TOMORROW_NOTEBOOKS_V1'].every(
+        (k) => immutableKeys.includes(k)
+      );
+
+    const words = (aiService.SYSTEM_INSTRUCTION || '').trim().split(/\s+/).filter(Boolean);
+    const promptUnder450 = words.length > 0 && words.length < 450;
+
+    const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
+    const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
+    const v426Wired =
+      appSource.includes('Online • v4.26') &&
+      appSource.includes('Phase2AuditModal') &&
+      paletteSource.includes('act-phase2-audit') &&
+      fs.existsSync(path.join(__dirname, 'services/phase2AuditService.ts')) &&
+      fs.existsSync(path.join(__dirname, 'components/Phase2AuditModal.tsx'));
+
+    const passed = coreEndpointsPresent && rewritesExcludeApi && exact5Keys && promptUnder450 && v426Wired;
+    results.push({
+      name: 'Test_Day30_Architecture_Locks_Slots_Keys_PromptBudget',
+      input: 'Kiểm tra tĩnh repo: ./api/ slots + vercel.json SPA rewrite + 5 AsyncStorage keys + SYSTEM_INSTRUCTION < 450 từ + v4.26 UI',
+      mode: 'DAY30_ARCHITECTURE_LOCKS',
+      output: [
+        `apiFiles=${apiFiles.length}/12 (${apiFiles.join(',')})`,
+        `rewritesExcludeApi=${rewritesExcludeApi}`,
+        `exact5Keys=${exact5Keys}`,
+        `SYSTEM_INSTRUCTION=${words.length}w (< 450)`,
+        `v426Wired=${v426Wired}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Khóa kiến trúc chuẩn: ${apiFiles.length}/12 Vercel functions (0 endpoint mới), vercel.json loại trừ /api/, đúng 5 khóa AsyncStorage, SYSTEM_INSTRUCTION=${words.length} từ (< 450), Online • v4.26 sẵn sàng`
+        : 'Thất bại: Vi phạm khóa kiến trúc slot ./api/, vercel.json, 5 khóa AsyncStorage hoặc ngân sách SYSTEM_INSTRUCTION',
+    });
+  }
+
+  // TEST 156: Test_Day30_Phase2_Audit_Engine_And_SafeExport
+  {
+    const prevAllPassed = results.slice(0, results.length).every((r) => r.passed);
+    const cleanReport = phase2AuditSvc.runPhase2SystemAudit({
+      sessions: [
+        {
+          id: 'sess-audit-1',
+          title: 'Kiểm toán mốc 30 ngày',
+          notebookId: 'default-notebook',
+          updatedAt: Date.now(),
+          messages: [
+            { id: 'm1', role: 'user', text: 'Chào Tomorrow', timestamp: Date.now() },
+          ],
+        },
+      ],
+      memoryVault: {
+        schemaVersion: 2,
+        pronouns: 't - m',
+        favorites: ['FPT'],
+        activeProjects: ['Tomorrow'],
+        habits: [],
+        recentContext: [],
+        studySubjects: [{ id: 's1', subject: 'Giải tích 2', level: 'learning', updatedAt: new Date().toISOString() }],
+        financeGoals: [{ id: 'f1', goal: 'Quỹ dự phòng', horizon: 'mid', updatedAt: new Date().toISOString() }],
+        moodHistory: [],
+        updatedAt: Date.now(),
+      },
+      vercelFunctionSlots: 5,
+    });
+
+    const exportJsonStr = phase2AuditSvc.buildSafeAuditExportJson(cleanReport);
+    let parsedExport = null;
+    try {
+      parsedExport = JSON.parse(exportJsonStr);
+    } catch {
+      parsedExport = null;
+    }
+
+    const reportOk =
+      cleanReport.version === 'v4.26' &&
+      cleanReport.overallStatus === 'PASS' &&
+      cleanReport.failCount === 0 &&
+      cleanReport.score >= 95 &&
+      cleanReport.checks.length >= 10;
+    const exportOk =
+      Boolean(parsedExport && parsedExport.version === 'v4.26' && Array.isArray(parsedExport.checks)) &&
+      !/(sk-proj-|sk-test|AIzaSy|0912\.345\.678|Pass@2026|Chào Tomorrow)/i.test(exportJsonStr);
+
+    const passed = prevAllPassed && reportOk && exportOk;
+    results.push({
+      name: 'Test_Day30_Phase2_Audit_Engine_And_SafeExport',
+      input: 'Regression 155/155 + runPhase2SystemAudit() -> overallStatus=PASS, failCount=0, score>=95 + buildSafeAuditExportJson() sạch PII',
+      mode: 'DAY30_AUDIT_ENGINE_SAFE_EXPORT',
+      output: [
+        `prevAllPassed=${prevAllPassed} (${results.length} tests)`,
+        `overall=${cleanReport.overallStatus}, score=${cleanReport.score}/100, fails=${cleanReport.failCount}`,
+        `checks=${cleanReport.checks.length}`,
+        `exportOk=${exportOk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Hồi quy ${results.length}/${results.length} PASS; Động cơ Kiểm toán GĐ 2 đạt ${cleanReport.score}/100 (${cleanReport.overallStatus}, ${cleanReport.checks.length} hạng mục, 0 fail); Báo cáo JSON xuất ra hợp lệ và sạch 100% PII/API key`
+        : 'Thất bại: Lỗi động cơ kiểm toán Phase 2 hoặc xuất báo cáo JSON không sạch',
+    });
+  }
+
 // ==================== BÁO CÁO BẢNG TỔNG KẾT VÀ GHI FILE JSON ====================
-console.log(`\n📊 BẢNG ĐIỂM KIỂM THỬ ${results.length} SCENARIOS (TOMORROW V4.25 — ONLINE • V4.25 — SMART CACHE & LOCAL PII MASKER):`);
+console.log(`\n📊 BẢNG ĐIỂM KIỂM THỬ ${results.length} SCENARIOS (TOMORROW V4.26 — ONLINE • V4.26 — PHASE 2 FINANCE & INTEL AUDIT):`);
 console.log('-'.repeat(75));
 results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
@@ -9119,10 +9794,20 @@ console.log('='.repeat(75));
 
 console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 29 (SMART CACHE & LOCAL PII MASKER — V4.25):');
 console.log('='.repeat(75));
-const day29Results = results.slice(143);
+const day29Results = results.slice(143, 148);
 day29Results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
   console.log(`${icon} [DAY29  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
+  console.log(`   Chi tiết: ${r.details}`);
+});
+console.log('='.repeat(75));
+
+console.log('\n📊 BẢNG ĐIỂM 8 KỊCH BẢN NGÀY 30 (PHASE 2 FINANCE & INTEL E2E AUDIT — V4.26):');
+console.log('='.repeat(75));
+const day30Results = results.slice(148);
+day30Results.forEach((r, idx) => {
+  const icon = r.passed ? '✅' : '❌';
+  console.log(`${icon} [DAY30  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
   console.log(`   Chi tiết: ${r.details}`);
 });
 console.log('='.repeat(75));
@@ -9136,9 +9821,9 @@ console.log('='.repeat(75));
 
 // Ghi file training_results.json
 const reportData = {
-  version: 'v4.25',
+  version: 'v4.26',
   timestamp: new Date().toISOString(),
-  architecture: 'Tomorrow v4.25 — Day 29 (Smart Cache SWR/LRU/Stale Fallback + Local VN-Aware PII Masker, Privacy Shield Notice & Cmd+K Control Modal)',
+  architecture: 'Tomorrow v4.26 — Day 30 Milestone (Phase 2 Finance & Intel E2E Audit, Cross-Module PII Hardening, Compound Context Cap <= 4800, Full Schema Backup Merge & Cmd+K Audit Modal)',
   totalScore,
   maxScore,
   allPassed,
@@ -9161,6 +9846,7 @@ const reportData = {
   day27Scenarios: day27Results,
   day28Scenarios: day28Results,
   day29Scenarios: day29Results,
+  day30Scenarios: day30Results,
   liveEvaluations: liveEvaluations.length > 0 ? liveEvaluations : undefined,
 };
 

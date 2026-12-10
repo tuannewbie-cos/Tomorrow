@@ -12,6 +12,7 @@ import {
 } from './marketTickerService';
 import { fetchNewsRadar, type NewsRadarItem } from './newsRadarService';
 import { performSmartWebSearch } from './webSearchService';
+import { maskOutboundQuery } from './piiMaskerService';
 import { getSessionDocuments } from './deepReaderService';
 import {
   extractKnowledgeEntities,
@@ -987,13 +988,16 @@ export async function gatherRedTeamRealEvidence(
     domain === 'INVESTMENT_ALLOCATION' ||
     domain === 'PROJECT_STARTUP_CAREER';
 
+  const safeThesisForOutbound = maskOutboundQuery(intent.cleanedThesis);
+
   const newsTask = needsNewsOrWeb
     ? withTimeout(
         (async () => {
-          const newsQuery =
+          const newsQuery = maskOutboundQuery(
             combinedTickers.length > 0
               ? combinedTickers.slice(0, 2).join(' ')
-              : intent.cleanedThesis.slice(0, 60);
+              : safeThesisForOutbound.slice(0, 60)
+          );
           if (deps?.fetchNewsFn) {
             return deps.fetchNewsFn({ category: newsCategory, query: newsQuery, limit: 6 });
           }
@@ -1008,7 +1012,7 @@ export async function gatherRedTeamRealEvidence(
     combinedTickers.length === 0 && domain !== 'PERSONAL_FINANCE_BUDGET'
       ? withTimeout(
           (async () => {
-            const q = intent.cleanedThesis.slice(0, 90);
+            const q = maskOutboundQuery(safeThesisForOutbound.slice(0, 90));
             if (deps?.webSearchFn) {
               return deps.webSearchFn(q);
             }
