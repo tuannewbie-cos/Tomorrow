@@ -60,6 +60,7 @@ export interface ClassifyVerificationScopeInput {
   hasPdfContext?: boolean;
   hasWebResearch?: boolean;
   hasScienceContext?: boolean;
+  hasLocalStemEngine?: boolean;
 }
 
 export interface NumericClaim {
@@ -78,7 +79,8 @@ export interface RawSourceInput {
   url?: string;
   source?: string;
   engineTag?: string;
-  tier?: SourceTrustTier;
+  category?: string;
+  tier?: SourceTrustTier | number;
   score?: number;
   fetchedAt?: string;
 }
@@ -122,6 +124,16 @@ const LOCAL_ENGINE_TAGS: Record<string, { title: string; domain: string; score: 
   'local:red-team-stress-test': {
     title: 'Red-Team Stress-Test Engine (Cục bộ)',
     domain: 'local:red-team-stress-test',
+    score: 98,
+  },
+  'local:pyodide-wasm': {
+    title: 'Pyodide WASM (SymPy/NumPy)',
+    domain: 'local:pyodide-wasm',
+    score: 98,
+  },
+  'local_wasm_pyodide': {
+    title: 'Pyodide WASM (SymPy/NumPy)',
+    domain: 'local:pyodide-wasm',
     score: 98,
   },
 };
@@ -259,7 +271,10 @@ export function classifyVerificationScope(
     .trim();
 
   const hasExplicitEngine = Boolean(
-    input.hasLocalFinanceEngine || input.hasLiveMarketData || input.hasScienceContext
+    input.hasLocalFinanceEngine ||
+      input.hasLiveMarketData ||
+      input.hasScienceContext ||
+      input.hasLocalStemEngine
   );
 
   if (!hasExplicitEngine) {
@@ -284,6 +299,7 @@ export function classifyVerificationScope(
 
   const isScience = Boolean(
     input.hasScienceContext ||
+      input.hasLocalStemEngine ||
       SCIENCE_EXPERT_DOMAINS.has(domain) ||
       hasScienceKeyword
   );
@@ -408,12 +424,18 @@ export function sanitizeVerifiedSources(
 
   for (const item of rawSources) {
     if (!item) continue;
+    const rawCategory =
+      'category' in item && typeof item.category === 'string'
+        ? item.category.trim().toLowerCase()
+        : '';
     const rawEngineTag =
       'engineTag' in item && typeof item.engineTag === 'string'
         ? item.engineTag.trim().toLowerCase()
-        : item.domain?.toLowerCase().startsWith('local:')
-          ? item.domain.toLowerCase()
-          : '';
+        : rawCategory && LOCAL_ENGINE_TAGS[rawCategory]
+          ? rawCategory
+          : item.domain?.toLowerCase().startsWith('local:')
+            ? item.domain.toLowerCase()
+            : '';
 
     if (rawEngineTag && LOCAL_ENGINE_TAGS[rawEngineTag]) {
       const meta = LOCAL_ENGINE_TAGS[rawEngineTag];

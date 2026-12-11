@@ -186,6 +186,12 @@ import {
   extractRedTeamMessageMeta,
   computeRecoveryNeededPct,
 } from './redTeamStrategyService';
+import {
+  analyzeStemComputeIntent,
+  runStemCompute,
+  type PyodideMessageResult,
+  type StemComputeRunOutput,
+} from './stemComputeBridge';
 
 export type Phase2ContextPriority =
   | 'CRITICAL_LOCAL_COMPUTE'
@@ -214,7 +220,8 @@ function inferPhase2BlockPriority(content: string): Phase2ContextPriority {
     upper.includes('[FINANCIAL_ANALYSIS_RESULT') ||
     upper.includes('[STUDENT_BUDGET_RESULT') ||
     upper.includes('[STUDENT_BUDGET_CONTEXT') ||
-    upper.includes('[RED_TEAM_STRATEGY_CONTEXT')
+    upper.includes('[RED_TEAM_STRATEGY_CONTEXT') ||
+    upper.includes('[PYODIDE_STEM_RESULT')
   ) {
     return 'CRITICAL_LOCAL_COMPUTE';
   }
@@ -895,6 +902,7 @@ export interface AIResponsePayload {
   factVerification?: FactVerificationReport;
   redTeamMeta?: RedTeamMessageMeta;
   piiShield?: PiiShieldMessageMeta;
+  pyodideResult?: PyodideMessageResult;
   // Các trường tương thích ngược nếu module cũ có tham chiếu
   reply?: string;
   emotion?: EmotionData;
@@ -4110,7 +4118,8 @@ async function doSendMessageToTomorrow(
   precomputedFinancialResult?: FinancialAnalysisResult | null,
   chartContextTag?: string,
   budgetContextTag?: string,
-  redTeamOptions?: RedTeamOptions
+  redTeamOptions?: RedTeamOptions,
+  onStatusTextChange?: (statusText: string | undefined) => void
 ): Promise<AIResponsePayload> {
   if (externalSignal?.aborted) {
     return {
@@ -4439,9 +4448,96 @@ async function doSendMessageToTomorrow(
         : null;
     const likelyRedTeamTurn = Boolean(redTeamOptions?.forceRedTeam || preRedTeamCheck?.shouldActivate);
 
+    // 0E-STEM. CẦU NỐI PHÒNG LAB STEM PYODIDE WASM (Ngày 31 — v4.27, nạp lười 0 MB RAM khi chưa dùng)
+    let stemComputeOutput: StemComputeRunOutput | null = null;
+    let hasPyodideContext = false;
+    const isExplicitStemCommand = /^\s*\/(?:py|sympy|solve)\b/i.test(userText);
+    const hasHighConfMathCue =
+      /(?:giải\s+(?:phương\s+trình|phuong\s+trinh|pt)|tìm\s+[a-zA-Z]\s+biết|đạo\s+hàm|dao\s+ham|tích\s+phân|tich\s+phan|nguyên\s+hàm|nguyen\s+ham|rút\s+gọn|rut\s+gon|khai\s+triển|khai\s+trien|ma\s+trận|ma\s+tran|\blim\b|```(?:python|py)\b)/i.test(
+        userText
+      );
+    if (
+      !isEarlyFastPsychBypass &&
+      !hasQuantContext &&
+      !hasFinancialAnalysis &&
+      !hasBudgetContext &&
+      !hasChartContext &&
+      !hasBriefingContext &&
+      !isDeepReaderTurn &&
+      !likelyRedTeamTurn &&
+      !attachedPdf &&
+      !imageBase64
+    ) {
+      const stemIntent = analyzeStemComputeIntent(userText, {
+        personaMode:
+          isExplicitStemCommand || hasHighConfMathCue
+            ? 'JARVIS_LAB'
+            : earlyLocalCheck?.dualPersona?.persona,
+        psychState: earlyLocalCheck?.psych?.psychState,
+        intentMode: earlyLocalCheck?.intentMode,
+        hasQuantMatch: hasQuantContext,
+        hasFinancialMatch: hasFinancialAnalysis,
+        hasBudgetMatch: hasBudgetContext,
+        hasRedTeamMatch: likelyRedTeamTurn,
+      });
+
+      if (stemIntent.shouldRun) {
+        try {
+          onStatusTextChange?.('🧪 Pyodide WASM • Đang tính toán...');
+          stemComputeOutput = await runStemCompute(stemIntent);
+          if (stemComputeOutput?.execResult.ok && stemComputeOutput.contextTag) {
+            hasPyodideContext = true;
+          }
+        } catch (pyErr: any) {
+          console.warn('[PyodideSTEM] Fallback sang AI chính:', pyErr?.message || pyErr);
+        } finally {
+          onStatusTextChange?.(undefined);
+        }
+
+        // Fast-path 0-token cho lệnh /py thuần túy (tiết kiệm tối đa quota sinh viên)
+        if (stemIntent.pureDirectExec && stemComputeOutput) {
+          const meta = stemComputeOutput.messageMeta;
+          const directReply = meta.ok
+            ? meta.resultText
+              ? `Đã chạy cục bộ bằng Pyodide WASM (${meta.executionMs}ms):\n\n\`${meta.resultText}\``
+              : `Đã thực thi hoàn tất trên Pyodide WASM (${meta.executionMs}ms).`
+            : meta.blockedReason
+              ? `Sandbox Guard đã chặn đoạn mã trước khi thực thi: ${meta.blockedReason}`
+              : meta.timedOut
+                ? meta.error || 'Quá thời gian thực thi — Worker đã được ngắt an toàn.'
+                : `Không thể thực thi mã Python cục bộ: ${meta.error || 'Lỗi không xác định.'}`;
+
+          const directVerification = meta.ok
+            ? verifyAssistantResponse({
+                scope: 'SCIENCE',
+                userMessage: userText,
+                assistantText: directReply,
+                evidenceText: stemComputeOutput.contextTag,
+                sources: [stemComputeOutput.evidenceSource],
+                basisHint: 'LOCAL_COMPUTE',
+                now: customNow,
+              })
+            : undefined;
+
+          return {
+            replies: [directReply],
+            reply: directReply,
+            session_title: 'Phòng Lab Python WASM',
+            should_update_title: recentChats.length === 0,
+            conversation_state: 'expert_guidance',
+            memory_note: '',
+            jarvis_intent: 'system_command',
+            pyodideResult: meta,
+            factVerification: directVerification,
+          };
+        }
+      }
+    }
+
     const shouldSkipExternalWeb =
       isEarlyFastPsychBypass ||
       (likelyRedTeamTurn && !forceWebSearch) ||
+      (hasPyodideContext && !forceWebSearch) ||
       (isDeepReaderTurn && !deepRoute.alsoNeedsExternalWeb && !forceWebSearch) ||
       (hasQuantContext && !forceWebSearch) ||
       (hasChartContext && !forceWebSearch) ||
@@ -4636,6 +4732,13 @@ async function doSendMessageToTomorrow(
       directive.temperature = Math.min(directive.temperature ?? 0.25, 0.25);
       directive.intentMode = 'EXPERT_JARVIS';
       directive.domain = 'FINANCE_QUANT';
+    } else if (hasPyodideContext) {
+      directive.dynamicMaxTokens = Math.max(directive.dynamicMaxTokens, 1800);
+      directive.temperature = Math.min(directive.temperature ?? 0.25, 0.25);
+      directive.intentMode = 'EXPERT_JARVIS';
+      if (!directive.domain || directive.domain === 'GENERAL') {
+        directive.domain = 'STEM_MATH';
+      }
     }
 
     const dualPersona = redTeamActive
@@ -4779,7 +4882,8 @@ async function doSendMessageToTomorrow(
           hasLiveMarketData: isLiveMarketData || Boolean(redTeamEvidence && redTeamEvidence.marketSnapshots.length > 0),
           hasPdfContext: isDeepReaderTurn,
           hasWebResearch: Boolean(webSearchContext.searched) || Boolean(redTeamEvidence && redTeamEvidence.sources.length > 0),
-          hasScienceContext: false,
+          hasScienceContext: hasPyodideContext,
+          hasLocalStemEngine: hasPyodideContext,
         });
 
     let scienceRefBundle: ScienceReferenceBundle = {
@@ -4793,6 +4897,7 @@ async function doSendMessageToTomorrow(
       !isDeepReaderTurn &&
       !hasQuantContext &&
       !hasFinancialAnalysis &&
+      !hasPyodideContext &&
       (!webSearchContext.searched || forceWebSearch);
 
     if (shouldFetchScienceRef) {
@@ -4900,15 +5005,21 @@ async function doSendMessageToTomorrow(
       }
     }
 
-    const preBasisHint: VerificationBasis = hasLocalFinanceEngine
-      ? 'LOCAL_COMPUTE'
-      : isDeepReaderTurn && (attachedPdf || getSessionDocuments(effectiveSessionId).some((d) => d.kind === 'pdf'))
-        ? 'PDF_DOCUMENT'
-        : scienceRefBundle.ok
-          ? 'SCIENCE_REFERENCE'
-          : verificationRawSources.length > 0
-            ? 'LIVE_SOURCE'
-            : 'MODEL_ONLY';
+    if (hasPyodideContext && stemComputeOutput) {
+      verificationEvidenceParts.push(stemComputeOutput.contextTag);
+      verificationRawSources.push(stemComputeOutput.evidenceSource);
+    }
+
+    const preBasisHint: VerificationBasis =
+      hasLocalFinanceEngine || hasPyodideContext
+        ? 'LOCAL_COMPUTE'
+        : isDeepReaderTurn && (attachedPdf || getSessionDocuments(effectiveSessionId).some((d) => d.kind === 'pdf'))
+          ? 'PDF_DOCUMENT'
+          : scienceRefBundle.ok
+            ? 'SCIENCE_REFERENCE'
+            : verificationRawSources.length > 0
+              ? 'LIVE_SOURCE'
+              : 'MODEL_ONLY';
 
     const factVerificationDirective = buildFactVerificationDirective(verificationScope, preBasisHint);
     const sciencePrefix =
@@ -4973,8 +5084,12 @@ async function doSendMessageToTomorrow(
       redTeamActive && redTeamContextSlice
         ? `${redTeamContextSlice}\n[RED_TEAM_RULE: Trả lời trọn vẹn trong ĐÚNG 1 bong bóng sạch sẽ (mảng "replies" có đúng 1 phần tử). Giữ chính xác tuyệt đối số liệu trong LOCAL_STRESS_TEST & REAL_DATA, tuân thủ đúng 5 tiêu đề Markdown ### 1..5.]\n\n`
         : '';
+    const pyodidePrefix =
+      hasPyodideContext && stemComputeOutput?.contextTag
+        ? `${stemComputeOutput.contextTag}\n[PYODIDE_RULE: Trả lời trọn vẹn trong ĐÚNG 1 bong bóng sạch sẽ (mảng "replies" có đúng 1 phần tử). Trình bày lời giải từng bước mạch lạc khớp 100% với kết quả đã kiểm chứng trong [PYODIDE_STEM_RESULT].]\n\n`
+        : '';
 
-    let finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${redTeamPrefix}${briefingPrefix}${quantPrefix}${financialPrefix}${chartPrefix}${budgetPrefix}${sciencePrefix}${quotePrefix}${safeUserText}\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
+    let finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${redTeamPrefix}${pyodidePrefix}${briefingPrefix}${quantPrefix}${financialPrefix}${chartPrefix}${budgetPrefix}${sciencePrefix}${quotePrefix}${safeUserText}\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
     if (isDeepReaderTurn && deepReaderSlice.formattedContext) {
       const extraWebBlock =
         webSearchContext.searched && webSearchContext.formattedContext
@@ -5139,6 +5254,7 @@ async function doSendMessageToTomorrow(
       (hasFinancialAnalysis ? 1 : 0) +
       (hasBudgetContext ? 1 : 0) +
       (redTeamActive ? 1 : 0) +
+      (hasPyodideContext ? 1 : 0) +
       (isDeepReaderTurn ? 1 : 0) +
       (webSearchContext.searched ? 1 : 0) +
       (scienceRefBundle.ok ? 1 : 0) +
@@ -5148,6 +5264,7 @@ async function doSendMessageToTomorrow(
     if (activePhase2LayerCount >= 3 && finalUserMessage.length > 5600) {
       const boundedCompoundBlock = composeBoundedPhase2Context(
         [
+          ...(pyodidePrefix ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: pyodidePrefix }] : []),
           ...(quantPrefix ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: quantPrefix }] : []),
           ...(financialPrefix ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: financialPrefix }] : []),
           ...(budgetPrefix ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: budgetPrefix }] : []),
@@ -5422,6 +5539,9 @@ async function doSendMessageToTomorrow(
           if (financialMeta) {
             parsed.financialMeta = financialMeta;
           }
+          if (stemComputeOutput?.messageMeta) {
+            parsed.pyodideResult = stemComputeOutput.messageMeta;
+          }
           if (webSearchContext.searched) {
             parsed.sources = webSearchContext.sources;
             parsed.searchQuery = webSearchContext.query;
@@ -5536,6 +5656,9 @@ async function doSendMessageToTomorrow(
           if (financialMeta) {
             parsed.financialMeta = financialMeta;
           }
+          if (stemComputeOutput?.messageMeta) {
+            parsed.pyodideResult = stemComputeOutput.messageMeta;
+          }
           if (webSearchContext.searched) {
             const allSources = [...(webSearchContext.sources || [])];
             if (rawRes.groundingSources && rawRes.groundingSources.length > 0) {
@@ -5607,6 +5730,9 @@ async function doSendMessageToTomorrow(
         ];
       }
     }
+    if (stemComputeOutput?.messageMeta) {
+      fallbackRes.pyodideResult = stemComputeOutput.messageMeta;
+    }
     attachRedTeamMetadata(fallbackRes);
     attachFactVerificationReport(fallbackRes);
     applyPiiPostProcessing(fallbackRes);
@@ -5665,7 +5791,8 @@ export async function sendMessageToTomorrow(
   precomputedFinancialResult?: FinancialAnalysisResult | null,
   chartContextTag?: string,
   budgetContextTag?: string,
-  redTeamOptions?: RedTeamOptions
+  redTeamOptions?: RedTeamOptions,
+  onStatusTextChange?: (statusText: string | undefined) => void
 ): Promise<AIResponsePayload> {
   if (externalSignal?.aborted) {
     return {
@@ -5703,7 +5830,8 @@ export async function sendMessageToTomorrow(
       precomputedFinancialResult,
       chartContextTag,
       budgetContextTag,
-      redTeamOptions
+      redTeamOptions,
+      onStatusTextChange
     );
   } finally {
     releaseAISlot();

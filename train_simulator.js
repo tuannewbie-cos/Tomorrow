@@ -5488,7 +5488,7 @@ async function runAllTests() {
 
     const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
-    const versionOk = /Online • v4\.(15|16(\.1)?|17|18|19|20|21|22|23(\.1)?|24|25|26)/.test(appSource);
+    const versionOk = /Online • v4\.(15|16(\.1)?|17|18|19|20|21|22|23(\.1)?|24|25|26|27)/.test(appSource);
     const paletteOk = paletteSource.includes('act-deep-research') && paletteSource.includes('onTriggerDeepResearch');
 
     const passed = prevAllPassed && budgetOk && functionCountOk && versionOk && paletteOk;
@@ -5795,7 +5795,7 @@ async function runAllTests() {
 
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(16(\.1)?|17|18|19|20|21|22|23(\.1)?|24|25|26)/.test(appSource) &&
+      /Online • v4\.(16(\.1)?|17|18|19|20|21|22|23(\.1)?|24|25|26|27)/.test(appSource) &&
       paletteSource.includes('act-pdf-reader') &&
       fs.existsSync(path.join(__dirname, 'public/pdf.worker.min.mjs'));
 
@@ -5853,7 +5853,7 @@ async function runAllTests() {
       extracted[0] === 'https://arxiv.org/abs/1706.03762' &&
       rawSample.includes(extracted[0]);
 
-    const versionHotfixOk = /Online • v4\.(16\.1|17|18|19|20|21|22|23(\.1)?|24|25|26)/.test(appSrc);
+    const versionHotfixOk = /Online • v4\.(16\.1|17|18|19|20|21|22|23(\.1)?|24|25|26|27)/.test(appSrc);
     const passed = contrastOk && preservesUrlInUserMsg && versionHotfixOk;
     results.push({
       name: 'Test_Day20_UserBubble_LinkContrast_And_Preservation',
@@ -6172,7 +6172,7 @@ async function runAllTests() {
     const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(17|18|19|20|21|22|23(\.1)?|24|25|26)/.test(appSource) &&
+      /Online • v4\.(17|18|19|20|21|22|23(\.1)?|24|25|26|27)/.test(appSource) &&
       paletteSource.includes('act-morning-briefing') &&
       fs.existsSync(path.join(__dirname, 'components/MorningBriefingCard.tsx'));
 
@@ -6485,7 +6485,7 @@ async function runAllTests() {
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(18|19|20|21|22|23(\.1)?|24|25|26)/.test(appSource) &&
+      /Online • v4\.(18|19|20|21|22|23(\.1)?|24|25|26|27)/.test(appSource) &&
       paletteSource.includes('act-quant-calculator') &&
       fs.existsSync(path.join(__dirname, 'components/QuantCalculatorModal.tsx')) &&
       bubbleSource.includes('message.quantMeta');
@@ -6802,7 +6802,7 @@ async function runAllTests() {
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(19|20|21|22|23(\.1)?|24|25|26)/.test(appSource) &&
+      /Online • v4\.(19|20|21|22|23(\.1)?|24|25|26|27)/.test(appSource) &&
       paletteSource.includes('act-financial-analyzer') &&
       fs.existsSync(path.join(__dirname, 'components/FinancialAnalyzerModal.tsx')) &&
       bubbleSource.includes('message.financialMeta');
@@ -7128,7 +7128,7 @@ async function runAllTests() {
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(20|21|22|23(\.1)?|24|25|26)/.test(appSource) &&
+      /Online • v4\.(20|21|22|23(\.1)?|24|25|26|27)/.test(appSource) &&
       paletteSource.includes('act-market-chart') &&
       fs.existsSync(path.join(__dirname, 'components/MarketChartCard.tsx')) &&
       bubbleSource.includes('message.chartPayload');
@@ -7448,7 +7448,7 @@ async function runAllTests() {
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(21|22|23(\.1)?|24|25|26)/.test(appSource) &&
+      /Online • v4\.(21|22|23(\.1)?|24|25|26|27)/.test(appSource) &&
       paletteSource.includes('act-student-budget') &&
       fs.existsSync(path.join(__dirname, 'components/StudentBudgetCard.tsx')) &&
       fs.existsSync(path.join(__dirname, 'components/StudentBudgetModal.tsx')) &&
@@ -7716,7 +7716,7 @@ async function runAllTests() {
       .sort();
 
     const uiAndInfraOk =
-      /Online • v4\.(22|23(\.1)?|24|25|26)/.test(appSource) &&
+      /Online • v4\.(22|23(\.1)?|24|25|26|27)/.test(appSource) &&
       paletteSource.includes('act-fact-check') &&
       bubbleSource.includes('message.factVerification') &&
       fs.existsSync(path.join(__dirname, 'components/FactVerificationBadge.tsx')) &&
@@ -8080,7 +8080,7 @@ async function runAllTests() {
     const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const uiAndFilesOk =
-      /Online • v4\.(23(\.1)?|24|25|26)/.test(appSource) &&
+      /Online • v4\.(23(\.1)?|24|25|26|27)/.test(appSource) &&
       paletteSource.includes('act-knowledge-graph') &&
       fs.existsSync(path.join(__dirname, 'services/knowledgeGraphService.ts')) &&
       fs.existsSync(path.join(__dirname, 'components/KnowledgeGraphModal.tsx'));
@@ -8146,7 +8146,7 @@ async function runAllTests() {
     const richSrcHotfix = fs.readFileSync(path.join(__dirname, 'components/RichMarkdownView.tsx'), 'utf8');
     const bubbleSrcHotfix = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const versionAndDomOk =
-      /Online • v4\.(23\.1|24|25|26)/.test(appSrcHotfix) &&
+      /Online • v4\.(23\.1|24|25|26|27)/.test(appSrcHotfix) &&
       richSrcHotfix.includes('<table') &&
       richSrcHotfix.includes('<colgroup>') &&
       bubbleSrcHotfix.includes('normalizeMarkdownTable') &&
@@ -9517,7 +9517,7 @@ async function runAllTests() {
     const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const v426Wired =
-      appSource.includes('Online • v4.26') &&
+      /Online • v4\.(?:26|27|[2-9]\d)/.test(appSource) &&
       appSource.includes('Phase2AuditModal') &&
       paletteSource.includes('act-phase2-audit') &&
       fs.existsSync(path.join(__dirname, 'services/phase2AuditService.ts')) &&
@@ -9610,8 +9610,360 @@ async function runAllTests() {
     });
   }
 
+  // ==================== 5 KỊCH BẢN NGÀY 31 (PHASE 3 STEM LAB: PYODIDE WASM RUNTIME — V4.27) ====================
+  const pyodideRuntimeSvc = loadTsModule(path.resolve(__dirname, 'services/pyodideRuntimeService.ts'));
+  const stemBridgeSvc = loadTsModule(path.resolve(__dirname, 'services/stemComputeBridge.ts'));
+  const factSvcDay31 = loadTsModule(path.resolve(__dirname, 'services/factVerificationService.ts'));
+
+  // TEST 157: Test_Day31_Pyodide_Sandbox_Security_Guard
+  {
+    const safeSamples = [
+      'import sympy as sp\nx = sp.Symbol("x")\nsp.solve(x**2 - 5*x + 6, x)',
+      'import numpy as np\nA = np.array([[3, 1], [2, 4]])\nfloat(np.linalg.det(A))',
+      'import math\nmath.sqrt(144) + math.pi',
+    ];
+    const dangerousSamples = [
+      'import js\njs.alert("xss")',
+      'from js import window',
+      'import subprocess\nsubprocess.run(["ls"])',
+      'import os\nos.system("id")',
+      '__import__("os").system("whoami")',
+      'eval("1+1")',
+      'open("/etc/passwd").read()',
+      'x = 1\n' + 'a = 2\n'.repeat(1605), // > 8000 chars
+    ];
+
+    const safeAllPass = safeSamples.every((code) => pyodideRuntimeSvc.validatePythonCode(code).safe === true);
+    const blockedChecks = dangerousSamples.map((code) => pyodideRuntimeSvc.validatePythonCode(code));
+    const dangerousAllBlocked = blockedChecks.every((r) => r.safe === false && Boolean(r.reason));
+    const emptyBlocked = pyodideRuntimeSvc.validatePythonCode('   ').safe === false;
+
+    const passed = safeAllPass && dangerousAllBlocked && emptyBlocked;
+    results.push({
+      name: 'Test_Day31_Pyodide_Sandbox_Security_Guard',
+      input: 'validatePythonCode() với 3 script SymPy/NumPy sạch + 8 mẫu tấn công sandbox + code rỗng',
+      mode: 'DAY31_SANDBOX_GUARD',
+      output: [
+        `safeAllPass=${safeAllPass} (${safeSamples.length}/${safeSamples.length})`,
+        `dangerousAllBlocked=${dangerousAllBlocked} (${blockedChecks.filter((r) => !r.safe).length}/${dangerousSamples.length})`,
+        `emptyBlocked=${emptyBlocked}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Sandbox Guard cho phép 3/3 script SymPy/NumPy sạch và chặn 100% (8/8) mẫu thoát sandbox (js, subprocess, os.system, __import__, eval, open, >8000 ký tự)'
+        : 'Thất bại: Sandbox Guard bỏ lọt mã nguy hiểm hoặc chặn nhầm script SymPy/NumPy hợp lệ',
+    });
+  }
+
+  // TEST 158: Test_Day31_Lazy_Lifecycle_And_Timeout_Watchdog
+  {
+    const transitions = [];
+    let terminateCount = 0;
+    let initCalls = 0;
+
+    pyodideRuntimeSvc.resetPyodideRuntimeState();
+    const initialStatus = pyodideRuntimeSvc.getPyodideStatus();
+    const startsIdle = initialStatus.state === 'IDLE' && initialStatus.loadedPackages.length === 0;
+
+    const unsub = pyodideRuntimeSvc.subscribePyodideStatus((st) => {
+      transitions.push(st.state);
+    });
+
+    try {
+      const mockAdapter = {
+        init: async (packages, hooks) => {
+          initCalls += 1;
+          hooks.onStateChange('LOADING_PACKAGES', []);
+          await new Promise((r) => setTimeout(r, 15));
+          return [...packages];
+        },
+        execute: async (code, params) => {
+          if (code.includes('while True:')) {
+            await new Promise((r) => setTimeout(r, 2500));
+          }
+          return {
+            ok: true,
+            stdout: '[2, 3]\n',
+            stderr: '',
+            resultText: '[2, 3]',
+            latex: '\\left[ 2, \\  3\\right]',
+            packagesUsed: params.packages,
+            executionMs: 12,
+          };
+        },
+        terminate: () => {
+          terminateCount += 1;
+        },
+      };
+
+      pyodideRuntimeSvc.setPyodideExecutorAdapter(mockAdapter);
+      transitions.length = 0;
+      terminateCount = 0;
+
+      // Single-flight concurrent init check
+      const [pkgs1, pkgs2] = await Promise.all([
+        pyodideRuntimeSvc.ensurePyodideReady(['sympy', 'numpy']),
+        pyodideRuntimeSvc.ensurePyodideReady(['sympy', 'numpy']),
+      ]);
+      const singleFlightOk = initCalls === 1 && pkgs1.includes('sympy') && pkgs2.includes('numpy');
+      const lifecycleChainOk =
+        transitions.includes('LOADING_RUNTIME') &&
+        transitions.includes('LOADING_PACKAGES') &&
+        transitions.includes('READY');
+
+      // Normal execution check
+      const okRun = await pyodideRuntimeSvc.executePythonInPyodide('x = 2 + 3\nx', {
+        packages: ['sympy', 'numpy'],
+        timeoutMs: 2000,
+      });
+
+      // Manual terminateRuntime -> IDLE
+      pyodideRuntimeSvc.terminateRuntime();
+      const afterManualTerminate = pyodideRuntimeSvc.getPyodideStatus();
+      const manualTerminateOk =
+        afterManualTerminate.state === 'IDLE' &&
+        afterManualTerminate.loadedPackages.length === 0 &&
+        terminateCount >= 1;
+
+      // Hard timeout watchdog on infinite loop
+      const prevTermCount = terminateCount;
+      const timeoutRes = await pyodideRuntimeSvc.executePythonInPyodide('while True:\n    pass', {
+        packages: ['sympy'],
+        timeoutMs: 150,
+      });
+      const afterTimeoutStatus = pyodideRuntimeSvc.getPyodideStatus();
+      const timeoutGuardOk =
+        timeoutRes.ok === false &&
+        timeoutRes.timedOut === true &&
+        afterTimeoutStatus.state === 'IDLE' &&
+        terminateCount > prevTermCount;
+
+      const passed =
+        startsIdle &&
+        singleFlightOk &&
+        lifecycleChainOk &&
+        okRun.ok === true &&
+        manualTerminateOk &&
+        timeoutGuardOk;
+
+      results.push({
+        name: 'Test_Day31_Lazy_Lifecycle_And_Timeout_Watchdog',
+        input: 'Mock PyodideExecutorAdapter: IDLE -> LOADING_RUNTIME -> LOADING_PACKAGES -> READY -> terminateRuntime() -> timeout watchdog',
+        mode: 'DAY31_LIFECYCLE_WATCHDOG',
+        output: [
+          `startsIdle=${startsIdle}`,
+          `singleFlightOk=${singleFlightOk} (initCalls=${initCalls})`,
+          `chain=${transitions.join('->')}`,
+          `manualTerminateOk=${manualTerminateOk}`,
+          `timeoutGuardOk=${timeoutGuardOk} (timedOut=${timeoutRes.timedOut}, postState=${afterTimeoutStatus.state})`,
+        ],
+        score: passed ? 10 : 0,
+        passed,
+        details: passed
+          ? 'Khởi tạo lười chuẩn IDLE (0 MB RAM), single-flight init = 1, chuyển đúng chuỗi IDLE->LOADING_RUNTIME->LOADING_PACKAGES->READY, giải phóng RAM về IDLE và cắt an toàn script treo vượt timeoutMs'
+          : 'Thất bại: Sai vòng đời nạp lười, single-flight init hoặc watchdog timeout Pyodide',
+      });
+    } finally {
+      unsub();
+      pyodideRuntimeSvc.setPyodideExecutorAdapter(null);
+      pyodideRuntimeSvc.resetPyodideRuntimeState();
+    }
+  }
+
+  // TEST 159: Test_Day31_STEM_Symbolic_Translator_And_Routing
+  {
+    const pyCmd = stemBridgeSvc.analyzeStemComputeIntent('/py print(2 + 2)');
+    const sympyCmd = stemBridgeSvc.analyzeStemComputeIntent('/sympy (x+1)^2 - x^2');
+    const solveCmd = stemBridgeSvc.analyzeStemComputeIntent('/solve x^2 - 5x + 6 = 0');
+    const vnSolve = stemBridgeSvc.analyzeStemComputeIntent('giải phương trình x^2 - 5x + 6 = 0');
+    const vnDeriv = stemBridgeSvc.analyzeStemComputeIntent('đạo hàm của x^3 + 2x');
+    const vnIntegral = stemBridgeSvc.analyzeStemComputeIntent('tích phân của sin(x) từ 0 đến pi');
+
+    const normCheck =
+      stemBridgeSvc.normalizeMathExpressionToPython('3(x+1) + (x+1)(x-1) + √(x^2+1) + 2π') ===
+      '3*(x+1) + (x+1)*(x-1) + sqrt(x**2+1) + 2*pi';
+
+    const skipCasual = stemBridgeSvc.analyzeStemComputeIntent('nay hơi mệt :3');
+    const skipStop = stemBridgeSvc.analyzeStemComputeIntent('okk', { intentMode: 'STOP_SIGNAL' });
+    const skipFinance = stemBridgeSvc.analyzeStemComputeIntent('tính lãi kép 100tr 8% trong 10 năm');
+    const skipRedTeam = stemBridgeSvc.analyzeStemComputeIntent('/redteam all-in 20tr vào coin');
+
+    const positiveOk =
+      pyCmd.shouldRun &&
+      pyCmd.pureDirectExec === true &&
+      sympyCmd.shouldRun &&
+      solveCmd.shouldRun &&
+      vnSolve.shouldRun &&
+      vnSolve.taskType === 'EQUATION_SOLVE' &&
+      vnSolve.pythonCode.includes('x**2 - 5*x + 6') &&
+      vnSolve.pythonCode.includes('sp.solve') &&
+      vnDeriv.shouldRun &&
+      vnDeriv.taskType === 'DERIVATIVE' &&
+      vnDeriv.pythonCode.includes('sp.diff') &&
+      vnDeriv.pythonCode.includes('x**3 + 2*x') &&
+      vnIntegral.shouldRun &&
+      vnIntegral.taskType === 'INTEGRAL' &&
+      vnIntegral.pythonCode.includes('sp.integrate') &&
+      vnIntegral.pythonCode.includes('(x, 0, pi)');
+
+    const exclusionsOk =
+      skipCasual.shouldRun === false &&
+      skipStop.shouldRun === false &&
+      skipFinance.shouldRun === false &&
+      skipRedTeam.shouldRun === false;
+
+    const passed = positiveOk && normCheck && exclusionsOk;
+    results.push({
+      name: 'Test_Day31_STEM_Symbolic_Translator_And_Routing',
+      input: '/py, /sympy, /solve + 3 bài toán tiếng Việt (PT, đạo hàm, tích phân) + 4 ca loại trừ (xã giao, STOP, lãi kép, Red-Team)',
+      mode: 'DAY31_STEM_ROUTING_TRANSLATOR',
+      output: [
+        `positiveOk=${positiveOk}`,
+        `normCheck=${normCheck}`,
+        `exclusionsOk=${exclusionsOk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Nhận diện chuẩn /py (0-token), /sympy, /solve & giải PT/đạo hàm/tích phân tiếng Việt; chuẩn hóa chính xác 3(x+1), (x+1)(x-1), √, π; bỏ qua 100% xã giao, STOP_SIGNAL và Tài chính Ngày 22/28'
+        : 'Thất bại: Sai nhận diện ý định STEM, sai dịch biểu thức SymPy hoặc lọt qua tường lửa loại trừ',
+    });
+  }
+
+  // TEST 160: Test_Day31_FactVerification_Tier1_And_CompoundCap
+  {
+    const sampleIntent = stemBridgeSvc.analyzeStemComputeIntent('giải phương trình x^2 - 5x + 6 = 0');
+    const longExecResult = {
+      ok: true,
+      stdout: 'x = [2, 3]\n' + 'trace '.repeat(400),
+      stderr: '',
+      resultText: '[2, 3]',
+      latex: '\\left[ 2, \\  3\\right]',
+      packagesUsed: ['sympy'],
+      executionMs: 38,
+    };
+    const contextTag = stemBridgeSvc.buildPyodideContextTag(sampleIntent, longExecResult);
+    const tagBounded =
+      contextTag.startsWith('[PYODIDE_STEM_RESULT:') &&
+      contextTag.length <= 1200 &&
+      contextTag.includes('[2, 3]');
+
+    const evSource = stemBridgeSvc.buildPyodideEvidenceSource(sampleIntent);
+    const verifyReport = factSvcDay31.verifyAssistantResponse({
+      scope: 'SCIENCE',
+      userMessage: 'giải phương trình x^2 - 5x + 6 = 0',
+      assistantText: 'Phương trình có hai nghiệm là x = 2 và x = 3.',
+      evidenceText: contextTag,
+      sources: [evSource],
+      basisHint: 'LOCAL_COMPUTE',
+    });
+
+    const tier1Ok =
+      evSource.category === 'LOCAL_WASM_PYODIDE' &&
+      evSource.tier === 1 &&
+      verifyReport.level === 'VERIFIED_HIGH' &&
+      verifyReport.basis === 'LOCAL_COMPUTE' &&
+      verifyReport.score >= 95 &&
+      verifyReport.sources.some((s) => s.tier === 'LOCAL_ENGINE' && s.domain === 'local:pyodide-wasm');
+
+    const compoundComposed = aiService.composeBoundedPhase2Context(
+      [
+        { priority: 'CRITICAL_LOCAL_COMPUTE', content: contextTag },
+        { priority: 'PRIMARY_EVIDENCE', content: '[WEB_RESEARCH: ' + 'dữ liệu tham khảo '.repeat(400) + ']' },
+        { priority: 'VERIFICATION_DIRECTIVE', content: '[FACT_GUARD: Giữ nguyên 100% số liệu đã kiểm chứng trong ngữ cảnh.]' },
+        { priority: 'PERSONAL_MEMORY', content: '[KNOWLEDGE_GRAPH_FOCUS: ' + 'chủ đề học tập '.repeat(250) + ']' },
+      ],
+      4800
+    );
+    const compoundCapOk =
+      compoundComposed.length <= 4800 &&
+      compoundComposed.includes('[PYODIDE_STEM_RESULT:') &&
+      compoundComposed.includes('[2, 3]');
+
+    const passed = tagBounded && tier1Ok && compoundCapOk;
+    results.push({
+      name: 'Test_Day31_FactVerification_Tier1_And_CompoundCap',
+      input: 'buildPyodideContextTag(<=1200) + LOCAL_WASM_PYODIDE Tier 1 verifyAssistantResponse + composeBoundedPhase2Context(<=4800)',
+      mode: 'DAY31_TIER1_VERIFY_CAP',
+      output: [
+        `tagLen=${contextTag.length}/1200`,
+        `verify=${verifyReport.level} (${verifyReport.score}, ${verifyReport.basis})`,
+        `compoundLen=${compoundComposed.length}/4800`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Thẻ [PYODIDE_STEM_RESULT] gọn ${contextTag.length}/1200 ký tự, đạt Tier 1 LOCAL_ENGINE (${verifyReport.level} ${verifyReport.score}/100) và bảo toàn nguyên vẹn trong Compound Context Cap ${compoundComposed.length}/4800 ký tự`
+        : 'Thất bại: Thẻ Pyodide vượt 1200 ký tự, không đạt Tier 1 FactVerification hoặc tràn trần Compound Cap 4800',
+    });
+  }
+
+  // TEST 161: Test_Day31_BackwardCompat_And_Phase3_Invariants
+  {
+    const prevAll156Passed = results.slice(0, 156).every((r) => r.passed);
+    const prevAllPassed = results.every((r) => r.passed);
+
+    const words = (aiService.SYSTEM_INSTRUCTION || '').trim().split(/\s+/).filter(Boolean);
+    const promptUnder450 = words.length > 0 && words.length < 450;
+
+    const immutableKeys = backupService.IMMUTABLE_STORAGE_KEYS || [];
+    const exact5Keys =
+      immutableKeys.length === 5 &&
+      ['CHAT_SESSIONS_V2', 'USER_MEMORY_PROFILE_V1', 'TOMORROW_THEME_MODE', 'TOMORROW_QUOTA_STATS_V1', 'TOMORROW_NOTEBOOKS_V1'].every(
+        (k) => immutableKeys.includes(k)
+      );
+
+    const apiFiles = fs
+      .readdirSync(path.join(__dirname, 'api'))
+      .filter((f) => f.endsWith('.js') && !f.startsWith('_'))
+      .sort();
+    const zeroNewApiSlots =
+      apiFiles.length === 5 &&
+      apiFiles.includes('proxy.js') &&
+      apiFiles.includes('search.js') &&
+      apiFiles.includes('news.js') &&
+      apiFiles.includes('market.js') &&
+      apiFiles.includes('research.js');
+
+    const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
+    const chatBubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
+    const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
+
+    const phase3UiWired =
+      appSource.includes('Online • v4.27') &&
+      appSource.includes('PyodideLabModal') &&
+      chatBubbleSource.includes('PyodideResultCard') &&
+      paletteSource.includes('act-pyodide-lab') &&
+      paletteSource.includes('PHÒNG LAB STEM') &&
+      !paletteSource.includes('API hôm nay:') &&
+      fs.existsSync(path.join(__dirname, 'services/pyodideRuntimeService.ts')) &&
+      fs.existsSync(path.join(__dirname, 'services/stemComputeBridge.ts')) &&
+      fs.existsSync(path.join(__dirname, 'components/PyodideResultCard.tsx')) &&
+      fs.existsSync(path.join(__dirname, 'components/PyodideLabModal.tsx'));
+
+    const passed = prevAll156Passed && prevAllPassed && promptUnder450 && exact5Keys && zeroNewApiSlots && phase3UiWired;
+    results.push({
+      name: 'Test_Day31_BackwardCompat_And_Phase3_Invariants',
+      input: 'Regression 156/156 + SYSTEM_INSTRUCTION < 450w + 5 AsyncStorage keys + 0 new ./api/ endpoints + Online • v4.27 & DESIGN.md',
+      mode: 'DAY31_PHASE3_INVARIANTS',
+      output: [
+        `prev156=${prevAll156Passed}`,
+        `SYSTEM_INSTRUCTION=${words.length}w (<450)`,
+        `exact5Keys=${exact5Keys}`,
+        `apiSlots=${apiFiles.length}/12`,
+        `phase3UiWired=${phase3UiWired}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Hồi quy 156/156 PASS, SYSTEM_INSTRUCTION=${words.length} từ (< 450), đúng 5 khóa AsyncStorage bất biến, 0 endpoint mới trong ./api/ (${apiFiles.length}/12), Online • v4.27 & Phòng Lab STEM sạch chuẩn DESIGN.md`
+        : 'Thất bại: Lỗi hồi quy hoặc vi phạm khóa kiến trúc Giai đoạn 3 (v4.27)',
+    });
+  }
+
 // ==================== BÁO CÁO BẢNG TỔNG KẾT VÀ GHI FILE JSON ====================
-console.log(`\n📊 BẢNG ĐIỂM KIỂM THỬ ${results.length} SCENARIOS (TOMORROW V4.26 — ONLINE • V4.26 — PHASE 2 FINANCE & INTEL AUDIT):`);
+console.log(`\n📊 BẢNG ĐIỂM KIỂM THỬ ${results.length} SCENARIOS (TOMORROW V4.27 — ONLINE • V4.27 — PHASE 3 STEM LAB: PYODIDE WASM):`);
 console.log('-'.repeat(75));
 results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
@@ -9804,10 +10156,20 @@ console.log('='.repeat(75));
 
 console.log('\n📊 BẢNG ĐIỂM 8 KỊCH BẢN NGÀY 30 (PHASE 2 FINANCE & INTEL E2E AUDIT — V4.26):');
 console.log('='.repeat(75));
-const day30Results = results.slice(148);
+const day30Results = results.slice(148, 156);
 day30Results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
   console.log(`${icon} [DAY30  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
+  console.log(`   Chi tiết: ${r.details}`);
+});
+console.log('='.repeat(75));
+
+console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 31 (PHASE 3 STEM LAB: PYODIDE WASM — V4.27):');
+console.log('='.repeat(75));
+const day31Results = results.slice(156);
+day31Results.forEach((r, idx) => {
+  const icon = r.passed ? '✅' : '❌';
+  console.log(`${icon} [DAY31  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
   console.log(`   Chi tiết: ${r.details}`);
 });
 console.log('='.repeat(75));
@@ -9821,9 +10183,9 @@ console.log('='.repeat(75));
 
 // Ghi file training_results.json
 const reportData = {
-  version: 'v4.26',
+  version: 'v4.27',
   timestamp: new Date().toISOString(),
-  architecture: 'Tomorrow v4.26 — Day 30 Milestone (Phase 2 Finance & Intel E2E Audit, Cross-Module PII Hardening, Compound Context Cap <= 4800, Full Schema Backup Merge & Cmd+K Audit Modal)',
+  architecture: 'Tomorrow v4.27 — Day 31 Launch Phase 3 STEM Lab (Lazy Blob-Worker Pyodide WASM SymPy/NumPy, Sandbox Guard, Symbolic Translator Bridge, Tier-1 Verification & Cmd+K Lab Modal)',
   totalScore,
   maxScore,
   allPassed,
@@ -9847,6 +10209,7 @@ const reportData = {
   day28Scenarios: day28Results,
   day29Scenarios: day29Results,
   day30Scenarios: day30Results,
+  day31Scenarios: day31Results,
   liveEvaluations: liveEvaluations.length > 0 ? liveEvaluations : undefined,
 };
 

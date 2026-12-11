@@ -39,6 +39,7 @@ import {
   Shield,
   Network,
   Swords,
+  FlaskConical,
 } from 'lucide-react-native';
 import { ChatSession, UserMemoryProfile } from '../types/chat';
 import { ThemeColors, ThemeMode } from '../constants/theme';
@@ -83,6 +84,7 @@ export interface CommandPaletteProps {
   onOpenRedTeam?: () => void;
   onOpenPrivacyCache?: () => void;
   onOpenPhase2Audit?: () => void;
+  onOpenPyodideLab?: () => void;
   isSplitPanes?: boolean;
   theme: ThemeColors;
   themeMode: ThemeMode;
@@ -124,11 +126,12 @@ export interface PaletteItem {
     | 'red_team'
     | 'privacy_cache'
     | 'phase2_audit'
+    | 'pyodide_lab'
     | 'recall_turn';
   sessionId?: string;
   notebookId?: string;
   action?: () => void;
-  group: 'actions' | 'recent' | 'search' | 'recall';
+  group: 'actions' | 'stem_lab' | 'recent' | 'search' | 'recall';
 }
 
 function formatSessionTitle(rawTitle?: string): string {
@@ -214,6 +217,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onOpenRedTeam,
   onOpenPrivacyCache,
   onOpenPhase2Audit,
+  onOpenPyodideLab,
   isSplitPanes = false,
   theme,
   themeMode,
@@ -573,8 +577,21 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           onOpenBackupRestore?.();
         },
       },
+      {
+        id: 'act-pyodide-lab',
+        type: 'action',
+        title: '🧪 Phòng Lab Python WASM (Pyodide • SymPy & NumPy)',
+        subtitle: 'Chạy Python, SymPy & NumPy cục bộ bằng WebAssembly (0-token, nạp lười 0 MB RAM)',
+        badge: 'STEM Lab',
+        iconType: 'pyodide_lab',
+        group: 'stem_lab',
+        action: () => {
+          onClose();
+          onOpenPyodideLab?.();
+        },
+      },
     ],
-    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onOpenKnowledgeGraph, onOpenRedTeam, onOpenPrivacyCache, onOpenPhase2Audit, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
+    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onOpenKnowledgeGraph, onOpenRedTeam, onOpenPrivacyCache, onOpenPhase2Audit, onOpenPyodideLab, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
   );
 
   // Nhóm Các Phiên Gần Đây (hiển thị khi chưa tìm kiếm)
@@ -899,6 +916,24 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       }
     }
 
+    if (
+      'phòng lab python wasm pyodide sympy numpy stem giai phuong trinh dao ham tich phan ma tran'.includes(q) ||
+      'pyodide'.includes(q) ||
+      'python'.includes(q) ||
+      'wasm'.includes(q) ||
+      'sympy'.includes(q) ||
+      'numpy'.includes(q) ||
+      'stem'.includes(q) ||
+      'phòng lab'.includes(q) ||
+      'phong lab'.includes(q) ||
+      'lab'.includes(q)
+    ) {
+      const pyAction = quickActions.find((a) => a.id === 'act-pyodide-lab');
+      if (pyAction && !matchedActions.includes(pyAction)) {
+        matchedActions.push(pyAction);
+      }
+    }
+
     const matchedSessions: PaletteItem[] = [];
 
     for (const sess of sessions) {
@@ -1102,6 +1137,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         return <Shield size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'phase2_audit':
         return <CheckCircle2 size={16} color={isSelected ? activeColor : theme.textPrimary} />;
+      case 'pyodide_lab':
+        return <FlaskConical size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'recall_turn':
         return <Clock size={15} color={isSelected ? activeColor : theme.textSecondary} />;
       case 'session':
@@ -1265,6 +1302,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                 const groupTitle =
                   item.group === 'actions'
                     ? 'THAO TÁC NHANH'
+                    : item.group === 'stem_lab'
+                    ? 'PHÒNG LAB STEM'
                     : item.group === 'recent'
                     ? 'GẦN ĐÂY'
                     : item.group === 'recall'

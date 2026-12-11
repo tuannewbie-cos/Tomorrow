@@ -11,6 +11,7 @@ import type {
   PiiPrivacySettings,
   PiiShieldMessageMeta,
 } from '../services/piiMaskerService';
+import type { PyodideMessageResult } from '../services/stemComputeBridge';
 
 export interface EmotionData {
   emoji: string;
@@ -81,6 +82,7 @@ export interface ChatMessage {
   factVerification?: FactVerificationReport;
   redTeamMeta?: RedTeamMessageMeta;
   piiShield?: PiiShieldMessageMeta;
+  pyodideResult?: PyodideMessageResult;
 }
 
 export interface StudySubject {

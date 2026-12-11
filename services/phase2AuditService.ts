@@ -232,6 +232,10 @@ export function runPhase2SystemAudit(
         inspectedMetaCount += 1;
         if (measureUtf8Bytes(msg.chartPayload) > 8192) oversizedMetaCount += 1;
       }
+      if (msg.pyodideResult) {
+        inspectedMetaCount += 1;
+        if (measureUtf8Bytes(msg.pyodideResult) > 8192) oversizedMetaCount += 1;
+      }
     }
   }
   const sessionsMetaStatus: AuditCheckStatus =

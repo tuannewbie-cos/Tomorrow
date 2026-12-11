@@ -18,6 +18,7 @@ import { StudentBudgetCard } from './StudentBudgetCard';
 import { FactVerificationBadge } from './FactVerificationBadge';
 import { RedTeamStrategyCard } from './RedTeamStrategyCard';
 import { PiiShieldNotice } from './PiiShieldNotice';
+import { PyodideResultCard } from './PyodideResultCard';
 import type { MorningBriefingPayload } from '../services/morningBriefingService';
 import type { ChartRange, MarketChartHudPayload } from '../services/technicalIndicatorService';
 import type { RedTeamMessageMeta } from '../services/redTeamStrategyService';
@@ -400,6 +401,16 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
         </View>
       </View>
 
+      {/* Thẻ kết quả thực thi Pyodide WASM đơn sắc Ember (Ngày 31 — chỉ hiện khi có pyodideResult) */}
+      {isAI && message.pyodideResult ? (
+        <PyodideResultCard
+          result={message.pyodideResult}
+          theme={theme}
+          compact={compact}
+          isDesktop={isDesktop}
+        />
+      ) : null}
+
       {/* Thanh thông báo ẩn danh PII siêu mảnh đơn sắc Ember (Ngày 29 — chỉ hiện khi lượt chat có ẩn danh PII) */}
       {message.piiShield && message.piiShield.totalMasked > 0 ? (
         <PiiShieldNotice
@@ -487,6 +498,7 @@ export const ChatBubble = React.memo(ChatBubbleBase, (prevProps, nextProps) => {
     prevProps.message.factVerification === nextProps.message.factVerification &&
     prevProps.message.redTeamMeta === nextProps.message.redTeamMeta &&
     prevProps.message.piiShield === nextProps.message.piiShield &&
+    prevProps.message.pyodideResult === nextProps.message.pyodideResult &&
     prevProps.forceExpandFactCheck === nextProps.forceExpandFactCheck &&
     prevProps.isRefreshingBriefing === nextProps.isRefreshingBriefing &&
     prevProps.isUpdatingChart === nextProps.isUpdatingChart &&

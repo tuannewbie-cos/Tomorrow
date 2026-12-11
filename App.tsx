@@ -70,6 +70,7 @@ import { KnowledgeGraphModal } from './components/KnowledgeGraphModal';
 import { RedTeamModal } from './components/RedTeamModal';
 import { PrivacyCacheModal } from './components/PrivacyCacheModal';
 import { Phase2AuditModal } from './components/Phase2AuditModal';
+import { PyodideLabModal } from './components/PyodideLabModal';
 import type { PiiPrivacySettings } from './services/piiMaskerService';
 import {
   detectRedTeamIntent,
@@ -934,6 +935,7 @@ export default function App() {
   const [isRedTeamModalOpen, setIsRedTeamModalOpen] = useState<boolean>(false);
   const [isPrivacyCacheModalOpen, setIsPrivacyCacheModalOpen] = useState<boolean>(false);
   const [isPhase2AuditModalOpen, setIsPhase2AuditModalOpen] = useState<boolean>(false);
+  const [isPyodideLabModalOpen, setIsPyodideLabModalOpen] = useState<boolean>(false);
   const [isBackupRestoreOpen, setIsBackupRestoreOpen] = useState<boolean>(false);
   const [expandedFactCheckMsgId, setExpandedFactCheckMsgId] = useState<string | null>(null);
 
@@ -2239,7 +2241,19 @@ export default function App() {
         precomputedFinancialResult,
         effectiveChartContextTag,
         effectiveBudgetContextTag,
-        redTeamOptionsOverride
+        redTeamOptionsOverride,
+        (customStatus) => {
+          setTypingStatusBySession((prev) => ({
+            ...prev,
+            [targetSessionId]:
+              customStatus ??
+              (activePdf
+                ? '📄 Đang phân tích tài liệu cục bộ...'
+                : prePersona.persona === 'JARVIS_LAB'
+                ? prePersona.statusHint
+                : undefined),
+          }));
+        }
       );
 
       const isDeepOrVision = Boolean(
@@ -2345,6 +2359,7 @@ export default function App() {
           quantMeta: index === 0 ? aiResponse.quantMeta : undefined,
           financialMeta: index === 0 ? aiResponse.financialMeta : undefined,
           redTeamMeta: index === 0 ? aiResponse.redTeamMeta : undefined,
+          pyodideResult: index === 0 ? aiResponse.pyodideResult : undefined,
           factVerification: isLastReply ? aiResponse.factVerification : undefined,
           piiShield: isLastReply ? aiResponse.piiShield : undefined,
         };
@@ -3323,7 +3338,7 @@ export default function App() {
               <Text style={[styles.headerTitle, { color: themeMode === 'dark' ? '#FFFFFF' : '#09090B' }]}>Tomorrow</Text>
               <View style={[styles.liveBadge, { backgroundColor: theme.liveBadgeBg }]}>
                 <Dot size={18} color={theme.liveBadgeText} />
-                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.26</Text>
+                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.27</Text>
               </View>
             </View>
           </View>
@@ -3646,6 +3661,7 @@ export default function App() {
           onOpenRedTeam={() => setIsRedTeamModalOpen(true)}
           onOpenPrivacyCache={() => setIsPrivacyCacheModalOpen(true)}
           onOpenPhase2Audit={() => setIsPhase2AuditModalOpen(true)}
+          onOpenPyodideLab={() => setIsPyodideLabModalOpen(true)}
           onTriggerFactCheck={() => {
             setIsCommandPaletteOpen(false);
             const targetId = activePaneIdRef.current || panesRef.current[0]?.id || 'pane-1';
@@ -3846,6 +3862,23 @@ export default function App() {
           onOpenBackupRestore={() => {
             setIsPhase2AuditModalOpen(false);
             setIsBackupRestoreOpen(true);
+          }}
+        />
+
+        {/* Modal Phòng Lab Python WASM — Pyodide SymPy & NumPy (Ngày 31) */}
+        <PyodideLabModal
+          visible={isPyodideLabModalOpen}
+          onClose={() => setIsPyodideLabModalOpen(false)}
+          theme={theme}
+          themeMode={themeMode}
+          onSendToJarvis={(promptText) => {
+            handleSendMessageInPane(
+              activePaneIdRef.current,
+              promptText,
+              undefined,
+              undefined,
+              false
+            );
           }}
         />
 

@@ -570,6 +570,12 @@ Tài liệu này theo dõi toàn bộ tiến trình phát triển 90 ngày của
 
 ---
 
+- [x] **Ngày 31 (`stem/pyodide-wasm-runtime` — Phiên bản `Online • v4.27` — MỞ MÀN GIAI ĐOẠN 3: PHÒNG LAB STEM):**
+  - **Động cơ Pyodide WASM Nạp Lười & Sandbox Guard (`services/pyodideRuntimeService.ts`):** Chạy 100% cục bộ bằng WebAssembly qua Blob Web Worker (tương thích Expo Web + macOS WKWebView, không dùng `new Worker(new URL(...))`), tiêu tốn 0 MB RAM và 0ms khởi động khi `IDLE`. Hỗ trợ single-flight init promise dùng chung giữa các tab Split Screen, nạp sẵn `sympy` & `numpy` theo yêu cầu, hàng đợi tuần tự + hard timeout watchdog (`8000ms` mặc định / trần `15000ms`, tự `worker.terminate()` về `IDLE` nếu gặp vòng lặp vô hạn), tự giải phóng RAM sau 15 phút nhàn rỗi hoặc thủ công (`terminateRuntime()`), kiểm duyệt tĩnh `validatePythonCode` chặn tuyệt đối thoát sandbox (`js`, `pyodide_js`, `pyfetch`, `os`, `subprocess`, `shutil`, `socket`, `urllib`, `http`, `ctypes`, `__import__`, `eval`, `exec`, `compile`, `open`, > 8000 ký tự), và `PyodideExecutorAdapter` cho phép kiểm thử 100% offline.
+  - **Cầu nối Tính toán STEM, Định tuyến Không Xung đột & Kiểm chứng Tier 1 (`services/stemComputeBridge.ts`, `services/aiService.ts`, `services/factVerificationService.ts`):** Phân tuyến `< 2ms` (0-token) hỗ trợ lệnh tường minh (`/py`, `/sympy`, `/solve`, khối `python` kèm yêu cầu chạy) và bài toán tiếng Việt tự nhiên độ tin cậy cao (giải phương trình, đạo hàm, tích phân xác định/bất định, giới hạn, rút gọn, khai triển, định thức/nghịch đảo/trị riêng ma trận NumPy) qua trình chuẩn hóa `normalizeMathExpressionToPython`. Miễn nhiễm tuyệt đối với tâm lý/xã giao (`COMPANION_MIRROR`, `MASKED_SADNESS`, `STOP_SIGNAL`, `PING`) và nhánh Tài chính GĐ 2 (Quant, BCTC, Budget, Red-Team). Lệnh `/py` thuần túy chạy nhanh 0 token AI; các bài toán STEM bơm `[PYODIDE_STEM_RESULT: ...]` (`<= 1200` ký tự, tầng `CRITICAL_LOCAL_COMPUTE` trong Compound Context Cap `<= 4800` ký tự, giữ `SYSTEM_INSTRUCTION = 440` từ `< 450`), tự động đăng ký nguồn Tier 1 (`LOCAL_WASM_PYODIDE` / `local:pyodide-wasm`) trong `factVerificationService`, và graceful degradation khi offline.
+  - **Thẻ Kết quả Ember Monochrome & Phòng Lab Python WASM trong `Cmd + K` (`components/PyodideResultCard.tsx`, `components/PyodideLabModal.tsx`, `components/ChatBubble.tsx`, `components/CommandPalette.tsx`, `types/chat.ts`, `App.tsx`):** Thẻ kết quả gọn dưới bong bóng chat hỗ trợ Split Screen 2–4 tab (nhãn `PYODIDE WASM • SYMPY/NUMPY`, tốc độ `ms`, sao chép 1 chạm, khung kết quả monospace + LaTeX/Numeric, ngăn thu gọn mã Python & stdout/stderr, cảnh báo đơn sắc nếu timeout/chặn sandbox; lưu gọn trong `CHAT_SESSIONS_V2`). Bổ sung đúng 1 lệnh `🧪 Phòng Lab Python WASM (Pyodide • SymPy & NumPy)` trong nhóm `PHÒNG LAB STEM` của `Cmd + K` (KHÔNG Footer, giữ sạch Header/Welcome/PromptBox chuẩn `DESIGN.md`), tích hợp 3 nút điều khiển Runtime + Scratchpad Python cục bộ + 3 mẫu 1 chạm + handoff `Gửi sang J.A.R.V.I.S. giải thích ↗`.
+  - **Kết quả Kiểm chứng Giai đoạn 3 — Ngày 31:** **161/161 test PASS (1610/1610 điểm)** (156 hồi quy GĐ 1–2 + 5 kịch bản Ngày 31), `SYSTEM_INSTRUCTION = 440` từ (`< 450`), giữ nguyên **5 khóa `AsyncStorage`** bất biến và **0 endpoint mới trong `./api/`** (`5/12` Vercel slots), Header **`Online • v4.27`**.
+
 ### GIAI ĐOẠN 3: VOICE HUD & VOICEPRINT AUDIO INTERFACE (NGÀY 31 – 45)
 - [ ] **Realtime Waveform Visualizer:** Hiển thị HUD sóng âm dạng Jarvis động trên Header/Footer khi kích hoạt Micro.
 - [ ] **Audio Streaming & Whisper/Gemini Audio:** Chuyển đổi giọng nói thành văn bản cực nhanh (Sub-500ms latency).
@@ -614,7 +620,7 @@ Mỗi bước cập nhật tính năng mới phải tuân thủ nghiêm ngặt 3
    ```bash
    node train_simulator.js
    ```
-   *Yêu cầu bắt buộc: 156/156 kịch bản phải PASS (1560/1560 điểm) trước khi tạo commit.*
+   *Yêu cầu bắt buộc: 161/161 kịch bản phải PASS (1610/1610 điểm) trước khi tạo commit.*
 3. **Tăng Version Header & Deploy Production:**
    - Cập nhật số phiên bản trên `App.tsx` (VD: `Online • v4.7.7`).
    - Kiểm tra `.gitignore` đảm bảo không sót `.env` hoặc file nhạy cảm.
