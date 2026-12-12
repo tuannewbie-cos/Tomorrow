@@ -7,6 +7,7 @@ import { View, Text, Pressable, StyleSheet, Platform, ScrollView } from 'react-n
 import { Copy, Check, ChevronRight, ChevronDown, ShieldAlert, Terminal } from 'lucide-react-native';
 import { ThemeColors, DARK_THEME } from '../constants/theme';
 import { copyToClipboard } from './RichMarkdownView';
+import { MathFormulaView } from './MathFormulaView';
 import type { PyodideMessageResult } from '../services/stemComputeBridge';
 
 export interface PyodideResultCardProps {
@@ -174,13 +175,13 @@ export const PyodideResultCard: React.FC<PyodideResultCardProps> = ({
           </Text>
 
           {result.latex ? (
-            <Text
-              style={[styles.subMetaLine, { color: textSecondary, fontFamily: MONO_FONT }]}
-              selectable
-              numberOfLines={3}
-            >
-              {`LaTeX: ${result.latex}`}
-            </Text>
+            <MathFormulaView
+              latex={result.latex}
+              displayMode
+              label="SymPy"
+              theme={theme}
+              compact={compact}
+            />
           ) : null}
 
           {typeof result.numericValue === 'number' &&

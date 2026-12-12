@@ -9,6 +9,8 @@ import {
   Linking,
 } from 'react-native';
 import { ThemeColors } from '../constants/theme';
+import { tokenizeMarkdownMath } from '../services/mathLatexService';
+import { MathFormulaView } from './MathFormulaView';
 
 /**
  * Tiện ích Copy vào Clipboard hoạt động an toàn trên cả Web Desktop và Native
@@ -998,26 +1000,55 @@ export function parseMarkdownBlocks(rawText: string): MarkdownBlock[] {
       continue;
     }
 
-    // 2. Khối Công thức Toán học: $$ ... $$
+    // 2. Khối Công thức Toán học: $$ ... $$ hoặc \[ ... \]
     if (trimmed.startsWith('$$')) {
       if (trimmed.length > 2 && trimmed.endsWith('$$')) {
         const formula = trimmed.slice(2, -2).trim();
-        blocks.push({ type: 'math', formula });
+        if (formula) blocks.push({ type: 'math', formula });
         i++;
         continue;
       } else {
         const mathLines: string[] = [];
+        const firstRest = trimmed.slice(2).trim();
+        if (firstRest) mathLines.push(firstRest);
         i++;
         while (i < lines.length && !lines[i].trim().endsWith('$$')) {
           mathLines.push(lines[i]);
           i++;
         }
         if (i < lines.length && lines[i].trim().endsWith('$$')) {
-          const lastLine = lines[i].trim().replace(/\$\$$/, '');
+          const lastLine = lines[i].trim().replace(/\$\$$/, '').trim();
           if (lastLine) mathLines.push(lastLine);
           i++;
         }
-        blocks.push({ type: 'math', formula: mathLines.join(' ').trim() });
+        const formula = mathLines.join('\n').trim();
+        if (formula) blocks.push({ type: 'math', formula });
+        continue;
+      }
+    }
+
+    if (trimmed.startsWith('\\[')) {
+      if (trimmed.length > 4 && trimmed.endsWith('\\]')) {
+        const formula = trimmed.slice(2, -2).trim();
+        if (formula) blocks.push({ type: 'math', formula });
+        i++;
+        continue;
+      } else {
+        const mathLines: string[] = [];
+        const firstRest = trimmed.slice(2).trim();
+        if (firstRest) mathLines.push(firstRest);
+        i++;
+        while (i < lines.length && !lines[i].trim().endsWith('\\]')) {
+          mathLines.push(lines[i]);
+          i++;
+        }
+        if (i < lines.length && lines[i].trim().endsWith('\\]')) {
+          const lastLine = lines[i].trim().replace(/\\\]$/, '').trim();
+          if (lastLine) mathLines.push(lastLine);
+          i++;
+        }
+        const formula = mathLines.join('\n').trim();
+        if (formula) blocks.push({ type: 'math', formula });
         continue;
       }
     }
@@ -1042,6 +1073,7 @@ export function parseMarkdownBlocks(rawText: string): MarkdownBlock[] {
           !rowLine.includes('|') ||
           rowLine.startsWith('```') ||
           rowLine.startsWith('$$') ||
+          rowLine.startsWith('\\[') ||
           /^(#{1,6})\s+/.test(rowLine)
         ) {
           break;
@@ -1140,6 +1172,7 @@ export function parseMarkdownBlocks(rawText: string): MarkdownBlock[] {
       lines[i].trim() &&
       !lines[i].trim().startsWith('```') &&
       !lines[i].trim().startsWith('$$') &&
+      !lines[i].trim().startsWith('\\[') &&
       !(
         lines[i].includes('|') &&
         i + 1 < lines.length &&
@@ -1153,10 +1186,38 @@ export function parseMarkdownBlocks(rawText: string): MarkdownBlock[] {
       paraLines.push(lines[i]);
       i++;
     }
-    blocks.push({
-      type: 'paragraph',
-      text: paraLines.join('\n'),
-    });
+    const paraText = paraLines.join('\n');
+    // Tách mượt các khối công thức hiển thị ($$...$$ hoặc \[...\]) nằm xen kẽ trong đoạn văn
+    if (paraText.includes('$$') || paraText.includes('\\[')) {
+      const mathSegments = tokenizeMarkdownMath(paraText);
+      const hasEmbeddedBlock = mathSegments.some((seg) => seg.type === 'math_block');
+      if (hasEmbeddedBlock) {
+        let buffer = '';
+        const flushParaBuffer = () => {
+          const clean = buffer.trim();
+          if (clean) blocks.push({ type: 'paragraph', text: clean });
+          buffer = '';
+        };
+        for (const seg of mathSegments) {
+          if (seg.type === 'math_block') {
+            flushParaBuffer();
+            if (seg.content.trim()) {
+              blocks.push({ type: 'math', formula: seg.content.trim() });
+            }
+          } else {
+            buffer += seg.raw;
+          }
+        }
+        flushParaBuffer();
+      } else {
+        blocks.push({ type: 'paragraph', text: paraText });
+      }
+    } else {
+      blocks.push({
+        type: 'paragraph',
+        text: paraText,
+      });
+    }
   }
 
   return blocks;
@@ -1175,82 +1236,88 @@ export function parseInlineMarkdown(text: string): InlineToken[] {
   const tokens: InlineToken[] = [];
   if (!text) return tokens;
 
-  // Regex nhận diện các token nội dòng: ưu tiên $$...$$ trước $...$, hỗ trợ cả **...** lẫn __...__
-  const INLINE_REGEX = /(\$\$[^$\n]+\$\$|\$[^$\n]+\$|`[^`\n]+`|\[[^\]]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s)]+|\*\*[^*]+\*\*|__[^_]+__|\*[^*]+\*|_[^_]+_)/g;
-  const parts = text.split(INLINE_REGEX);
+  // Bước 1: Tách công thức toán & lá chắn code/tiền tệ qua tokenizeMarkdownMath (KaTeX Pro — Ngày 32)
+  const segments = tokenizeMarkdownMath(text);
+  const INLINE_TEXT_REGEX =
+    /(\[[^\]]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s)]+|\*\*[^*]+\*\*|__[^_]+__|\*[^*]+\*|_[^_]+_)/g;
 
-  for (const part of parts) {
-    if (!part) continue;
-
-    if (part.startsWith('$$') && part.endsWith('$$') && part.length > 4) {
-      tokens.push({
-        type: 'math',
-        text: convertLatexToUnicode(part.slice(2, -2)),
-      });
-    } else if (part.startsWith('$') && part.endsWith('$') && part.length > 2) {
-      tokens.push({
-        type: 'math',
-        text: convertLatexToUnicode(part.slice(1, -1)),
-      });
-    } else if (part.startsWith('`') && part.endsWith('`') && part.length >= 2) {
+  for (const seg of segments) {
+    if (seg.type === 'code_inline' || seg.type === 'code_block') {
       tokens.push({
         type: 'code',
-        text: part.slice(1, -1),
+        text: seg.content,
       });
-    } else if (part.startsWith('[') && part.includes('](') && part.endsWith(')')) {
-      const match = part.match(/^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/);
-      if (match) {
-        let linkTitle = match[1];
-        if (linkTitle.length > 60 && /^https?:\/\//i.test(linkTitle)) {
-          const matchHost = linkTitle.match(/^https?:\/\/([^\/?#]+)/i);
-          const domain = matchHost ? matchHost[1].replace(/^www\./i, '') : 'link';
-          linkTitle = `🔗 Xem bài viết (${domain})`;
+      continue;
+    }
+
+    if (seg.type === 'math_inline' || seg.type === 'math_block') {
+      tokens.push({
+        type: 'math',
+        text: seg.content,
+      });
+      continue;
+    }
+
+    // Plain text segment: áp dụng định dạng link, bold, italic
+    const parts = seg.content.split(INLINE_TEXT_REGEX);
+    for (const part of parts) {
+      if (!part) continue;
+
+      if (part.startsWith('[') && part.includes('](') && part.endsWith(')')) {
+        const match = part.match(/^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/);
+        if (match) {
+          let linkTitle = match[1];
+          if (linkTitle.length > 60 && /^https?:\/\//i.test(linkTitle)) {
+            const matchHost = linkTitle.match(/^https?:\/\/([^\/?#]+)/i);
+            const domain = matchHost ? matchHost[1].replace(/^www\./i, '') : 'link';
+            linkTitle = `🔗 Xem bài viết (${domain})`;
+          }
+          tokens.push({
+            type: 'link',
+            text: linkTitle,
+            url: match[2],
+          });
+        } else {
+          tokens.push({ type: 'text', text: part });
+        }
+      } else if (/^https?:\/\/[^\s)]+$/.test(part)) {
+        let displayText = part;
+        if (part.length > 60) {
+          try {
+            const matchHost = part.match(/^https?:\/\/([^\/?#]+)/i);
+            const domain = matchHost ? matchHost[1].replace(/^www\./i, '') : 'link';
+            displayText = `🔗 Xem bài viết (${domain})`;
+          } catch (_) {
+            displayText = '🔗 Xem bài viết';
+          }
         }
         tokens.push({
           type: 'link',
-          text: linkTitle,
-          url: match[2],
+          text: displayText,
+          url: part,
+        });
+      } else if (
+        (part.startsWith('**') && part.endsWith('**') && part.length > 4) ||
+        (part.startsWith('__') && part.endsWith('__') && part.length > 4)
+      ) {
+        tokens.push({
+          type: 'bold',
+          text: part.slice(2, -2),
+        });
+      } else if (
+        (part.startsWith('*') && part.endsWith('*') && part.length > 2) ||
+        (part.startsWith('_') && part.endsWith('_') && part.length > 2)
+      ) {
+        tokens.push({
+          type: 'italic',
+          text: part.slice(1, -1),
         });
       } else {
-        tokens.push({ type: 'text', text: part });
+        tokens.push({
+          type: 'text',
+          text: part,
+        });
       }
-    } else if (/^https?:\/\/[^\s)]+$/.test(part)) {
-      let displayText = part;
-      if (part.length > 60) {
-        try {
-          const matchHost = part.match(/^https?:\/\/([^\/?#]+)/i);
-          const domain = matchHost ? matchHost[1].replace(/^www\./i, '') : 'link';
-          displayText = `🔗 Xem bài viết (${domain})`;
-        } catch (_) {
-          displayText = '🔗 Xem bài viết';
-        }
-      }
-      tokens.push({
-        type: 'link',
-        text: displayText,
-        url: part,
-      });
-    } else if (
-      (part.startsWith('**') && part.endsWith('**') && part.length > 4) ||
-      (part.startsWith('__') && part.endsWith('__') && part.length > 4)
-    ) {
-      tokens.push({
-        type: 'bold',
-        text: part.slice(2, -2),
-      });
-    } else if (
-      (part.startsWith('*') && part.endsWith('*') && part.length > 2) ||
-      (part.startsWith('_') && part.endsWith('_') && part.length > 2)
-    ) {
-      tokens.push({
-        type: 'italic',
-        text: part.slice(1, -1),
-      });
-    } else {
-      tokens.push({
-        type: 'text',
-        text: part,
-      });
     }
   }
 
@@ -1973,16 +2040,14 @@ export const RichMarkdownView: React.FC<RichMarkdownViewProps> = ({
       }
       if (token.type === 'math') {
         return (
-          <Text
+          <MathFormulaView
             key={`m-${idx}`}
-            style={[
-              styles.inlineMath,
-              compact && { fontSize: 13.5 },
-              { color: isDark ? '#C7D2FE' : '#4338CA' },
-            ]}
-          >
-            {token.text}
-          </Text>
+            latex={token.text}
+            displayMode={false}
+            theme={theme}
+            compact={compact}
+            textColor={textColor}
+          />
         );
       }
       if (token.type === 'link') {
@@ -2053,10 +2118,12 @@ export const RichMarkdownView: React.FC<RichMarkdownViewProps> = ({
 
         if (block.type === 'math') {
           return (
-            <MathBlockView
+            <MathFormulaView
               key={`block-math-${bIdx}`}
-              formula={block.formula}
+              latex={block.formula}
+              displayMode
               theme={theme}
+              compact={compact}
             />
           );
         }

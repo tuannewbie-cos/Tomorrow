@@ -40,6 +40,7 @@ import {
   Network,
   Swords,
   FlaskConical,
+  Sigma,
 } from 'lucide-react-native';
 import { ChatSession, UserMemoryProfile } from '../types/chat';
 import { ThemeColors, ThemeMode } from '../constants/theme';
@@ -85,6 +86,7 @@ export interface CommandPaletteProps {
   onOpenPrivacyCache?: () => void;
   onOpenPhase2Audit?: () => void;
   onOpenPyodideLab?: () => void;
+  onOpenMathLatexStudio?: () => void;
   isSplitPanes?: boolean;
   theme: ThemeColors;
   themeMode: ThemeMode;
@@ -127,6 +129,7 @@ export interface PaletteItem {
     | 'privacy_cache'
     | 'phase2_audit'
     | 'pyodide_lab'
+    | 'math_latex_studio'
     | 'recall_turn';
   sessionId?: string;
   notebookId?: string;
@@ -218,6 +221,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onOpenPrivacyCache,
   onOpenPhase2Audit,
   onOpenPyodideLab,
+  onOpenMathLatexStudio,
   isSplitPanes = false,
   theme,
   themeMode,
@@ -590,8 +594,21 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           onOpenPyodideLab?.();
         },
       },
+      {
+        id: 'act-math-latex-studio',
+        type: 'action',
+        title: '∑ Trình xem & Kiểm thử Công thức (KaTeX Pro • Toán/Lý/Hóa)',
+        subtitle: 'Xem trước LaTeX, ma trận, tích phân, phương trình hóa học \\ce & đơn vị SI (0-token)',
+        badge: 'KaTeX',
+        iconType: 'math_latex_studio',
+        group: 'stem_lab',
+        action: () => {
+          onClose();
+          onOpenMathLatexStudio?.();
+        },
+      },
     ],
-    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onOpenKnowledgeGraph, onOpenRedTeam, onOpenPrivacyCache, onOpenPhase2Audit, onOpenPyodideLab, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
+    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onOpenKnowledgeGraph, onOpenRedTeam, onOpenPrivacyCache, onOpenPhase2Audit, onOpenPyodideLab, onOpenMathLatexStudio, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
   );
 
   // Nhóm Các Phiên Gần Đây (hiển thị khi chưa tìm kiếm)
@@ -934,6 +951,29 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       }
     }
 
+    if (
+      'trình xem kiểm thử công thức latex katex toán lý hóa học ma trận tích phân stem math ce pu'.includes(q) ||
+      'latex'.includes(q) ||
+      'katex'.includes(q) ||
+      'toán'.includes(q) ||
+      'toan'.includes(q) ||
+      'công thức'.includes(q) ||
+      'cong thuc'.includes(q) ||
+      'hóa học'.includes(q) ||
+      'hoa hoc'.includes(q) ||
+      'ma trận'.includes(q) ||
+      'ma tran'.includes(q) ||
+      'tích phân'.includes(q) ||
+      'tich phan'.includes(q) ||
+      'stem'.includes(q) ||
+      'math'.includes(q)
+    ) {
+      const mathAction = quickActions.find((a) => a.id === 'act-math-latex-studio');
+      if (mathAction && !matchedActions.includes(mathAction)) {
+        matchedActions.push(mathAction);
+      }
+    }
+
     const matchedSessions: PaletteItem[] = [];
 
     for (const sess of sessions) {
@@ -1139,6 +1179,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         return <CheckCircle2 size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'pyodide_lab':
         return <FlaskConical size={16} color={isSelected ? activeColor : theme.textPrimary} />;
+      case 'math_latex_studio':
+        return <Sigma size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'recall_turn':
         return <Clock size={15} color={isSelected ? activeColor : theme.textSecondary} />;
       case 'session':

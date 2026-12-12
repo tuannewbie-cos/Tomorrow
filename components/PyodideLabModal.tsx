@@ -24,6 +24,7 @@ import {
   ShieldAlert,
 } from 'lucide-react-native';
 import { ThemeColors, ThemeMode } from '../constants/theme';
+import { MathFormulaView } from './MathFormulaView';
 import {
   ensurePyodideReady,
   executePythonInPyodide,
@@ -477,12 +478,12 @@ export const PyodideLabModal: React.FC<PyodideLabModalProps> = ({
                       </Text>
                     ) : null}
                     {lastResult.latex ? (
-                      <Text
-                        style={[styles.outputMono, { color: textSecondary, fontFamily: MONO_FONT }]}
-                        selectable
-                      >
-                        {`LaTeX: ${lastResult.latex}`}
-                      </Text>
+                      <MathFormulaView
+                        latex={lastResult.latex}
+                        displayMode
+                        label="SymPy"
+                        theme={theme}
+                      />
                     ) : null}
                     {lastResult.stdout ? (
                       <View style={[styles.stdoutBox, { backgroundColor: inputBg, borderColor: subtleBorder }]}>

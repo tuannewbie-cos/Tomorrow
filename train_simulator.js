@@ -43,6 +43,11 @@ function loadTsModule(filePath) {
         return {
           createElement: () => null,
           useState: (init) => [init, () => {}],
+          useEffect: () => {},
+          useMemo: (fn) => fn(),
+          useCallback: (fn) => fn,
+          useRef: (init) => ({ current: init }),
+          memo: (c) => c,
         };
       }
       if (mod === '@react-native-async-storage/async-storage') {
@@ -55,7 +60,10 @@ function loadTsModule(filePath) {
       }
       if (mod === 'react-native') {
         return {
-          Platform: { OS: 'web' },
+          Platform: {
+            OS: 'web',
+            select: (obj) => (obj && ('web' in obj ? obj.web : obj.default)),
+          },
           StyleSheet: { create: (s) => s },
           View: () => null,
           Text: () => null,
@@ -5488,7 +5496,7 @@ async function runAllTests() {
 
     const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
-    const versionOk = /Online • v4\.(15|16(\.1)?|17|18|19|20|21|22|23(\.1)?|24|25|26|27)/.test(appSource);
+    const versionOk = /Online • v4\.(15|16(\.1)?|17|18|19|20|21|22|23(\.1)?|24|25|26|27|28)/.test(appSource);
     const paletteOk = paletteSource.includes('act-deep-research') && paletteSource.includes('onTriggerDeepResearch');
 
     const passed = prevAllPassed && budgetOk && functionCountOk && versionOk && paletteOk;
@@ -5795,7 +5803,7 @@ async function runAllTests() {
 
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(16(\.1)?|17|18|19|20|21|22|23(\.1)?|24|25|26|27)/.test(appSource) &&
+      /Online • v4\.(16(\.1)?|17|18|19|20|21|22|23(\.1)?|24|25|26|27|28)/.test(appSource) &&
       paletteSource.includes('act-pdf-reader') &&
       fs.existsSync(path.join(__dirname, 'public/pdf.worker.min.mjs'));
 
@@ -5853,7 +5861,7 @@ async function runAllTests() {
       extracted[0] === 'https://arxiv.org/abs/1706.03762' &&
       rawSample.includes(extracted[0]);
 
-    const versionHotfixOk = /Online • v4\.(16\.1|17|18|19|20|21|22|23(\.1)?|24|25|26|27)/.test(appSrc);
+    const versionHotfixOk = /Online • v4\.(16\.1|17|18|19|20|21|22|23(\.1)?|24|25|26|27|28)/.test(appSrc);
     const passed = contrastOk && preservesUrlInUserMsg && versionHotfixOk;
     results.push({
       name: 'Test_Day20_UserBubble_LinkContrast_And_Preservation',
@@ -6172,7 +6180,7 @@ async function runAllTests() {
     const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(17|18|19|20|21|22|23(\.1)?|24|25|26|27)/.test(appSource) &&
+      /Online • v4\.(17|18|19|20|21|22|23(\.1)?|24|25|26|27|28)/.test(appSource) &&
       paletteSource.includes('act-morning-briefing') &&
       fs.existsSync(path.join(__dirname, 'components/MorningBriefingCard.tsx'));
 
@@ -6485,7 +6493,7 @@ async function runAllTests() {
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(18|19|20|21|22|23(\.1)?|24|25|26|27)/.test(appSource) &&
+      /Online • v4\.(18|19|20|21|22|23(\.1)?|24|25|26|27|28)/.test(appSource) &&
       paletteSource.includes('act-quant-calculator') &&
       fs.existsSync(path.join(__dirname, 'components/QuantCalculatorModal.tsx')) &&
       bubbleSource.includes('message.quantMeta');
@@ -6802,7 +6810,7 @@ async function runAllTests() {
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(19|20|21|22|23(\.1)?|24|25|26|27)/.test(appSource) &&
+      /Online • v4\.(19|20|21|22|23(\.1)?|24|25|26|27|28)/.test(appSource) &&
       paletteSource.includes('act-financial-analyzer') &&
       fs.existsSync(path.join(__dirname, 'components/FinancialAnalyzerModal.tsx')) &&
       bubbleSource.includes('message.financialMeta');
@@ -7128,7 +7136,7 @@ async function runAllTests() {
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(20|21|22|23(\.1)?|24|25|26|27)/.test(appSource) &&
+      /Online • v4\.(20|21|22|23(\.1)?|24|25|26|27|28)/.test(appSource) &&
       paletteSource.includes('act-market-chart') &&
       fs.existsSync(path.join(__dirname, 'components/MarketChartCard.tsx')) &&
       bubbleSource.includes('message.chartPayload');
@@ -7448,7 +7456,7 @@ async function runAllTests() {
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(21|22|23(\.1)?|24|25|26|27)/.test(appSource) &&
+      /Online • v4\.(21|22|23(\.1)?|24|25|26|27|28)/.test(appSource) &&
       paletteSource.includes('act-student-budget') &&
       fs.existsSync(path.join(__dirname, 'components/StudentBudgetCard.tsx')) &&
       fs.existsSync(path.join(__dirname, 'components/StudentBudgetModal.tsx')) &&
@@ -7716,7 +7724,7 @@ async function runAllTests() {
       .sort();
 
     const uiAndInfraOk =
-      /Online • v4\.(22|23(\.1)?|24|25|26|27)/.test(appSource) &&
+      /Online • v4\.(22|23(\.1)?|24|25|26|27|28)/.test(appSource) &&
       paletteSource.includes('act-fact-check') &&
       bubbleSource.includes('message.factVerification') &&
       fs.existsSync(path.join(__dirname, 'components/FactVerificationBadge.tsx')) &&
@@ -8080,7 +8088,7 @@ async function runAllTests() {
     const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const uiAndFilesOk =
-      /Online • v4\.(23(\.1)?|24|25|26|27)/.test(appSource) &&
+      /Online • v4\.(23(\.1)?|24|25|26|27|28)/.test(appSource) &&
       paletteSource.includes('act-knowledge-graph') &&
       fs.existsSync(path.join(__dirname, 'services/knowledgeGraphService.ts')) &&
       fs.existsSync(path.join(__dirname, 'components/KnowledgeGraphModal.tsx'));
@@ -8146,7 +8154,7 @@ async function runAllTests() {
     const richSrcHotfix = fs.readFileSync(path.join(__dirname, 'components/RichMarkdownView.tsx'), 'utf8');
     const bubbleSrcHotfix = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const versionAndDomOk =
-      /Online • v4\.(23\.1|24|25|26|27)/.test(appSrcHotfix) &&
+      /Online • v4\.(23\.1|24|25|26|27|28)/.test(appSrcHotfix) &&
       richSrcHotfix.includes('<table') &&
       richSrcHotfix.includes('<colgroup>') &&
       bubbleSrcHotfix.includes('normalizeMarkdownTable') &&
@@ -9931,7 +9939,7 @@ async function runAllTests() {
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
 
     const phase3UiWired =
-      appSource.includes('Online • v4.27') &&
+      /Online • v4\.(?:27|28|[2-9]\d)/.test(appSource) &&
       appSource.includes('PyodideLabModal') &&
       chatBubbleSource.includes('PyodideResultCard') &&
       paletteSource.includes('act-pyodide-lab') &&
@@ -9962,8 +9970,273 @@ async function runAllTests() {
     });
   }
 
+  // ==================== 5 KỊCH BẢN NGÀY 32 (PHASE 3 STEM LAB: KATEX PRO RENDERER — V4.28) ====================
+  const mathLatexSvc = loadTsModule(path.resolve(__dirname, 'services/mathLatexService.ts'));
+
+  // TEST 162: Test_Day32_Math_Tokenizer_And_Currency_Code_Guard
+  {
+    const delimSample = 'Block1: $$x^2 + 1$$ Block2: \\[\\int_0^1 x\\,dx\\] Inline1: $E = mc^2$ Inline2: \\(F = ma\\)';
+    const delimSegs = mathLatexSvc.tokenizeMarkdownMath(delimSample);
+    const mathBlocks = delimSegs.filter((s) => s.type === 'math_block').map((s) => s.content);
+    const mathInlines = delimSegs.filter((s) => s.type === 'math_inline').map((s) => s.content);
+
+    const fourDelimitersOk =
+      mathBlocks.length === 2 &&
+      mathBlocks[0] === 'x^2 + 1' &&
+      mathBlocks[1] === '\\int_0^1 x\\,dx' &&
+      mathInlines.length === 2 &&
+      mathInlines[0] === 'E = mc^2' &&
+      mathInlines[1] === 'F = ma';
+
+    const currencySample1 = 'Giá cổ phiếu tăng từ $10 đến $20, vốn $1,500.00 và chi phí $50';
+    const currencySample2 = 'Cổ phiếu từ $10 lên $25 thì lãi bao nhiêu %? Tốn $50 hoặc $100 USD, $10-$20';
+    const curSegs1 = mathLatexSvc.tokenizeMarkdownMath(currencySample1);
+    const curSegs2 = mathLatexSvc.tokenizeMarkdownMath(currencySample2);
+    const currencyGuardOk =
+      curSegs1.filter((s) => s.type === 'math_inline' || s.type === 'math_block').length === 0 &&
+      curSegs1.map((s) => s.raw).join('') === currencySample1 &&
+      curSegs2.filter((s) => s.type === 'math_inline' || s.type === 'math_block').length === 0 &&
+      curSegs2.map((s) => s.raw).join('') === currencySample2;
+
+    const codeSample = 'Biến môi trường `$HOME` và đoạn mã:\n```js\nconst s = `$x^2$`;\n```';
+    const codeSegs = mathLatexSvc.tokenizeMarkdownMath(codeSample);
+    const codeShieldOk =
+      codeSegs.filter((s) => s.type === 'math_inline' || s.type === 'math_block').length === 0 &&
+      codeSegs.some((s) => s.type === 'code_inline' && s.content === '$HOME') &&
+      codeSegs.some((s) => s.type === 'code_block' && s.content.includes('$x^2$'));
+
+    const passed = fourDelimitersOk && currencyGuardOk && codeShieldOk;
+    results.push({
+      name: 'Test_Day32_Math_Tokenizer_And_Currency_Code_Guard',
+      input: '4 chuẩn delimiter ($$, \\[\\], $, \\(\\)) + Lá chắn Tiền tệ ($10 đến $20, $1,500.00) + Lá chắn Code (`$HOME`, ```js```)',
+      mode: 'DAY32_MATH_TOKENIZER_GUARD',
+      output: [
+        `4delimiters=${fourDelimitersOk} (blocks=${mathBlocks.length}, inlines=${mathInlines.length})`,
+        `currencyGuard=${currencyGuardOk}`,
+        `codeShield=${codeShieldOk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Tách chuẩn 4/4 delimiter ($$, \\[\\], $, \\(\\)), 0 nhầm lẫn tiền tệ ($10–$20, $1,500.00) và bảo vệ 100% code_inline/code_block'
+        : 'Thất bại: Lỗi tách delimiter hoặc rò rỉ Lá chắn Tiền tệ / Lá chắn Code',
+    });
+  }
+
+  // TEST 163: Test_Day32_Chemistry_Mhchem_And_Units_Transpiler
+  {
+    const chemCases = [
+      '\\ce{2H2 + O2 -> 2H2O}',
+      '\\ce{Fe2(SO4)3 + 6NaOH -> 2Fe(OH)3 v + 3Na2SO4}',
+      '\\ce{N2 + 3H2 <=>[\\text{xt}, t^\\circ] 2NH3}',
+      '\\ce{SO4^2- + Ba^2+ -> BaSO4 v}',
+      '\\pu{9.81 m/s^2}',
+      '\\pu{6.022e23 mol^-1}',
+    ];
+
+    const chemResults = chemCases.map((expr) => {
+      const transpiled = mathLatexSvc.transpileChemistryLatex(expr);
+      const rendered = mathLatexSvc.renderMathToHtml(expr, true);
+      return {
+        expr,
+        transpiled,
+        ok:
+          rendered.ok &&
+          rendered.hasChemistry &&
+          rendered.html.includes('katex') &&
+          !rendered.html.includes('katex-error'),
+      };
+    });
+
+    const precipitateArrowOk =
+      chemResults[1].transpiled.includes('\\downarrow') &&
+      chemResults[3].transpiled.includes('\\downarrow');
+    const equilibriumOk = chemResults[2].transpiled.includes('\\xrightleftharpoons');
+    const sciNotationOk = chemResults[5].transpiled.includes('10^{23}');
+
+    const passed =
+      chemResults.every((r) => r.ok) &&
+      precipitateArrowOk &&
+      equilibriumOk &&
+      sciNotationOk;
+
+    results.push({
+      name: 'Test_Day32_Chemistry_Mhchem_And_Units_Transpiler',
+      input: '6 biểu thức \\ce{...} (cân bằng, kết tủa v, thuận nghịch <=>[...], ion SO4^2-) & \\pu{...} (m/s^2, 6.022e23 mol^-1)',
+      mode: 'DAY32_CHEM_MHCHEM_UNITS',
+      output: chemResults.map((r) => `${r.ok ? 'OK' : 'FAIL'}: ${r.expr.slice(0, 32)} -> ${r.transpiled.slice(0, 42)}`),
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Biên dịch & render KaTeX thành công 6/6 biểu thức \\ce & \\pu (chỉ số, điện tích ion, kết tủa ↓, mũi tên thuận nghịch có điều kiện, ký hiệu khoa học SI)'
+        : 'Thất bại: Có biểu thức \\ce hoặc \\pu bị lỗi KaTeX hoặc thiếu ký hiệu hóa học chuẩn',
+    });
+  }
+
+  // TEST 164: Test_Day32_KaTeX_Complex_Matrix_Integral_And_Security_Guard
+  {
+    const complexCases = [
+      '\\begin{pmatrix} 1 & 2 \\\\ 3 & 4 \\end{pmatrix}',
+      '\\iint_D (x^2 + y^2)\\,dx\\,dy',
+      '\\begin{cases} x + y = 5 \\\\ 2x - y = 1 \\end{cases}',
+    ];
+    const complexOk = complexCases.every((expr) => {
+      const r = mathLatexSvc.renderMathToHtml(expr, true);
+      return r.ok && r.html.includes('katex') && !r.html.includes('katex-error');
+    });
+
+    const xssPayload = '\\href{javascript:alert(1)}{click}';
+    const xssRes = mathLatexSvc.renderMathToHtml(xssPayload, false);
+    const xssBlocked =
+      !xssRes.html.toLowerCase().includes('javascript:') &&
+      !xssRes.html.toLowerCase().includes('onclick');
+
+    let brokenThrew = false;
+    let brokenRes = null;
+    try {
+      brokenRes = mathLatexSvc.renderMathToHtml('\\frac{1{2', true);
+    } catch {
+      brokenThrew = true;
+    }
+    const fallbackSafe =
+      !brokenThrew &&
+      Boolean(brokenRes) &&
+      brokenRes.ok === false &&
+      typeof brokenRes.html === 'string' &&
+      brokenRes.html.length > 0;
+
+    const passed = complexOk && xssBlocked && fallbackSafe;
+    results.push({
+      name: 'Test_Day32_KaTeX_Complex_Matrix_Integral_And_Security_Guard',
+      input: 'Ma trận pmatrix + Tích phân kép \\iint + Hệ PT cases + Khóa XSS \\href{javascript:...} + Fallback lỗi \\frac{1{2',
+      mode: 'DAY32_KATEX_COMPLEX_SECURITY',
+      output: [
+        `complexMath=${complexOk}`,
+        `xssBlocked=${xssBlocked}`,
+        `fallbackSafe=${fallbackSafe}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Render chuẩn Ma trận/Tích phân kép/Hệ PT; khóa XSS 100% (không rò javascript:/onclick); fallback cú pháp lỗi \\frac{1{2 an toàn không crash'
+        : 'Thất bại: Lỗi render công thức phức tạp, rò rỉ XSS hoặc crash khi gặp cú pháp lỗi',
+    });
+  }
+
+  // TEST 165: Test_Day32_Pyodide_Latex_Interop_And_MemoCache
+  {
+    mathLatexSvc.clearMathCache();
+    const sympy1 = '\\left[ 1, \\  2, \\  3\\right]';
+    const sympy2 = '\\frac{x^{3}}{3} + C';
+
+    const first1 = mathLatexSvc.renderMathToHtml(sympy1, true);
+    const second1 = mathLatexSvc.renderMathToHtml(sympy1, true);
+    const first2 = mathLatexSvc.renderMathToHtml(sympy2, true);
+    const second2 = mathLatexSvc.renderMathToHtml(sympy2, true);
+
+    const sympyInteropOk =
+      first1.ok &&
+      !first1.fromCache &&
+      second1.ok &&
+      second1.fromCache &&
+      first2.ok &&
+      !first2.fromCache &&
+      second2.ok &&
+      second2.fromCache &&
+      first1.html.includes('katex') &&
+      first2.html.includes('katex');
+
+    // Fill cache past 250 entries to verify strict LRU cap <= 250
+    for (let k = 0; k < 280; k++) {
+      mathLatexSvc.renderMathToHtml(`x^{${k}} + ${k}`, false);
+    }
+    const stats = mathLatexSvc.getMathCacheStats();
+    const lruCapOk = stats.size <= 250 && stats.maxEntries === 250 && stats.hits >= 2;
+
+    const passed = sympyInteropOk && lruCapOk;
+    results.push({
+      name: 'Test_Day32_Pyodide_Latex_Interop_And_MemoCache',
+      input: 'SymPy LaTeX interop + LRU Memo Cache hit (fromCache: true) + giới hạn trần <= 250 mục',
+      mode: 'DAY32_SYMPY_INTEROP_LRU',
+      output: [
+        `sympyInterop=${sympyInteropOk}`,
+        `cacheSize=${stats.size}/${stats.maxEntries}`,
+        `hits=${stats.hits}, misses=${stats.misses}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Liên thông SymPy LaTeX chuẩn xác (fromCache=true ở lần 2) và LRU Memo Cache giữ đúng trần ${stats.size}/${stats.maxEntries} mục`
+        : 'Thất bại: Lỗi render SymPy LaTeX hoặc tràn giới hạn LRU Cache 250 mục',
+    });
+  }
+
+  // TEST 166: Test_Day32_Architecture_Locks_PromptBudget_And_Regression
+  {
+    const prevAll161Passed = results.slice(0, 161).every((r) => r.passed);
+    const prevAllPassed = results.every((r) => r.passed);
+
+    const words = (aiService.SYSTEM_INSTRUCTION || '').trim().split(/\s+/).filter(Boolean);
+    const promptUnder450 = words.length > 0 && words.length < 450;
+
+    const immutableKeys = backupService.IMMUTABLE_STORAGE_KEYS || [];
+    const exact5Keys =
+      immutableKeys.length === 5 &&
+      ['CHAT_SESSIONS_V2', 'USER_MEMORY_PROFILE_V1', 'TOMORROW_THEME_MODE', 'TOMORROW_QUOTA_STATS_V1', 'TOMORROW_NOTEBOOKS_V1'].every(
+        (k) => immutableKeys.includes(k)
+      );
+
+    const apiFiles = fs
+      .readdirSync(path.join(__dirname, 'api'))
+      .filter((f) => f.endsWith('.js') && !f.startsWith('_'))
+      .sort();
+    const zeroNewApiSlots =
+      apiFiles.length === 5 &&
+      apiFiles.includes('proxy.js') &&
+      apiFiles.includes('search.js') &&
+      apiFiles.includes('news.js') &&
+      apiFiles.includes('market.js') &&
+      apiFiles.includes('research.js');
+
+    const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
+    const richMdSource = fs.readFileSync(path.join(__dirname, 'components/RichMarkdownView.tsx'), 'utf8');
+    const pyodideCardSource = fs.readFileSync(path.join(__dirname, 'components/PyodideResultCard.tsx'), 'utf8');
+    const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
+
+    const day32UiWired =
+      appSource.includes('Online • v4.28') &&
+      appSource.includes('MathLatexStudioModal') &&
+      richMdSource.includes('MathFormulaView') &&
+      richMdSource.includes('tokenizeMarkdownMath') &&
+      pyodideCardSource.includes('MathFormulaView') &&
+      paletteSource.includes('act-math-latex-studio') &&
+      !paletteSource.includes('API hôm nay:') &&
+      fs.existsSync(path.join(__dirname, 'services/mathLatexService.ts')) &&
+      fs.existsSync(path.join(__dirname, 'components/MathFormulaView.tsx')) &&
+      fs.existsSync(path.join(__dirname, 'components/MathLatexStudioModal.tsx'));
+
+    const passed = prevAll161Passed && prevAllPassed && promptUnder450 && exact5Keys && zeroNewApiSlots && day32UiWired;
+    results.push({
+      name: 'Test_Day32_Architecture_Locks_PromptBudget_And_Regression',
+      input: 'Regression 161/161 + SYSTEM_INSTRUCTION < 450w + 5 AsyncStorage keys + 0 new ./api/ endpoints + Online • v4.28 & KaTeX Pro UI',
+      mode: 'DAY32_ARCHITECTURE_LOCKS',
+      output: [
+        `prev161=${prevAll161Passed}`,
+        `SYSTEM_INSTRUCTION=${words.length}w (<450)`,
+        `exact5Keys=${exact5Keys}`,
+        `apiSlots=${apiFiles.length}/12`,
+        `day32UiWired=${day32UiWired}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Hồi quy 161/161 PASS, SYSTEM_INSTRUCTION=${words.length} từ (< 450), đúng 5 khóa AsyncStorage bất biến, 0 endpoint mới trong ./api/ (${apiFiles.length}/12), Online • v4.28 & KaTeX Pro Studio sạch chuẩn DESIGN.md`
+        : 'Thất bại: Lỗi hồi quy hoặc vi phạm khóa kiến trúc Ngày 32 (v4.28)',
+    });
+  }
+
 // ==================== BÁO CÁO BẢNG TỔNG KẾT VÀ GHI FILE JSON ====================
-console.log(`\n📊 BẢNG ĐIỂM KIỂM THỬ ${results.length} SCENARIOS (TOMORROW V4.27 — ONLINE • V4.27 — PHASE 3 STEM LAB: PYODIDE WASM):`);
+console.log(`\n📊 BẢNG ĐIỂM KIỂM THỬ ${results.length} SCENARIOS (TOMORROW V4.28 — ONLINE • V4.28 — PHASE 3 STEM LAB: KATEX PRO RENDERER):`);
 console.log('-'.repeat(75));
 results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
@@ -10166,10 +10439,20 @@ console.log('='.repeat(75));
 
 console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 31 (PHASE 3 STEM LAB: PYODIDE WASM — V4.27):');
 console.log('='.repeat(75));
-const day31Results = results.slice(156);
+const day31Results = results.slice(156, 161);
 day31Results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
   console.log(`${icon} [DAY31  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
+  console.log(`   Chi tiết: ${r.details}`);
+});
+console.log('='.repeat(75));
+
+console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 32 (PHASE 3 STEM LAB: KATEX PRO RENDERER — V4.28):');
+console.log('='.repeat(75));
+const day32Results = results.slice(161);
+day32Results.forEach((r, idx) => {
+  const icon = r.passed ? '✅' : '❌';
+  console.log(`${icon} [DAY32  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
   console.log(`   Chi tiết: ${r.details}`);
 });
 console.log('='.repeat(75));
@@ -10183,9 +10466,9 @@ console.log('='.repeat(75));
 
 // Ghi file training_results.json
 const reportData = {
-  version: 'v4.27',
+  version: 'v4.28',
   timestamp: new Date().toISOString(),
-  architecture: 'Tomorrow v4.27 — Day 31 Launch Phase 3 STEM Lab (Lazy Blob-Worker Pyodide WASM SymPy/NumPy, Sandbox Guard, Symbolic Translator Bridge, Tier-1 Verification & Cmd+K Lab Modal)',
+  architecture: 'Tomorrow v4.28 — Day 32 Phase 3 STEM Lab (KaTeX Pro Math/Physics/Chemistry Renderer, Pure-TS mhchem \\ce/\\pu Transpiler, Currency & Code Guards, 250-LRU Cache, Pyodide LaTeX Interop & Cmd+K Studio Modal)',
   totalScore,
   maxScore,
   allPassed,
@@ -10210,6 +10493,7 @@ const reportData = {
   day29Scenarios: day29Results,
   day30Scenarios: day30Results,
   day31Scenarios: day31Results,
+  day32Scenarios: day32Results,
   liveEvaluations: liveEvaluations.length > 0 ? liveEvaluations : undefined,
 };
 

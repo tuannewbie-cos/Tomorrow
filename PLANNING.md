@@ -1,5 +1,5 @@
 # TOMORROW (PROTO-JARVIS) — 90-DAY EXECUTION ROADMAP & STATUS TRACKER
-> **File quy chuẩn:** `PLANNING.md` | **Phiên bản hiện tại:** `v4.26` | **Trạng thái:** ✅ HOÀN THÀNH 100% GIAI ĐOẠN 2 (Ngày 16 – Ngày 30: Tin tức Thực & Tài chính Định lượng `Online • v4.26`) — Sẵn sàng bước sang Giai đoạn 3 (Phòng Lab STEM từ Ngày 31)
+> **File quy chuẩn:** `PLANNING.md` | **Phiên bản hiện tại:** `v4.28` | **Trạng thái:** 🚀 ĐANG TRIỂN KHAI GIAI ĐOẠN 3: PHÒNG LAB STEM (Đã hoàn thành Ngày 31 Pyodide WASM `v4.27` & Ngày 32 KaTeX Pro Renderer `Online • v4.28` — 166/166 test PASS)
 
 Tài liệu này theo dõi toàn bộ tiến trình phát triển 90 ngày của dự án **Tomorrow (Proto-Jarvis)**, bảo đảm mọi phiên làm việc duy trì tính nhất quán kiến trúc, không suy giảm hiệu năng và bám sát lộ trình từ Core Chatbot đến Trợ lý Cá nhân AI Đa phương tiện thế hệ mới.
 
@@ -19,7 +19,7 @@ Tài liệu này theo dõi toàn bộ tiến trình phát triển 90 ngày của
 | :--- | :--- | :--- | :--- |
 | **Phase 1** | **Core Foundation, 3-Layer Reflex, Quota Shield & Vision Lab** | Ngày 1 – 15 | ✅ HOÀN THÀNH 100% (Mốc `Online • v4.11`) |
 | **Phase 2** | **Tin tức Thực & Tài chính Định lượng (Finance & Intel)** | Ngày 16 – 30 | ✅ HOÀN THÀNH 100% (Mốc `Online • v4.26` — Audit 100/100) |
-| **Phase 3** | **Phòng Lab STEM, Voice HUD & Đa phương tiện Chuyên sâu** | Ngày 31 – 45 | ⚪ Sẵn sàng khởi động (Baseline `v4.26` đạt 156/156 PASS) |
+| **Phase 3** | **Phòng Lab STEM, Voice HUD & Đa phương tiện Chuyên sâu** | Ngày 31 – 45 | 🔄 Đang triển khai (Hoàn thành Ngày 31–32: Pyodide WASM & KaTeX Pro — `Online • v4.28`, 166/166 PASS) |
 | **Phase 4** | **Camera MediaPipe Nội bộ (100% Private RAM)** | Ngày 46 – 60 | ⚪ Chưa bắt đầu |
 | **Phase 5** | **Autonomous Local Memory & Knowledge Synthesis** | Ngày 61 – 75 | ⚪ Chưa bắt đầu |
 | **Phase 6** | **Multi-Provider Gateway & Desktop Native Matrix** | Ngày 76 – 90 | ⚪ Đã khởi tạo cổng nền tảng `types/providers.ts` |
@@ -576,6 +576,19 @@ Tài liệu này theo dõi toàn bộ tiến trình phát triển 90 ngày của
   - **Thẻ Kết quả Ember Monochrome & Phòng Lab Python WASM trong `Cmd + K` (`components/PyodideResultCard.tsx`, `components/PyodideLabModal.tsx`, `components/ChatBubble.tsx`, `components/CommandPalette.tsx`, `types/chat.ts`, `App.tsx`):** Thẻ kết quả gọn dưới bong bóng chat hỗ trợ Split Screen 2–4 tab (nhãn `PYODIDE WASM • SYMPY/NUMPY`, tốc độ `ms`, sao chép 1 chạm, khung kết quả monospace + LaTeX/Numeric, ngăn thu gọn mã Python & stdout/stderr, cảnh báo đơn sắc nếu timeout/chặn sandbox; lưu gọn trong `CHAT_SESSIONS_V2`). Bổ sung đúng 1 lệnh `🧪 Phòng Lab Python WASM (Pyodide • SymPy & NumPy)` trong nhóm `PHÒNG LAB STEM` của `Cmd + K` (KHÔNG Footer, giữ sạch Header/Welcome/PromptBox chuẩn `DESIGN.md`), tích hợp 3 nút điều khiển Runtime + Scratchpad Python cục bộ + 3 mẫu 1 chạm + handoff `Gửi sang J.A.R.V.I.S. giải thích ↗`.
   - **Kết quả Kiểm chứng Giai đoạn 3 — Ngày 31:** **161/161 test PASS (1610/1610 điểm)** (156 hồi quy GĐ 1–2 + 5 kịch bản Ngày 31), `SYSTEM_INSTRUCTION = 440` từ (`< 450`), giữ nguyên **5 khóa `AsyncStorage`** bất biến và **0 endpoint mới trong `./api/`** (`5/12` Vercel slots), Header **`Online • v4.27`**.
 
+- [x] **Ngày 32 (`stem/math-latex-pro-renderer` — Phiên bản `Online • v4.28` — GIAI ĐOẠN 3: PHÒNG LAB STEM):**
+  - **Động cơ Toán/Lý/Hóa KaTeX Pro Thuần TypeScript (`services/mathLatexService.ts`, gói `katex` cục bộ 100% offline):**
+    + Bộ tách phân đoạn thông minh `tokenizeMarkdownMath` hỗ trợ đủ 4 chuẩn delimiter của OpenAI & Gemini (`$$...$$`, `\[...\]`, `$...$`, `\(...\)`) kèm **Lá chắn Code tuyệt đối** (```` ```...``` ````, `` `...` ``) và **Lá chắn Tiền tệ nghiêm ngặt** (bỏ qua `$10 đến $20`, `$1,500.00 và $2,000.00`, `$10-$20`, `\$`).
+    + Bộ chuyển đổi Hóa học & Đơn vị khoa học tương thích `mhchem` thuần TypeScript (`transpileChemistryLatex`) cho `\ce{...}` & `\pu{...}` hỗ trợ ngoặc nhọn lồng nhau, mũi tên phản ứng kèm điều kiện (`->`, `<=>[...]`, `<-`), kết tủa `v` (`\downarrow`), bay hơi `^` (`\uparrow`), chỉ số nguyên tử/nhóm nguyên tử, điện tích ion (`Fe^3+`, `SO4^2-`, `OH^-`), trạng thái vật lý `(s)/(l)/(g)/(aq)` và ký hiệu khoa học SI (`6.022e23 mol^-1`, `9.81 m/s^2`).
+    + Chuẩn hóa Unicode toán học (`normalizeLatexExpression`), khóa bảo mật XSS tuyệt đối (`trust: false` + bóc tách macro nguy hiểm `\href`, `\url`, `\htmlStyle`/`\htmlData`), fallback an toàn không crash, và **LRU Memo Cache 250 mục** (`renderMathToHtml`, `getMathCacheStats`, `clearMathCache`) duy trì 60fps.
+  - **Tích hợp Hiển thị Chat, Bảng Markdown & Pyodide SymPy (`components/MathFormulaView.tsx`, `components/RichMarkdownView.tsx`, `components/ChatBubble.tsx`, `components/PyodideResultCard.tsx`, `components/PyodideLabModal.tsx`):**
+    + `MathFormulaView` chuẩn Ember Monochrome `DESIGN.md` đồng bộ Light/Dark Mode, cuộn ngang mượt bên trong khối công thức cho Split Screen 2–4 tab, nút sao chép 1 chạm kín đáo `TeX` (`✓ Đã chép`), và fallback monospace cho Native.
+    + Nâng cấp `RichMarkdownView` & `ChatBubble` dùng `tokenizeMarkdownMath` + `MathFormulaView` cho đoạn văn, danh sách, blockquote và **cả ô trong bảng Markdown** (bảo toàn 100% code highlight, liên kết, `TextSelectionPopover` và các thẻ HUD GĐ 2).
+    + Liên thông trực tiếp `PyodideResultCard` & `PyodideLabModal` render chuỗi `result.latex` từ SymPy bằng `<MathFormulaView displayMode label="SymPy" />`.
+  - **Trình xem & Kiểm thử Công thức 0-Token trong `Cmd + K` (`components/MathLatexStudioModal.tsx`, `components/CommandPalette.tsx`, `App.tsx`):**
+    + Mở qua đúng 1 lệnh `∑ Trình xem & Kiểm thử Công thức (KaTeX Pro • Toán/Lý/Hóa)` (`act-math-latex-studio`) trong nhóm `PHÒNG LAB STEM` của `Cmd + K` (KHÔNG Footer, giữ sạch 100% Header/Welcome/PromptBox chuẩn `DESIGN.md`), gồm 5 mẫu STEM 0-token (`Ma trận`, `Tích phân`, `Hệ PT / Maxwell`, `Hóa học (\ce)`, `Lượng tử`), xem trước KaTeX thời gian thực `< 5ms`, `Sao chép LaTeX` và `Gửi vào khung chat ↗`.
+  - **Kết quả Kiểm chứng Giai đoạn 3 — Ngày 32:** **166/166 test PASS (1660/1660 điểm)** (161 hồi quy Ngày 8–31 + 5 kịch bản Ngày 32), `SYSTEM_INSTRUCTION = 440` từ (`< 450`), giữ nguyên **5 khóa `AsyncStorage`** bất biến và **0 endpoint mới trong `./api/`** (`5/12` Vercel slots), Header **`Online • v4.28`**.
+
 ### GIAI ĐOẠN 3: VOICE HUD & VOICEPRINT AUDIO INTERFACE (NGÀY 31 – 45)
 - [ ] **Realtime Waveform Visualizer:** Hiển thị HUD sóng âm dạng Jarvis động trên Header/Footer khi kích hoạt Micro.
 - [ ] **Audio Streaming & Whisper/Gemini Audio:** Chuyển đổi giọng nói thành văn bản cực nhanh (Sub-500ms latency).
@@ -620,7 +633,7 @@ Mỗi bước cập nhật tính năng mới phải tuân thủ nghiêm ngặt 3
    ```bash
    node train_simulator.js
    ```
-   *Yêu cầu bắt buộc: 161/161 kịch bản phải PASS (1610/1610 điểm) trước khi tạo commit.*
+   *Yêu cầu bắt buộc: 166/166 kịch bản phải PASS (1660/1660 điểm) trước khi tạo commit.*
 3. **Tăng Version Header & Deploy Production:**
    - Cập nhật số phiên bản trên `App.tsx` (VD: `Online • v4.7.7`).
    - Kiểm tra `.gitignore` đảm bảo không sót `.env` hoặc file nhạy cảm.

@@ -71,6 +71,7 @@ import { RedTeamModal } from './components/RedTeamModal';
 import { PrivacyCacheModal } from './components/PrivacyCacheModal';
 import { Phase2AuditModal } from './components/Phase2AuditModal';
 import { PyodideLabModal } from './components/PyodideLabModal';
+import { MathLatexStudioModal } from './components/MathLatexStudioModal';
 import type { PiiPrivacySettings } from './services/piiMaskerService';
 import {
   detectRedTeamIntent,
@@ -936,6 +937,7 @@ export default function App() {
   const [isPrivacyCacheModalOpen, setIsPrivacyCacheModalOpen] = useState<boolean>(false);
   const [isPhase2AuditModalOpen, setIsPhase2AuditModalOpen] = useState<boolean>(false);
   const [isPyodideLabModalOpen, setIsPyodideLabModalOpen] = useState<boolean>(false);
+  const [isMathLatexStudioOpen, setIsMathLatexStudioOpen] = useState<boolean>(false);
   const [isBackupRestoreOpen, setIsBackupRestoreOpen] = useState<boolean>(false);
   const [expandedFactCheckMsgId, setExpandedFactCheckMsgId] = useState<string | null>(null);
 
@@ -3338,7 +3340,7 @@ export default function App() {
               <Text style={[styles.headerTitle, { color: themeMode === 'dark' ? '#FFFFFF' : '#09090B' }]}>Tomorrow</Text>
               <View style={[styles.liveBadge, { backgroundColor: theme.liveBadgeBg }]}>
                 <Dot size={18} color={theme.liveBadgeText} />
-                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.27</Text>
+                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.28</Text>
               </View>
             </View>
           </View>
@@ -3662,6 +3664,7 @@ export default function App() {
           onOpenPrivacyCache={() => setIsPrivacyCacheModalOpen(true)}
           onOpenPhase2Audit={() => setIsPhase2AuditModalOpen(true)}
           onOpenPyodideLab={() => setIsPyodideLabModalOpen(true)}
+          onOpenMathLatexStudio={() => setIsMathLatexStudioOpen(true)}
           onTriggerFactCheck={() => {
             setIsCommandPaletteOpen(false);
             const targetId = activePaneIdRef.current || panesRef.current[0]?.id || 'pane-1';
@@ -3872,6 +3875,23 @@ export default function App() {
           theme={theme}
           themeMode={themeMode}
           onSendToJarvis={(promptText) => {
+            handleSendMessageInPane(
+              activePaneIdRef.current,
+              promptText,
+              undefined,
+              undefined,
+              false
+            );
+          }}
+        />
+
+        {/* Modal Trình xem & Kiểm thử Công thức KaTeX Pro (Ngày 32) */}
+        <MathLatexStudioModal
+          visible={isMathLatexStudioOpen}
+          onClose={() => setIsMathLatexStudioOpen(false)}
+          theme={theme}
+          themeMode={themeMode}
+          onSendToChat={(promptText) => {
             handleSendMessageInPane(
               activePaneIdRef.current,
               promptText,
