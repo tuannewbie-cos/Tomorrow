@@ -72,6 +72,7 @@ import { PrivacyCacheModal } from './components/PrivacyCacheModal';
 import { Phase2AuditModal } from './components/Phase2AuditModal';
 import { PyodideLabModal } from './components/PyodideLabModal';
 import { MathLatexStudioModal } from './components/MathLatexStudioModal';
+import { PhysicsLabModal } from './components/PhysicsLabModal';
 import type { PiiPrivacySettings } from './services/piiMaskerService';
 import {
   detectRedTeamIntent,
@@ -938,6 +939,7 @@ export default function App() {
   const [isPhase2AuditModalOpen, setIsPhase2AuditModalOpen] = useState<boolean>(false);
   const [isPyodideLabModalOpen, setIsPyodideLabModalOpen] = useState<boolean>(false);
   const [isMathLatexStudioOpen, setIsMathLatexStudioOpen] = useState<boolean>(false);
+  const [isPhysicsLabOpen, setIsPhysicsLabOpen] = useState<boolean>(false);
   const [isBackupRestoreOpen, setIsBackupRestoreOpen] = useState<boolean>(false);
   const [expandedFactCheckMsgId, setExpandedFactCheckMsgId] = useState<string | null>(null);
 
@@ -2362,6 +2364,7 @@ export default function App() {
           financialMeta: index === 0 ? aiResponse.financialMeta : undefined,
           redTeamMeta: index === 0 ? aiResponse.redTeamMeta : undefined,
           pyodideResult: index === 0 ? aiResponse.pyodideResult : undefined,
+          physicsMeta: index === 0 ? aiResponse.physicsMeta : undefined,
           factVerification: isLastReply ? aiResponse.factVerification : undefined,
           piiShield: isLastReply ? aiResponse.piiShield : undefined,
         };
@@ -3340,7 +3343,7 @@ export default function App() {
               <Text style={[styles.headerTitle, { color: themeMode === 'dark' ? '#FFFFFF' : '#09090B' }]}>Tomorrow</Text>
               <View style={[styles.liveBadge, { backgroundColor: theme.liveBadgeBg }]}>
                 <Dot size={18} color={theme.liveBadgeText} />
-                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.28</Text>
+                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.29</Text>
               </View>
             </View>
           </View>
@@ -3665,6 +3668,7 @@ export default function App() {
           onOpenPhase2Audit={() => setIsPhase2AuditModalOpen(true)}
           onOpenPyodideLab={() => setIsPyodideLabModalOpen(true)}
           onOpenMathLatexStudio={() => setIsMathLatexStudioOpen(true)}
+          onOpenPhysicsLab={() => setIsPhysicsLabOpen(true)}
           onTriggerFactCheck={() => {
             setIsCommandPaletteOpen(false);
             const targetId = activePaneIdRef.current || panesRef.current[0]?.id || 'pane-1';
@@ -3889,6 +3893,23 @@ export default function App() {
         <MathLatexStudioModal
           visible={isMathLatexStudioOpen}
           onClose={() => setIsMathLatexStudioOpen(false)}
+          theme={theme}
+          themeMode={themeMode}
+          onSendToChat={(promptText) => {
+            handleSendMessageInPane(
+              activePaneIdRef.current,
+              promptText,
+              undefined,
+              undefined,
+              false
+            );
+          }}
+        />
+
+        {/* Modal Bộ giải Vật lý & Cơ học SI 0-Token (Ngày 33) */}
+        <PhysicsLabModal
+          visible={isPhysicsLabOpen}
+          onClose={() => setIsPhysicsLabOpen(false)}
           theme={theme}
           themeMode={themeMode}
           onSendToChat={(promptText) => {

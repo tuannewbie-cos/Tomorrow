@@ -19,6 +19,7 @@ import { FactVerificationBadge } from './FactVerificationBadge';
 import { RedTeamStrategyCard } from './RedTeamStrategyCard';
 import { PiiShieldNotice } from './PiiShieldNotice';
 import { PyodideResultCard } from './PyodideResultCard';
+import { PhysicsResultCard } from './PhysicsResultCard';
 import type { MorningBriefingPayload } from '../services/morningBriefingService';
 import type { ChartRange, MarketChartHudPayload } from '../services/technicalIndicatorService';
 import type { RedTeamMessageMeta } from '../services/redTeamStrategyService';
@@ -412,6 +413,16 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
         />
       ) : null}
 
+      {/* Thẻ kết quả Vật lý & Cơ học SI đơn sắc Ember (Ngày 33 — chỉ hiện khi có physicsMeta) */}
+      {isAI && message.physicsMeta ? (
+        <PhysicsResultCard
+          meta={message.physicsMeta}
+          theme={theme}
+          compact={compact}
+          isDesktop={isDesktop}
+        />
+      ) : null}
+
       {/* Thanh thông báo ẩn danh PII siêu mảnh đơn sắc Ember (Ngày 29 — chỉ hiện khi lượt chat có ẩn danh PII) */}
       {message.piiShield && message.piiShield.totalMasked > 0 ? (
         <PiiShieldNotice
@@ -500,6 +511,7 @@ export const ChatBubble = React.memo(ChatBubbleBase, (prevProps, nextProps) => {
     prevProps.message.redTeamMeta === nextProps.message.redTeamMeta &&
     prevProps.message.piiShield === nextProps.message.piiShield &&
     prevProps.message.pyodideResult === nextProps.message.pyodideResult &&
+    prevProps.message.physicsMeta === nextProps.message.physicsMeta &&
     prevProps.forceExpandFactCheck === nextProps.forceExpandFactCheck &&
     prevProps.isRefreshingBriefing === nextProps.isRefreshingBriefing &&
     prevProps.isUpdatingChart === nextProps.isUpdatingChart &&

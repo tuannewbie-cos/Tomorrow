@@ -136,6 +136,16 @@ const LOCAL_ENGINE_TAGS: Record<string, { title: string; domain: string; score: 
     domain: 'local:pyodide-wasm',
     score: 98,
   },
+  'local:physics-mechanics': {
+    title: 'Local Physics & Mechanics Engine (SI)',
+    domain: 'local:physics-mechanics',
+    score: 98,
+  },
+  'local_physics_engine': {
+    title: 'Local Physics & Mechanics Engine (SI)',
+    domain: 'local:physics-mechanics',
+    score: 98,
+  },
 };
 
 const TIER_1_DOMAIN_SCORES: Record<string, number> = {

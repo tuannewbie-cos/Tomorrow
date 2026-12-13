@@ -1,5 +1,5 @@
 # TOMORROW (PROTO-JARVIS) — 90-DAY EXECUTION ROADMAP & STATUS TRACKER
-> **File quy chuẩn:** `PLANNING.md` | **Phiên bản hiện tại:** `v4.28` | **Trạng thái:** 🚀 ĐANG TRIỂN KHAI GIAI ĐOẠN 3: PHÒNG LAB STEM (Đã hoàn thành Ngày 31 Pyodide WASM `v4.27` & Ngày 32 KaTeX Pro Renderer `Online • v4.28` — 166/166 test PASS)
+> **File quy chuẩn:** `PLANNING.md` | **Phiên bản hiện tại:** `v4.29` | **Trạng thái:** 🚀 ĐANG TRIỂN KHAI GIAI ĐOẠN 3: PHÒNG LAB STEM (Đã hoàn thành Ngày 31 Pyodide WASM `v4.27`, Ngày 32 KaTeX Pro Renderer `v4.28` & Ngày 33 Physics & Mechanics Solver `Online • v4.29` — 171/171 test PASS)
 
 Tài liệu này theo dõi toàn bộ tiến trình phát triển 90 ngày của dự án **Tomorrow (Proto-Jarvis)**, bảo đảm mọi phiên làm việc duy trì tính nhất quán kiến trúc, không suy giảm hiệu năng và bám sát lộ trình từ Core Chatbot đến Trợ lý Cá nhân AI Đa phương tiện thế hệ mới.
 
@@ -19,7 +19,7 @@ Tài liệu này theo dõi toàn bộ tiến trình phát triển 90 ngày của
 | :--- | :--- | :--- | :--- |
 | **Phase 1** | **Core Foundation, 3-Layer Reflex, Quota Shield & Vision Lab** | Ngày 1 – 15 | ✅ HOÀN THÀNH 100% (Mốc `Online • v4.11`) |
 | **Phase 2** | **Tin tức Thực & Tài chính Định lượng (Finance & Intel)** | Ngày 16 – 30 | ✅ HOÀN THÀNH 100% (Mốc `Online • v4.26` — Audit 100/100) |
-| **Phase 3** | **Phòng Lab STEM, Voice HUD & Đa phương tiện Chuyên sâu** | Ngày 31 – 45 | 🔄 Đang triển khai (Hoàn thành Ngày 31–32: Pyodide WASM & KaTeX Pro — `Online • v4.28`, 166/166 PASS) |
+| **Phase 3** | **Phòng Lab STEM, Voice HUD & Đa phương tiện Chuyên sâu** | Ngày 31 – 45 | 🔄 Đang triển khai (Hoàn thành Ngày 31–33: Pyodide WASM, KaTeX Pro & Physics/Mechanics Solver — `Online • v4.29`, 171/171 PASS) |
 | **Phase 4** | **Camera MediaPipe Nội bộ (100% Private RAM)** | Ngày 46 – 60 | ⚪ Chưa bắt đầu |
 | **Phase 5** | **Autonomous Local Memory & Knowledge Synthesis** | Ngày 61 – 75 | ⚪ Chưa bắt đầu |
 | **Phase 6** | **Multi-Provider Gateway & Desktop Native Matrix** | Ngày 76 – 90 | ⚪ Đã khởi tạo cổng nền tảng `types/providers.ts` |
@@ -589,6 +589,21 @@ Tài liệu này theo dõi toàn bộ tiến trình phát triển 90 ngày của
     + Mở qua đúng 1 lệnh `∑ Trình xem & Kiểm thử Công thức (KaTeX Pro • Toán/Lý/Hóa)` (`act-math-latex-studio`) trong nhóm `PHÒNG LAB STEM` của `Cmd + K` (KHÔNG Footer, giữ sạch 100% Header/Welcome/PromptBox chuẩn `DESIGN.md`), gồm 5 mẫu STEM 0-token (`Ma trận`, `Tích phân`, `Hệ PT / Maxwell`, `Hóa học (\ce)`, `Lượng tử`), xem trước KaTeX thời gian thực `< 5ms`, `Sao chép LaTeX` và `Gửi vào khung chat ↗`.
   - **Kết quả Kiểm chứng Giai đoạn 3 — Ngày 32:** **166/166 test PASS (1660/1660 điểm)** (161 hồi quy Ngày 8–31 + 5 kịch bản Ngày 32), `SYSTEM_INSTRUCTION = 440` từ (`< 450`), giữ nguyên **5 khóa `AsyncStorage`** bất biến và **0 endpoint mới trong `./api/`** (`5/12` Vercel slots), Header **`Online • v4.28`**.
 
+- [x] **Ngày 33 (`stem/physics-mechanics-solver` — Phiên bản `Online • v4.29` — GIAI ĐOẠN 3: PHÒNG LAB STEM):**
+  - **Động cơ Đổi Đơn vị SI & Giải Cơ học Cục bộ Thuần TypeScript (`services/physicsMechanicsService.ts`, `< 3ms`, 0 token AI):**
+    + Hằng số chuẩn CODATA (`PHYSICS_CONSTANTS`: `g = 9.81`, `G`, `c`, `h`, `kB`, `NA`, `R`) và giao diện kết quả thống nhất `PhysicsSolverResult` (kèm `plotSeed` chuẩn bị sẵn cho Ngày 34 Interactive Plotter).
+    + Bộ chuyển đổi đơn vị SI 2 chiều trên 12 thứ nguyên vật lý (`length`, `time`, `mass`, `velocity`, `acceleration`, `force`, `angle`, `energy`, `power`, `angular_velocity`, `torque`, `pressure`), phân biệt chính xác `mN` vs `MN`, `ms` vs `m/s`, kèm **Dimensional Guard** (`DIMENSION_MISMATCH`) và xuất công thức `\pu{...}` chuẩn KaTeX Ngày 32.
+    + 5 bộ giải Cơ học cốt lõi tự động chuẩn hóa SI: **SUVAT** (3/5 biến, chọn nghiệm vật lý $t \ge 0$), **Ném xiên / Ném ngang** ($v_{0x}, v_{0y}, H_{\max}, T, L, v_{\text{chạm}}, y(x)$ + `plotSeed`), **Hợp lực 2D & Mặt phẳng nghiêng có ma sát** (xét chính xác điều kiện trượt vs đứng yên cân bằng), **Momen xoắn & Cân bằng Vật rắn** (đơn/đa lực, lực cân bằng $F_{\text{eq}}$, $\alpha, W_{\text{rot}}$), và **Công, Công suất, Động năng & Thế năng** (kèm bảo toàn cơ năng).
+    + Bộ sinh script kiểm chứng `buildSymPyVerificationScript` tuân thủ 100% Sandbox Guard (Ngày 31).
+  - **Bộ Định tuyến Ý định Vật lý & Tích hợp AI + Tier-1 Fact Verification (`services/physicsIntentRouter.ts`, `services/aiService.ts`, `services/factVerificationService.ts`):**
+    + Hỗ trợ lệnh tường minh (`/unit`, `/physics`, `/phys`, `/mech` kèm cờ tùy chọn `--sympy`) và câu hỏi tự nhiên tiếng Việt/Anh có số liệu vật lý (tự nhận diện `g = 10` / `9.8`), đồng thời giữ nguyên nạp lười Pyodide (0 MB RAM).
+    + Rào chắn chống xung đột tuyệt đối: miễn nhiễm 100% với `STOP_SIGNAL`, `PING`, `COMPANION_MIRROR`, `MASKED_SADNESS`, câu tâm sự chứa từ trùng mặt chữ (*"áp lực quá"*, *"mất hết động lực"*), Tài chính Ngày 22–25 và `/py`/`/sympy`/`/solve` (Ngày 31).
+    + Đóng gói `[PHYSICS_SOLVER_RESULT: ...]` (`<= 1200` ký tự, ưu tiên `CRITICAL_LOCAL_COMPUTE` trong Compound Context Cap `<= 4800` ký tự, giữ `SYSTEM_INSTRUCTION = 440` từ `< 450`), đăng ký nguồn Tier 1 (`LOCAL_PHYSICS_ENGINE` / `local:physics-mechanics`, `trustScore: 98`) trong `factVerificationService` và không bật nhầm Web Search.
+  - **Thẻ Kết quả KaTeX & Trạm Giải Vật lý 0-Token trong `Cmd + K` (`components/PhysicsResultCard.tsx`, `components/PhysicsLabModal.tsx`, `components/ChatBubble.tsx`, `components/CommandPalette.tsx`, `types/chat.ts`, `App.tsx`):**
+    + `PhysicsResultCard` Ember Monochrome (`PHYSICS ENGINE • SI VERIFIED`, dải quy đổi SI, công thức & kết quả render bằng `<MathFormulaView />`, lưới chỉ số SI, ngăn gập `Các bước giải & SymPy` có nút `▶ Kiểm chứng SymPy` & `Sao chép LaTeX`).
+    + `PhysicsLabModal` 5 tab 0-token (`Đổi đơn vị SI`, `Chuyển động`, `Lực & MP nghiêng`, `Momen xoắn`, `Năng lượng`) có `Nạp mẫu nhanh`, `▶ Kiểm chứng SymPy (WASM)` và `Gửi vào khung chat ↗`, mở qua đúng 1 lệnh `⚙️ Bộ giải Vật lý & Cơ học (SI • Chuyển động • Lực • Momen • Năng lượng)` (`act-physics-lab`) trong nhóm `PHÒNG LAB STEM` của `Cmd + K` (KHÔNG Footer, giữ sạch 100% Header/Welcome/PromptBox chuẩn `DESIGN.md`).
+  - **Kết quả Kiểm chứng Giai đoạn 3 — Ngày 33:** **171/171 test PASS (1710/1710 điểm)** (166 hồi quy Ngày 8–32 + 5 kịch bản Ngày 33), `SYSTEM_INSTRUCTION = 440` từ (`< 450`), giữ nguyên **5 khóa `AsyncStorage`** bất biến và **0 endpoint mới trong `./api/`** (`5/12` Vercel slots), Header **`Online • v4.29`**.
+
 ### GIAI ĐOẠN 3: VOICE HUD & VOICEPRINT AUDIO INTERFACE (NGÀY 31 – 45)
 - [ ] **Realtime Waveform Visualizer:** Hiển thị HUD sóng âm dạng Jarvis động trên Header/Footer khi kích hoạt Micro.
 - [ ] **Audio Streaming & Whisper/Gemini Audio:** Chuyển đổi giọng nói thành văn bản cực nhanh (Sub-500ms latency).
@@ -633,7 +648,7 @@ Mỗi bước cập nhật tính năng mới phải tuân thủ nghiêm ngặt 3
    ```bash
    node train_simulator.js
    ```
-   *Yêu cầu bắt buộc: 166/166 kịch bản phải PASS (1660/1660 điểm) trước khi tạo commit.*
+   *Yêu cầu bắt buộc: 171/171 kịch bản phải PASS (1710/1710 điểm) trước khi tạo commit.*
 3. **Tăng Version Header & Deploy Production:**
    - Cập nhật số phiên bản trên `App.tsx` (VD: `Online • v4.7.7`).
    - Kiểm tra `.gitignore` đảm bảo không sót `.env` hoặc file nhạy cảm.

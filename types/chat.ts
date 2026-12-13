@@ -12,6 +12,7 @@ import type {
   PiiShieldMessageMeta,
 } from '../services/piiMaskerService';
 import type { PyodideMessageResult } from '../services/stemComputeBridge';
+import type { PhysicsMessageMeta } from '../services/physicsMechanicsService';
 
 export interface EmotionData {
   emoji: string;
@@ -83,6 +84,7 @@ export interface ChatMessage {
   redTeamMeta?: RedTeamMessageMeta;
   piiShield?: PiiShieldMessageMeta;
   pyodideResult?: PyodideMessageResult;
+  physicsMeta?: PhysicsMessageMeta;
 }
 
 export interface StudySubject {

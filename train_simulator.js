@@ -5496,7 +5496,7 @@ async function runAllTests() {
 
     const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
-    const versionOk = /Online • v4\.(15|16(\.1)?|17|18|19|20|21|22|23(\.1)?|24|25|26|27|28)/.test(appSource);
+    const versionOk = /Online • v4\.(15|16(\.1)?|17|18|19|20|21|22|23(\.1)?|24|25|26|27|28|29|[3-9]\d)/.test(appSource);
     const paletteOk = paletteSource.includes('act-deep-research') && paletteSource.includes('onTriggerDeepResearch');
 
     const passed = prevAllPassed && budgetOk && functionCountOk && versionOk && paletteOk;
@@ -5803,7 +5803,7 @@ async function runAllTests() {
 
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(16(\.1)?|17|18|19|20|21|22|23(\.1)?|24|25|26|27|28)/.test(appSource) &&
+      /Online • v4\.(16(\.1)?|17|18|19|20|21|22|23(\.1)?|24|25|26|27|28|29|[3-9]\d)/.test(appSource) &&
       paletteSource.includes('act-pdf-reader') &&
       fs.existsSync(path.join(__dirname, 'public/pdf.worker.min.mjs'));
 
@@ -5861,7 +5861,7 @@ async function runAllTests() {
       extracted[0] === 'https://arxiv.org/abs/1706.03762' &&
       rawSample.includes(extracted[0]);
 
-    const versionHotfixOk = /Online • v4\.(16\.1|17|18|19|20|21|22|23(\.1)?|24|25|26|27|28)/.test(appSrc);
+    const versionHotfixOk = /Online • v4\.(16\.1|17|18|19|20|21|22|23(\.1)?|24|25|26|27|28|29|[3-9]\d)/.test(appSrc);
     const passed = contrastOk && preservesUrlInUserMsg && versionHotfixOk;
     results.push({
       name: 'Test_Day20_UserBubble_LinkContrast_And_Preservation',
@@ -6180,7 +6180,7 @@ async function runAllTests() {
     const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(17|18|19|20|21|22|23(\.1)?|24|25|26|27|28)/.test(appSource) &&
+      /Online • v4\.(17|18|19|20|21|22|23(\.1)?|24|25|26|27|28|29|[3-9]\d)/.test(appSource) &&
       paletteSource.includes('act-morning-briefing') &&
       fs.existsSync(path.join(__dirname, 'components/MorningBriefingCard.tsx'));
 
@@ -6493,7 +6493,7 @@ async function runAllTests() {
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(18|19|20|21|22|23(\.1)?|24|25|26|27|28)/.test(appSource) &&
+      /Online • v4\.(18|19|20|21|22|23(\.1)?|24|25|26|27|28|29|[3-9]\d)/.test(appSource) &&
       paletteSource.includes('act-quant-calculator') &&
       fs.existsSync(path.join(__dirname, 'components/QuantCalculatorModal.tsx')) &&
       bubbleSource.includes('message.quantMeta');
@@ -6810,7 +6810,7 @@ async function runAllTests() {
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(19|20|21|22|23(\.1)?|24|25|26|27|28)/.test(appSource) &&
+      /Online • v4\.(19|20|21|22|23(\.1)?|24|25|26|27|28|29|[3-9]\d)/.test(appSource) &&
       paletteSource.includes('act-financial-analyzer') &&
       fs.existsSync(path.join(__dirname, 'components/FinancialAnalyzerModal.tsx')) &&
       bubbleSource.includes('message.financialMeta');
@@ -7136,7 +7136,7 @@ async function runAllTests() {
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(20|21|22|23(\.1)?|24|25|26|27|28)/.test(appSource) &&
+      /Online • v4\.(20|21|22|23(\.1)?|24|25|26|27|28|29|[3-9]\d)/.test(appSource) &&
       paletteSource.includes('act-market-chart') &&
       fs.existsSync(path.join(__dirname, 'components/MarketChartCard.tsx')) &&
       bubbleSource.includes('message.chartPayload');
@@ -7456,7 +7456,7 @@ async function runAllTests() {
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const versionAndUiOk =
-      /Online • v4\.(21|22|23(\.1)?|24|25|26|27|28)/.test(appSource) &&
+      /Online • v4\.(21|22|23(\.1)?|24|25|26|27|28|29|[3-9]\d)/.test(appSource) &&
       paletteSource.includes('act-student-budget') &&
       fs.existsSync(path.join(__dirname, 'components/StudentBudgetCard.tsx')) &&
       fs.existsSync(path.join(__dirname, 'components/StudentBudgetModal.tsx')) &&
@@ -7724,7 +7724,7 @@ async function runAllTests() {
       .sort();
 
     const uiAndInfraOk =
-      /Online • v4\.(22|23(\.1)?|24|25|26|27|28)/.test(appSource) &&
+      /Online • v4\.(22|23(\.1)?|24|25|26|27|28|29|[3-9]\d)/.test(appSource) &&
       paletteSource.includes('act-fact-check') &&
       bubbleSource.includes('message.factVerification') &&
       fs.existsSync(path.join(__dirname, 'components/FactVerificationBadge.tsx')) &&
@@ -8088,7 +8088,7 @@ async function runAllTests() {
     const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const uiAndFilesOk =
-      /Online • v4\.(23(\.1)?|24|25|26|27|28)/.test(appSource) &&
+      /Online • v4\.(23(\.1)?|24|25|26|27|28|29|[3-9]\d)/.test(appSource) &&
       paletteSource.includes('act-knowledge-graph') &&
       fs.existsSync(path.join(__dirname, 'services/knowledgeGraphService.ts')) &&
       fs.existsSync(path.join(__dirname, 'components/KnowledgeGraphModal.tsx'));
@@ -8154,7 +8154,7 @@ async function runAllTests() {
     const richSrcHotfix = fs.readFileSync(path.join(__dirname, 'components/RichMarkdownView.tsx'), 'utf8');
     const bubbleSrcHotfix = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const versionAndDomOk =
-      /Online • v4\.(23\.1|24|25|26|27|28)/.test(appSrcHotfix) &&
+      /Online • v4\.(23\.1|24|25|26|27|28|29|[3-9]\d)/.test(appSrcHotfix) &&
       richSrcHotfix.includes('<table') &&
       richSrcHotfix.includes('<colgroup>') &&
       bubbleSrcHotfix.includes('normalizeMarkdownTable') &&
@@ -10204,7 +10204,7 @@ async function runAllTests() {
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
 
     const day32UiWired =
-      appSource.includes('Online • v4.28') &&
+      /Online • v4\.(?:28|29|[2-9]\d)/.test(appSource) &&
       appSource.includes('MathLatexStudioModal') &&
       richMdSource.includes('MathFormulaView') &&
       richMdSource.includes('tokenizeMarkdownMath') &&
@@ -10230,13 +10230,316 @@ async function runAllTests() {
       score: passed ? 10 : 0,
       passed,
       details: passed
-        ? `Hồi quy 161/161 PASS, SYSTEM_INSTRUCTION=${words.length} từ (< 450), đúng 5 khóa AsyncStorage bất biến, 0 endpoint mới trong ./api/ (${apiFiles.length}/12), Online • v4.28 & KaTeX Pro Studio sạch chuẩn DESIGN.md`
+        ? `Hồi quy 161/161 PASS, SYSTEM_INSTRUCTION=${words.length} từ (< 450), đúng 5 khóa AsyncStorage bất biến, 0 endpoint mới trong ./api/ (${apiFiles.length}/12), Online • v4.28+ & KaTeX Pro Studio sạch chuẩn DESIGN.md`
         : 'Thất bại: Lỗi hồi quy hoặc vi phạm khóa kiến trúc Ngày 32 (v4.28)',
     });
   }
 
+  // ==================== BỘ KIỂM THỬ NGÀY 33 (PHASE 3 STEM LAB: PHYSICS & MECHANICS SOLVER — V4.29) ====================
+  const physicsSvc = loadTsModule(path.join(__dirname, 'services/physicsMechanicsService.ts'));
+  const physicsRouterSvc = loadTsModule(path.join(__dirname, 'services/physicsIntentRouter.ts'));
+  const pyodideSvcDay33 = loadTsModule(path.join(__dirname, 'services/pyodideRuntimeService.ts'));
+  const factSvcDay33 = loadTsModule(path.join(__dirname, 'services/factVerificationService.ts'));
+
+  // TEST 167: Test_Day33_SI_Unit_Converter_And_Dimension_Guard
+  {
+    const c1 = physicsSvc.convertPhysicalUnit(72, 'km/h', 'm/s');
+    const c2 = physicsSvc.convertPhysicalUnit(30, 'deg', 'rad');
+    const c3 = physicsSvc.convertPhysicalUnit(50, 'cm', 'm');
+    const c4 = physicsSvc.convertPhysicalUnit(2.5, 'kN', 'N');
+    const c5 = physicsSvc.convertPhysicalUnit(1, 'kWh', 'J');
+    const c6 = physicsSvc.convertPhysicalUnit(300, 'rpm', 'rad/s');
+    const cMilli = physicsSvc.convertPhysicalUnit(500, 'mN', 'N');
+    const cMega = physicsSvc.convertPhysicalUnit(2, 'MN', 'N');
+
+    const bad1 = physicsSvc.convertPhysicalUnit(10, 'kg', 'm/s');
+    const bad2 = physicsSvc.convertPhysicalUnit(50, 'N', 'J');
+
+    const approx = (a, b, tol = 1e-4) => typeof a === 'number' && Math.abs(a - b) <= tol;
+    const convOk =
+      c1.ok && approx(c1.value, 20) &&
+      c2.ok && approx(c2.value, Math.PI / 6) &&
+      c3.ok && approx(c3.value, 0.5) &&
+      c4.ok && approx(c4.value, 2500) &&
+      c5.ok && approx(c5.value, 3600000) &&
+      c6.ok && approx(c6.value, 10 * Math.PI) &&
+      cMilli.ok && approx(cMilli.value, 0.5) &&
+      cMega.ok && approx(cMega.value, 2e6);
+
+    const guardOk =
+      bad1.ok === false && String(bad1.error || '').includes('DIMENSION_MISMATCH') &&
+      bad2.ok === false && String(bad2.error || '').includes('DIMENSION_MISMATCH');
+
+    const passed = convOk && guardOk;
+    results.push({
+      name: 'Test_Day33_SI_Unit_Converter_And_Dimension_Guard',
+      input: '72 km/h->m/s, 30 deg->rad, 50 cm->m, 2.5 kN->N, 1 kWh->J, 300 rpm->rad/s, mN vs MN + Guard kg->m/s & N->J',
+      mode: 'DAY33_SI_UNIT_CONVERTER',
+      output: [
+        `72km/h=${c1.value}m/s`,
+        `30deg=${c2.value}rad`,
+        `1kWh=${c5.value}J`,
+        `300rpm=${c6.value}rad/s`,
+        `guardBlocked=${guardOk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Quy đổi chính xác 8/8 đơn vị SI (phân biệt mN vs MN) và chặn 2/2 phép đổi sai thứ nguyên (DIMENSION_MISMATCH)'
+        : 'Thất bại: Sai hệ số quy đổi đơn vị SI hoặc Dimensional Guard không chặn thứ nguyên không khớp',
+    });
+  }
+
+  // TEST 168: Test_Day33_Kinematics_SUVAT_And_Projectile_Solver
+  {
+    const approx = (a, b, tol = 1e-2) => typeof a === 'number' && Math.abs(a - b) <= tol;
+    const getMetric = (res, sym) => (res.metrics || []).find((m) => m.symbol === sym)?.value;
+
+    const suvat = physicsSvc.solveSUVAT({ v0: 72, v0Unit: 'km/h', v: 0, a: -2 });
+    const suvatOk =
+      suvat.ok &&
+      approx(getMetric(suvat, 'v_0'), 20) &&
+      approx(getMetric(suvat, 't'), 10) &&
+      approx(getMetric(suvat, 's'), 100);
+
+    const proj = physicsSvc.solveProjectileMotion({ v0: 20, angleDeg: 30, h0: 0, g: 10 });
+    const hMax = getMetric(proj, 'H_{\\max}');
+    const tFlight = getMetric(proj, 'T');
+    const rangeL = getMetric(proj, 'L');
+    const katexRender = mathLatexSvc.renderMathToHtml(proj.latexSummary, true);
+
+    const projOk =
+      proj.ok &&
+      approx(hMax, 5) &&
+      approx(tFlight, 2) &&
+      approx(rangeL, 34.641, 0.02) &&
+      proj.plotSeed?.kind === 'projectile' &&
+      katexRender.ok &&
+      katexRender.html.includes('katex') &&
+      !katexRender.html.includes('katex-error');
+
+    const passed = suvatOk && projOk;
+    results.push({
+      name: 'Test_Day33_Kinematics_SUVAT_And_Projectile_Solver',
+      input: 'SUVAT(v0=72 km/h, v=0, a=-2) + Projectile(v0=20, α=30°, h0=0, g=10) + KaTeX render',
+      mode: 'DAY33_KINEMATICS_PROJECTILE',
+      output: [
+        `SUVAT: t=${getMetric(suvat, 't')}s, s=${getMetric(suvat, 's')}m`,
+        `Projectile: Hmax=${hMax}m, T=${tFlight}s, L=${rangeL}m`,
+        `plotSeed=${proj.plotSeed?.kind}, katexOk=${katexRender.ok}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'SUVAT tự đổi 72 km/h -> 20 m/s giải đúng t=10s, s=100m; Ném xiên chuẩn Hmax=5m, T=2s, L≈34.641m, có plotSeed & render KaTeX 0 lỗi'
+        : 'Thất bại: Sai kết quả SUVAT/Ném xiên, thiếu plotSeed hoặc lỗi render KaTeX',
+    });
+  }
+
+  // TEST 169: Test_Day33_Forces_InclinedPlane_Torque_And_WorkEnergy
+  {
+    const approx = (a, b, tol = 0.05) => typeof a === 'number' && Math.abs(a - b) <= tol;
+    const getMetric = (res, sym) => (res.metrics || []).find((m) => m.symbol === sym)?.value;
+
+    const incFree = physicsSvc.solveInclinedPlane({ mass: 10, angleDeg: 30, mu: 0, g: 10 });
+    const incRest = physicsSvc.solveInclinedPlane({ mass: 10, angleDeg: 30, mu: 0.7, g: 10 });
+    const inclineOk =
+      incFree.ok &&
+      approx(getMetric(incFree, 'P_x'), 50) &&
+      approx(getMetric(incFree, 'N'), 86.60) &&
+      approx(getMetric(incFree, 'a'), 5) &&
+      incRest.ok &&
+      approx(getMetric(incRest, 'a'), 0, 1e-6);
+
+    const forces2d = physicsSvc.solveForceEquilibrium({
+      forces: [
+        { magnitude: 30, angleDeg: 0 },
+        { magnitude: 40, angleDeg: 90 },
+      ],
+    });
+    const forcesOk =
+      forces2d.ok &&
+      approx(getMetric(forces2d, 'F_{\\text{net}}'), 50) &&
+      approx(getMetric(forces2d, 'F_{\\text{eq}}'), 50);
+
+    const torque = physicsSvc.solveTorqueAndRotation({ r: 50, rUnit: 'cm', F: 40, angleDeg: 90 });
+    const torqueOk = torque.ok && approx(getMetric(torque, '\\tau'), 20);
+
+    const energy = physicsSvc.solveWorkEnergy({ mass: 2, height: 20, g: 10 });
+    const energyOk =
+      energy.ok &&
+      approx(getMetric(energy, 'W_t'), 400) &&
+      approx(getMetric(energy, 'v_{\\text{cuối}}'), 20);
+
+    const passed = inclineOk && forcesOk && torqueOk && energyOk;
+    results.push({
+      name: 'Test_Day33_Forces_InclinedPlane_Torque_And_WorkEnergy',
+      input: 'MP nghiêng (μ=0 & μ=0.7) + Hợp lực 2D (30N@0°, 40N@90°) + Momen (r=50cm, F=40N) + Thế năng & Bảo toàn (m=2kg, h=20m, g=10)',
+      mode: 'DAY33_FORCES_TORQUE_ENERGY',
+      output: [
+        `inclineOk=${inclineOk} (a_free=${getMetric(incFree, 'a')}, a_rest=${getMetric(incRest, 'a')})`,
+        `forcesOk=${forcesOk} (Fnet=${getMetric(forces2d, 'F_{\\text{net}}')}N)`,
+        `torqueOk=${torqueOk} (tau=${getMetric(torque, '\\tau')}N·m)`,
+        `energyOk=${energyOk} (Wt=${getMetric(energy, 'W_t')}J, v=${getMetric(energy, 'v_{\\text{cuối}}')}m/s)`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Giải chính xác cả 4 bộ máy: Mặt phẳng nghiêng (trượt a=5 & đứng yên a=0), Hợp lực 2D (50 N), Momen xoắn (20 N·m) và Cơ năng (Wt=400 J, v=20 m/s)'
+        : 'Thất bại: Một trong 4 bộ giải Cơ học (MP nghiêng, Lực 2D, Momen, Năng lượng) cho kết quả lệch chuẩn',
+    });
+  }
+
+  // TEST 170: Test_Day33_Physics_Intent_Guards_SymPyScript_And_Tier1_Verification
+  {
+    const mUnit = physicsRouterSvc.analyzePhysicsIntent('/unit 72 km/h to m/s');
+    const mSlash = physicsRouterSvc.analyzePhysicsIntent('/physics ném xiên v0=20 m/s góc 30 độ g=10');
+    const mNatural = physicsRouterSvc.analyzePhysicsIntent(
+      'vật 2 kg rơi từ độ cao 20 m, lấy g=10 m/s^2, tính thế năng và vận tốc chạm đất'
+    );
+
+    const gEmotional = physicsRouterSvc.analyzePhysicsIntent('nay áp lực quá, mất hết động lực rồi :3');
+    const gStop = physicsRouterSvc.analyzePhysicsIntent('okk', { intentMode: 'STOP_SIGNAL' });
+    const gFinance = physicsRouterSvc.analyzePhysicsIntent('tính lãi kép 100tr lãi 8%/năm trong 10 năm');
+    const gSolve = physicsRouterSvc.analyzePhysicsIntent('/solve x^2 - 5x + 6 = 0');
+
+    const intentsOk =
+      Boolean(mUnit && mUnit.result.ok && mUnit.domain === 'UNIT_CONVERSION') &&
+      Boolean(mSlash && mSlash.result.ok && mSlash.domain === 'PROJECTILE') &&
+      Boolean(mNatural && mNatural.result.ok && mNatural.domain === 'WORK_ENERGY');
+
+    const guardsOk =
+      gEmotional === null &&
+      gStop === null &&
+      gFinance === null &&
+      gSolve === null;
+
+    const sympyCheck = mSlash ? pyodideSvcDay33.validatePythonCode(mSlash.result.sympyScript) : { safe: false };
+    const tagBounded =
+      Boolean(mNatural) &&
+      mNatural.contextTag.startsWith('[PHYSICS_SOLVER_RESULT:') &&
+      mNatural.contextTag.length <= 1200;
+
+    const verifyReport = mNatural
+      ? factSvcDay33.verifyAssistantResponse({
+          scope: 'SCIENCE',
+          userMessage: 'vật 2 kg rơi từ độ cao 20 m, lấy g=10 m/s^2, tính thế năng và vận tốc chạm đất',
+          assistantText: 'Thế năng trọng trường ban đầu là 400 J và vận tốc chạm đất là 20 m/s.',
+          evidenceText: mNatural.contextTag,
+          sources: [mNatural.evidenceSource],
+          basisHint: 'LOCAL_COMPUTE',
+        })
+      : null;
+
+    const tier1Ok =
+      Boolean(verifyReport) &&
+      mNatural.evidenceSource.category === 'LOCAL_PHYSICS_ENGINE' &&
+      verifyReport.level === 'VERIFIED_HIGH' &&
+      verifyReport.basis === 'LOCAL_COMPUTE' &&
+      verifyReport.score >= 95 &&
+      verifyReport.sources.some((s) => s.tier === 'LOCAL_ENGINE' && s.domain === 'local:physics-mechanics');
+
+    const compoundComposed = mNatural
+      ? aiService.composeBoundedPhase2Context(
+          [
+            { priority: 'CRITICAL_LOCAL_COMPUTE', content: mNatural.contextTag },
+            { priority: 'PRIMARY_EVIDENCE', content: '[WEB_RESEARCH: ' + 'dữ liệu bổ trợ '.repeat(400) + ']' },
+            { priority: 'VERIFICATION_DIRECTIVE', content: '[FACT_GUARD: Giữ đúng 100% số liệu SI đã kiểm chứng.]' },
+            { priority: 'PERSONAL_MEMORY', content: '[KNOWLEDGE_GRAPH_FOCUS: ' + 'vật lý cơ học '.repeat(250) + ']' },
+          ],
+          4800
+        )
+      : '';
+    const compoundCapOk =
+      compoundComposed.length <= 4800 &&
+      compoundComposed.includes('[PHYSICS_SOLVER_RESULT:') &&
+      compoundComposed.includes('400 J');
+
+    const passed = intentsOk && guardsOk && sympyCheck.safe && tagBounded && tier1Ok && compoundCapOk;
+    results.push({
+      name: 'Test_Day33_Physics_Intent_Guards_SymPyScript_And_Tier1_Verification',
+      input: '/unit + /physics + NL tiếng Việt + 4 Rào chắn (Tâm sự/STOP/Tài chính//solve) + SymPy Guard + Tier 1 LOCAL_PHYSICS_ENGINE + Compound Cap',
+      mode: 'DAY33_INTENT_GUARDS_TIER1',
+      output: [
+        `intentsOk=${intentsOk}`,
+        `guardsOk=${guardsOk}`,
+        `sympySafe=${sympyCheck.safe}`,
+        `tagLen=${mNatural ? mNatural.contextTag.length : -1}/1200`,
+        `verify=${verifyReport ? `${verifyReport.level}(${verifyReport.score})` : 'null'}`,
+        `compoundLen=${compoundComposed.length}/4800`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Định tuyến chuẩn 3/3 mẫu Vật lý, miễn nhiễm 4/4 rào chắn (tâm sự/STOP/tài chính//solve), SymPy qua Sandbox Guard, thẻ ${mNatural.contextTag.length}/1200 đạt Tier 1 LOCAL_PHYSICS_ENGINE (${verifyReport.score}/100) & giữ trần Compound Cap ${compoundComposed.length}/4800`
+        : 'Thất bại: Lỗi định tuyến Vật lý, lọt rào chắn, SymPy bị chặn hoặc lỗi Tier 1 FactVerification/Compound Cap',
+    });
+  }
+
+  // TEST 171: Test_Day33_Architecture_Locks_PromptBudget_And_Regression
+  {
+    const prevAll166Passed = results.slice(0, 166).every((r) => r.passed);
+    const prevAllPassed = results.every((r) => r.passed);
+
+    const words = (aiService.SYSTEM_INSTRUCTION || '').trim().split(/\s+/).filter(Boolean);
+    const promptUnder450 = words.length > 0 && words.length < 450;
+
+    const immutableKeys = backupService.IMMUTABLE_STORAGE_KEYS || [];
+    const exact5Keys =
+      immutableKeys.length === 5 &&
+      ['CHAT_SESSIONS_V2', 'USER_MEMORY_PROFILE_V1', 'TOMORROW_THEME_MODE', 'TOMORROW_QUOTA_STATS_V1', 'TOMORROW_NOTEBOOKS_V1'].every(
+        (k) => immutableKeys.includes(k)
+      );
+
+    const apiFiles = fs
+      .readdirSync(path.join(__dirname, 'api'))
+      .filter((f) => f.endsWith('.js') && !f.startsWith('_'))
+      .sort();
+    const zeroNewApiSlots =
+      apiFiles.length === 5 &&
+      apiFiles.includes('proxy.js') &&
+      apiFiles.includes('search.js') &&
+      apiFiles.includes('news.js') &&
+      apiFiles.includes('market.js') &&
+      apiFiles.includes('research.js');
+
+    const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
+    const chatBubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
+    const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
+
+    const day33UiWired =
+      appSource.includes('Online • v4.29') &&
+      appSource.includes('PhysicsLabModal') &&
+      chatBubbleSource.includes('PhysicsResultCard') &&
+      paletteSource.includes('act-physics-lab') &&
+      !paletteSource.includes('API hôm nay:') &&
+      fs.existsSync(path.join(__dirname, 'services/physicsMechanicsService.ts')) &&
+      fs.existsSync(path.join(__dirname, 'services/physicsIntentRouter.ts')) &&
+      fs.existsSync(path.join(__dirname, 'components/PhysicsResultCard.tsx')) &&
+      fs.existsSync(path.join(__dirname, 'components/PhysicsLabModal.tsx'));
+
+    const passed = prevAll166Passed && prevAllPassed && promptUnder450 && exact5Keys && zeroNewApiSlots && day33UiWired;
+    results.push({
+      name: 'Test_Day33_Architecture_Locks_PromptBudget_And_Regression',
+      input: 'Regression 166/166 + SYSTEM_INSTRUCTION < 450w + 5 AsyncStorage keys + 0 new ./api/ endpoints + Online • v4.29 & Physics Lab UI',
+      mode: 'DAY33_ARCHITECTURE_LOCKS',
+      output: [
+        `prev166=${prevAll166Passed}`,
+        `SYSTEM_INSTRUCTION=${words.length}w (<450)`,
+        `exact5Keys=${exact5Keys}`,
+        `apiSlots=${apiFiles.length}/12`,
+        `day33UiWired=${day33UiWired}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Hồi quy 166/166 PASS, SYSTEM_INSTRUCTION=${words.length} từ (< 450), đúng 5 khóa AsyncStorage bất biến, 0 endpoint mới trong ./api/ (${apiFiles.length}/12), Online • v4.29 & Phòng giải Vật lý SI sạch chuẩn DESIGN.md`
+        : 'Thất bại: Lỗi hồi quy hoặc vi phạm khóa kiến trúc Ngày 33 (v4.29)',
+    });
+  }
+
 // ==================== BÁO CÁO BẢNG TỔNG KẾT VÀ GHI FILE JSON ====================
-console.log(`\n📊 BẢNG ĐIỂM KIỂM THỬ ${results.length} SCENARIOS (TOMORROW V4.28 — ONLINE • V4.28 — PHASE 3 STEM LAB: KATEX PRO RENDERER):`);
+console.log(`\n📊 BẢNG ĐIỂM KIỂM THỬ ${results.length} SCENARIOS (TOMORROW V4.29 — ONLINE • V4.29 — PHASE 3 STEM LAB: PHYSICS & MECHANICS SOLVER):`);
 console.log('-'.repeat(75));
 results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
@@ -10449,10 +10752,20 @@ console.log('='.repeat(75));
 
 console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 32 (PHASE 3 STEM LAB: KATEX PRO RENDERER — V4.28):');
 console.log('='.repeat(75));
-const day32Results = results.slice(161);
+const day32Results = results.slice(161, 166);
 day32Results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
   console.log(`${icon} [DAY32  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
+  console.log(`   Chi tiết: ${r.details}`);
+});
+console.log('='.repeat(75));
+
+console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 33 (PHASE 3 STEM LAB: PHYSICS & MECHANICS SOLVER — V4.29):');
+console.log('='.repeat(75));
+const day33Results = results.slice(166);
+day33Results.forEach((r, idx) => {
+  const icon = r.passed ? '✅' : '❌';
+  console.log(`${icon} [DAY33  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
   console.log(`   Chi tiết: ${r.details}`);
 });
 console.log('='.repeat(75));
@@ -10466,9 +10779,9 @@ console.log('='.repeat(75));
 
 // Ghi file training_results.json
 const reportData = {
-  version: 'v4.28',
+  version: 'v4.29',
   timestamp: new Date().toISOString(),
-  architecture: 'Tomorrow v4.28 — Day 32 Phase 3 STEM Lab (KaTeX Pro Math/Physics/Chemistry Renderer, Pure-TS mhchem \\ce/\\pu Transpiler, Currency & Code Guards, 250-LRU Cache, Pyodide LaTeX Interop & Cmd+K Studio Modal)',
+  architecture: 'Tomorrow v4.29 — Day 33 Phase 3 STEM Lab (SI Unit Converter with Dimensional Guard, Classical Mechanics Solvers: SUVAT/Projectile/2D Forces/Inclined Plane/Torque/Work-Energy, SymPy WASM Cross-Check, KaTeX Result Card, Tier-1 FactVerification & Cmd+K Physics Lab Modal)',
   totalScore,
   maxScore,
   allPassed,
@@ -10494,6 +10807,7 @@ const reportData = {
   day30Scenarios: day30Results,
   day31Scenarios: day31Results,
   day32Scenarios: day32Results,
+  day33Scenarios: day33Results,
   liveEvaluations: liveEvaluations.length > 0 ? liveEvaluations : undefined,
 };
 

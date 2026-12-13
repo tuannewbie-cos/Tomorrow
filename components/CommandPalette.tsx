@@ -41,6 +41,7 @@ import {
   Swords,
   FlaskConical,
   Sigma,
+  Atom,
 } from 'lucide-react-native';
 import { ChatSession, UserMemoryProfile } from '../types/chat';
 import { ThemeColors, ThemeMode } from '../constants/theme';
@@ -87,6 +88,7 @@ export interface CommandPaletteProps {
   onOpenPhase2Audit?: () => void;
   onOpenPyodideLab?: () => void;
   onOpenMathLatexStudio?: () => void;
+  onOpenPhysicsLab?: () => void;
   isSplitPanes?: boolean;
   theme: ThemeColors;
   themeMode: ThemeMode;
@@ -130,6 +132,7 @@ export interface PaletteItem {
     | 'phase2_audit'
     | 'pyodide_lab'
     | 'math_latex_studio'
+    | 'physics_lab'
     | 'recall_turn';
   sessionId?: string;
   notebookId?: string;
@@ -222,6 +225,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onOpenPhase2Audit,
   onOpenPyodideLab,
   onOpenMathLatexStudio,
+  onOpenPhysicsLab,
   isSplitPanes = false,
   theme,
   themeMode,
@@ -607,8 +611,21 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           onOpenMathLatexStudio?.();
         },
       },
+      {
+        id: 'act-physics-lab',
+        type: 'action',
+        title: '⚙️ Bộ giải Vật lý & Cơ học (SI • Chuyển động • Lực • Momen • Năng lượng)',
+        subtitle: 'Đổi đơn vị SI, SUVAT, ném xiên, mặt phẳng nghiêng, momen xoắn & cơ năng (0-token)',
+        badge: 'Physics',
+        iconType: 'physics_lab',
+        group: 'stem_lab',
+        action: () => {
+          onClose();
+          onOpenPhysicsLab?.();
+        },
+      },
     ],
-    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onOpenKnowledgeGraph, onOpenRedTeam, onOpenPrivacyCache, onOpenPhase2Audit, onOpenPyodideLab, onOpenMathLatexStudio, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
+    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onOpenKnowledgeGraph, onOpenRedTeam, onOpenPrivacyCache, onOpenPhase2Audit, onOpenPyodideLab, onOpenMathLatexStudio, onOpenPhysicsLab, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
   );
 
   // Nhóm Các Phiên Gần Đây (hiển thị khi chưa tìm kiếm)
@@ -974,6 +991,34 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       }
     }
 
+    if (
+      'bộ giải vật lý cơ học si đơn vị chuyển động ném xiên lực mặt phẳng nghiêng momen động năng thế năng physics mechanics stem'.includes(q) ||
+      'vật lý'.includes(q) ||
+      'vat ly'.includes(q) ||
+      'cơ học'.includes(q) ||
+      'co hoc'.includes(q) ||
+      'physics'.includes(q) ||
+      'mechanics'.includes(q) ||
+      'đơn vị'.includes(q) ||
+      'don vi'.includes(q) ||
+      'ném xiên'.includes(q) ||
+      'nem xien'.includes(q) ||
+      'momen'.includes(q) ||
+      'lực'.includes(q) ||
+      'luc'.includes(q) ||
+      'động năng'.includes(q) ||
+      'dong nang'.includes(q) ||
+      'thế năng'.includes(q) ||
+      'the nang'.includes(q) ||
+      q === 'si' ||
+      'stem'.includes(q)
+    ) {
+      const physAction = quickActions.find((a) => a.id === 'act-physics-lab');
+      if (physAction && !matchedActions.includes(physAction)) {
+        matchedActions.push(physAction);
+      }
+    }
+
     const matchedSessions: PaletteItem[] = [];
 
     for (const sess of sessions) {
@@ -1181,6 +1226,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         return <FlaskConical size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'math_latex_studio':
         return <Sigma size={16} color={isSelected ? activeColor : theme.textPrimary} />;
+      case 'physics_lab':
+        return <Atom size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'recall_turn':
         return <Clock size={15} color={isSelected ? activeColor : theme.textSecondary} />;
       case 'session':

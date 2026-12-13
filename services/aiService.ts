@@ -192,6 +192,15 @@ import {
   type PyodideMessageResult,
   type StemComputeRunOutput,
 } from './stemComputeBridge';
+import {
+  executePythonInPyodide,
+  getPyodideStatus,
+} from './pyodideRuntimeService';
+import {
+  analyzePhysicsIntent,
+  type PhysicsIntentMatch,
+} from './physicsIntentRouter';
+import type { PhysicsMessageMeta } from './physicsMechanicsService';
 
 export type Phase2ContextPriority =
   | 'CRITICAL_LOCAL_COMPUTE'
@@ -903,6 +912,7 @@ export interface AIResponsePayload {
   redTeamMeta?: RedTeamMessageMeta;
   piiShield?: PiiShieldMessageMeta;
   pyodideResult?: PyodideMessageResult;
+  physicsMeta?: PhysicsMessageMeta;
   // Các trường tương thích ngược nếu module cũ có tham chiếu
   reply?: string;
   emotion?: EmotionData;
@@ -4448,15 +4458,67 @@ async function doSendMessageToTomorrow(
         : null;
     const likelyRedTeamTurn = Boolean(redTeamOptions?.forceRedTeam || preRedTeamCheck?.shouldActivate);
 
+    // 0E-PHYS. ĐỘNG CƠ ĐỔI ĐƠN VỊ SI & GIẢI VẬT LÝ – CƠ HỌC CỤC BỘ (Ngày 33 — v4.29, < 3ms, 0 MB RAM Pyodide)
+    let physicsMatch: PhysicsIntentMatch | null = null;
+    let hasPhysicsContext = false;
+    let physicsSympyNote = '';
+    const isExplicitPhysicsCommand = /^\s*\/(?:unit|physics|phys|mech)\b/i.test(userText);
+    const isExplicitStemCommand = /^\s*\/(?:py|sympy|solve)\b/i.test(userText);
+    if (
+      !isExplicitStemCommand &&
+      !isEarlyFastPsychBypass &&
+      !hasQuantContext &&
+      !hasFinancialAnalysis &&
+      !hasBudgetContext &&
+      !hasChartContext &&
+      !hasBriefingContext &&
+      !isDeepReaderTurn &&
+      !likelyRedTeamTurn &&
+      !attachedPdf &&
+      !imageBase64
+    ) {
+      physicsMatch = analyzePhysicsIntent(userText, {
+        personaMode: isExplicitPhysicsCommand ? 'JARVIS_LAB' : earlyLocalCheck?.dualPersona?.persona,
+        psychState: earlyLocalCheck?.psych?.psychState,
+        intentMode: earlyLocalCheck?.intentMode,
+        hasQuantMatch: hasQuantContext,
+        hasFinancialMatch: hasFinancialAnalysis,
+        hasBudgetMatch: hasBudgetContext,
+        hasRedTeamMatch: likelyRedTeamTurn,
+      });
+      if (physicsMatch && physicsMatch.result.ok) {
+        hasPhysicsContext = true;
+        // Giữ nguyên nạp lười Pyodide (0 MB RAM): chỉ kiểm chứng chéo SymPy khi người dùng bật --sympy VÀ runtime đã READY
+        if (
+          physicsMatch.requestSympyCrossCheck &&
+          physicsMatch.result.sympyScript &&
+          getPyodideStatus().state === 'READY'
+        ) {
+          try {
+            const pyCheck = await executePythonInPyodide(physicsMatch.result.sympyScript, {
+              packages: ['sympy'],
+              timeoutMs: 6000,
+              captureLatex: true,
+            });
+            if (pyCheck.ok && (pyCheck.stdout || pyCheck.resultText)) {
+              physicsSympyNote = `\n[SYMPY_CROSS_CHECK: ${(pyCheck.stdout || pyCheck.resultText || '').trim().slice(0, 200)}]`;
+            }
+          } catch {
+            // Bỏ qua an toàn nếu SymPy cross-check lỗi, giữ nguyên kết quả SI TS chuẩn
+          }
+        }
+      }
+    }
+
     // 0E-STEM. CẦU NỐI PHÒNG LAB STEM PYODIDE WASM (Ngày 31 — v4.27, nạp lười 0 MB RAM khi chưa dùng)
     let stemComputeOutput: StemComputeRunOutput | null = null;
     let hasPyodideContext = false;
-    const isExplicitStemCommand = /^\s*\/(?:py|sympy|solve)\b/i.test(userText);
     const hasHighConfMathCue =
       /(?:giải\s+(?:phương\s+trình|phuong\s+trinh|pt)|tìm\s+[a-zA-Z]\s+biết|đạo\s+hàm|dao\s+ham|tích\s+phân|tich\s+phan|nguyên\s+hàm|nguyen\s+ham|rút\s+gọn|rut\s+gon|khai\s+triển|khai\s+trien|ma\s+trận|ma\s+tran|\blim\b|```(?:python|py)\b)/i.test(
         userText
       );
     if (
+      !hasPhysicsContext &&
       !isEarlyFastPsychBypass &&
       !hasQuantContext &&
       !hasFinancialAnalysis &&
@@ -4537,6 +4599,7 @@ async function doSendMessageToTomorrow(
     const shouldSkipExternalWeb =
       isEarlyFastPsychBypass ||
       (likelyRedTeamTurn && !forceWebSearch) ||
+      (hasPhysicsContext && !forceWebSearch) ||
       (hasPyodideContext && !forceWebSearch) ||
       (isDeepReaderTurn && !deepRoute.alsoNeedsExternalWeb && !forceWebSearch) ||
       (hasQuantContext && !forceWebSearch) ||
@@ -4732,6 +4795,11 @@ async function doSendMessageToTomorrow(
       directive.temperature = Math.min(directive.temperature ?? 0.25, 0.25);
       directive.intentMode = 'EXPERT_JARVIS';
       directive.domain = 'FINANCE_QUANT';
+    } else if (hasPhysicsContext) {
+      directive.dynamicMaxTokens = Math.max(directive.dynamicMaxTokens, 1800);
+      directive.temperature = Math.min(directive.temperature ?? 0.25, 0.25);
+      directive.intentMode = 'EXPERT_JARVIS';
+      directive.domain = 'STEM_PHYSICS_MECH';
     } else if (hasPyodideContext) {
       directive.dynamicMaxTokens = Math.max(directive.dynamicMaxTokens, 1800);
       directive.temperature = Math.min(directive.temperature ?? 0.25, 0.25);
@@ -4793,6 +4861,15 @@ async function doSendMessageToTomorrow(
       ? resolveDualPersona({
           intentMode: 'EXPERT_JARVIS',
           expertDomain: directive.domain || 'GENERAL',
+          psychProfile: directive.psych,
+          chrono,
+          hasImage,
+          userText,
+        })
+      : hasPhysicsContext
+      ? resolveDualPersona({
+          intentMode: 'EXPERT_JARVIS',
+          expertDomain: 'STEM_PHYSICS_MECH',
           psychProfile: directive.psych,
           chrono,
           hasImage,
@@ -4882,8 +4959,8 @@ async function doSendMessageToTomorrow(
           hasLiveMarketData: isLiveMarketData || Boolean(redTeamEvidence && redTeamEvidence.marketSnapshots.length > 0),
           hasPdfContext: isDeepReaderTurn,
           hasWebResearch: Boolean(webSearchContext.searched) || Boolean(redTeamEvidence && redTeamEvidence.sources.length > 0),
-          hasScienceContext: hasPyodideContext,
-          hasLocalStemEngine: hasPyodideContext,
+          hasScienceContext: hasPyodideContext || hasPhysicsContext,
+          hasLocalStemEngine: hasPyodideContext || hasPhysicsContext,
         });
 
     let scienceRefBundle: ScienceReferenceBundle = {
@@ -4897,6 +4974,7 @@ async function doSendMessageToTomorrow(
       !isDeepReaderTurn &&
       !hasQuantContext &&
       !hasFinancialAnalysis &&
+      !hasPhysicsContext &&
       !hasPyodideContext &&
       (!webSearchContext.searched || forceWebSearch);
 
@@ -5005,13 +5083,18 @@ async function doSendMessageToTomorrow(
       }
     }
 
+    if (hasPhysicsContext && physicsMatch) {
+      verificationEvidenceParts.push(physicsMatch.contextTag);
+      verificationRawSources.push(physicsMatch.evidenceSource);
+    }
+
     if (hasPyodideContext && stemComputeOutput) {
       verificationEvidenceParts.push(stemComputeOutput.contextTag);
       verificationRawSources.push(stemComputeOutput.evidenceSource);
     }
 
     const preBasisHint: VerificationBasis =
-      hasLocalFinanceEngine || hasPyodideContext
+      hasLocalFinanceEngine || hasPyodideContext || hasPhysicsContext
         ? 'LOCAL_COMPUTE'
         : isDeepReaderTurn && (attachedPdf || getSessionDocuments(effectiveSessionId).some((d) => d.kind === 'pdf'))
           ? 'PDF_DOCUMENT'
@@ -5084,12 +5167,16 @@ async function doSendMessageToTomorrow(
       redTeamActive && redTeamContextSlice
         ? `${redTeamContextSlice}\n[RED_TEAM_RULE: Trả lời trọn vẹn trong ĐÚNG 1 bong bóng sạch sẽ (mảng "replies" có đúng 1 phần tử). Giữ chính xác tuyệt đối số liệu trong LOCAL_STRESS_TEST & REAL_DATA, tuân thủ đúng 5 tiêu đề Markdown ### 1..5.]\n\n`
         : '';
+    const physicsPrefix =
+      hasPhysicsContext && physicsMatch?.contextTag
+        ? `${physicsMatch.contextTag}${physicsSympyNote}\n[PHYSICS_RULE: Trả lời trọn vẹn trong ĐÚNG 1 bong bóng sạch sẽ (mảng "replies" có đúng 1 phần tử). Giữ nguyên chính xác 100% các giá trị SI đã tính trong [PHYSICS_SOLVER_RESULT], giải thích trực giác vật lý ngắn gọn sắc sảo theo phong cách JARVIS_LAB, và trình bày công thức bằng LaTeX ($$...$$, \\pu{...}).]\n\n`
+        : '';
     const pyodidePrefix =
       hasPyodideContext && stemComputeOutput?.contextTag
         ? `${stemComputeOutput.contextTag}\n[PYODIDE_RULE: Trả lời trọn vẹn trong ĐÚNG 1 bong bóng sạch sẽ (mảng "replies" có đúng 1 phần tử). Trình bày lời giải từng bước mạch lạc khớp 100% với kết quả đã kiểm chứng trong [PYODIDE_STEM_RESULT].]\n\n`
         : '';
 
-    let finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${redTeamPrefix}${pyodidePrefix}${briefingPrefix}${quantPrefix}${financialPrefix}${chartPrefix}${budgetPrefix}${sciencePrefix}${quotePrefix}${safeUserText}\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
+    let finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${redTeamPrefix}${physicsPrefix}${pyodidePrefix}${briefingPrefix}${quantPrefix}${financialPrefix}${chartPrefix}${budgetPrefix}${sciencePrefix}${quotePrefix}${safeUserText}\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
     if (isDeepReaderTurn && deepReaderSlice.formattedContext) {
       const extraWebBlock =
         webSearchContext.searched && webSearchContext.formattedContext
@@ -5254,6 +5341,7 @@ async function doSendMessageToTomorrow(
       (hasFinancialAnalysis ? 1 : 0) +
       (hasBudgetContext ? 1 : 0) +
       (redTeamActive ? 1 : 0) +
+      (hasPhysicsContext ? 1 : 0) +
       (hasPyodideContext ? 1 : 0) +
       (isDeepReaderTurn ? 1 : 0) +
       (webSearchContext.searched ? 1 : 0) +
@@ -5264,6 +5352,7 @@ async function doSendMessageToTomorrow(
     if (activePhase2LayerCount >= 3 && finalUserMessage.length > 5600) {
       const boundedCompoundBlock = composeBoundedPhase2Context(
         [
+          ...(physicsPrefix ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: physicsPrefix }] : []),
           ...(pyodidePrefix ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: pyodidePrefix }] : []),
           ...(quantPrefix ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: quantPrefix }] : []),
           ...(financialPrefix ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: financialPrefix }] : []),
@@ -5542,6 +5631,9 @@ async function doSendMessageToTomorrow(
           if (stemComputeOutput?.messageMeta) {
             parsed.pyodideResult = stemComputeOutput.messageMeta;
           }
+          if (hasPhysicsContext && physicsMatch?.messageMeta) {
+            parsed.physicsMeta = physicsMatch.messageMeta;
+          }
           if (webSearchContext.searched) {
             parsed.sources = webSearchContext.sources;
             parsed.searchQuery = webSearchContext.query;
@@ -5659,6 +5751,9 @@ async function doSendMessageToTomorrow(
           if (stemComputeOutput?.messageMeta) {
             parsed.pyodideResult = stemComputeOutput.messageMeta;
           }
+          if (hasPhysicsContext && physicsMatch?.messageMeta) {
+            parsed.physicsMeta = physicsMatch.messageMeta;
+          }
           if (webSearchContext.searched) {
             const allSources = [...(webSearchContext.sources || [])];
             if (rawRes.groundingSources && rawRes.groundingSources.length > 0) {
@@ -5732,6 +5827,9 @@ async function doSendMessageToTomorrow(
     }
     if (stemComputeOutput?.messageMeta) {
       fallbackRes.pyodideResult = stemComputeOutput.messageMeta;
+    }
+    if (hasPhysicsContext && physicsMatch?.messageMeta) {
+      fallbackRes.physicsMeta = physicsMatch.messageMeta;
     }
     attachRedTeamMetadata(fallbackRes);
     attachFactVerificationReport(fallbackRes);
