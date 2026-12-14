@@ -201,6 +201,15 @@ import {
   type PhysicsIntentMatch,
 } from './physicsIntentRouter';
 import type { PhysicsMessageMeta } from './physicsMechanicsService';
+import {
+  buildPlotSpecFromPhysicsSeed,
+  sanitizePlotSpecForStorage,
+  type PhysicsPlotSpec,
+} from './physicsPlotterService';
+import {
+  analyzePhysicsPlotIntent,
+  type PhysicsPlotIntentMatch,
+} from './physicsPlotRouter';
 
 export type Phase2ContextPriority =
   | 'CRITICAL_LOCAL_COMPUTE'
@@ -913,6 +922,7 @@ export interface AIResponsePayload {
   piiShield?: PiiShieldMessageMeta;
   pyodideResult?: PyodideMessageResult;
   physicsMeta?: PhysicsMessageMeta;
+  physicsPlotMeta?: PhysicsPlotSpec;
   // Các trường tương thích ngược nếu module cũ có tham chiếu
   reply?: string;
   emotion?: EmotionData;
@@ -4510,6 +4520,48 @@ async function doSendMessageToTomorrow(
       }
     }
 
+    // 0E-PLOT. ĐỘNG CƠ ĐỒ THỊ VẬT LÝ & HÀM SỐ TƯƠNG TÁC SVG (Ngày 34 — v4.30, < 3ms, 0 MB RAM Pyodide)
+    let physicsPlotMatch: PhysicsPlotIntentMatch | null = null;
+    let resolvedPhysicsPlotMeta: PhysicsPlotSpec | undefined = undefined;
+    let hasPhysicsPlotContext = false;
+    const isExplicitPlotCommand = /^\s*\/(?:plot|graph)\b/i.test(userText);
+
+    // Liên thông 2 chiều với Ngày 33: tự sinh đồ thị quỹ đạo tương tác khi giải Ném xiên
+    if (hasPhysicsContext && physicsMatch?.result?.plotSeed?.kind === 'projectile') {
+      const handoffSpec = buildPlotSpecFromPhysicsSeed(physicsMatch.result.plotSeed);
+      if (handoffSpec) {
+        resolvedPhysicsPlotMeta = sanitizePlotSpecForStorage(handoffSpec);
+      }
+    } else if (
+      !hasPhysicsContext &&
+      !isExplicitStemCommand &&
+      !isEarlyFastPsychBypass &&
+      !hasQuantContext &&
+      !hasFinancialAnalysis &&
+      !hasBudgetContext &&
+      !hasChartContext &&
+      !hasBriefingContext &&
+      !isDeepReaderTurn &&
+      !likelyRedTeamTurn &&
+      !attachedPdf &&
+      !imageBase64
+    ) {
+      physicsPlotMatch = analyzePhysicsPlotIntent(userText, {
+        personaMode: isExplicitPlotCommand ? 'JARVIS_LAB' : earlyLocalCheck?.dualPersona?.persona,
+        psychState: earlyLocalCheck?.psych?.psychState,
+        intentMode: earlyLocalCheck?.intentMode,
+        hasChartMatch: hasChartContext,
+        hasQuantMatch: hasQuantContext,
+        hasFinancialMatch: hasFinancialAnalysis,
+        hasBudgetMatch: hasBudgetContext,
+        hasRedTeamMatch: likelyRedTeamTurn,
+      });
+      if (physicsPlotMatch && physicsPlotMatch.sampled.ok) {
+        hasPhysicsPlotContext = true;
+        resolvedPhysicsPlotMeta = sanitizePlotSpecForStorage(physicsPlotMatch.spec);
+      }
+    }
+
     // 0E-STEM. CẦU NỐI PHÒNG LAB STEM PYODIDE WASM (Ngày 31 — v4.27, nạp lười 0 MB RAM khi chưa dùng)
     let stemComputeOutput: StemComputeRunOutput | null = null;
     let hasPyodideContext = false;
@@ -4519,6 +4571,7 @@ async function doSendMessageToTomorrow(
       );
     if (
       !hasPhysicsContext &&
+      !hasPhysicsPlotContext &&
       !isEarlyFastPsychBypass &&
       !hasQuantContext &&
       !hasFinancialAnalysis &&
@@ -4600,6 +4653,7 @@ async function doSendMessageToTomorrow(
       isEarlyFastPsychBypass ||
       (likelyRedTeamTurn && !forceWebSearch) ||
       (hasPhysicsContext && !forceWebSearch) ||
+      (hasPhysicsPlotContext && !forceWebSearch) ||
       (hasPyodideContext && !forceWebSearch) ||
       (isDeepReaderTurn && !deepRoute.alsoNeedsExternalWeb && !forceWebSearch) ||
       (hasQuantContext && !forceWebSearch) ||
@@ -4800,6 +4854,12 @@ async function doSendMessageToTomorrow(
       directive.temperature = Math.min(directive.temperature ?? 0.25, 0.25);
       directive.intentMode = 'EXPERT_JARVIS';
       directive.domain = 'STEM_PHYSICS_MECH';
+    } else if (hasPhysicsPlotContext) {
+      directive.dynamicMaxTokens = Math.max(directive.dynamicMaxTokens, 1600);
+      directive.temperature = Math.min(directive.temperature ?? 0.3, 0.3);
+      directive.intentMode = 'EXPERT_JARVIS';
+      directive.domain =
+        physicsPlotMatch?.mode === 'FUNCTION' ? 'STEM_MATH' : 'STEM_PHYSICS_MECH';
     } else if (hasPyodideContext) {
       directive.dynamicMaxTokens = Math.max(directive.dynamicMaxTokens, 1800);
       directive.temperature = Math.min(directive.temperature ?? 0.25, 0.25);
@@ -4870,6 +4930,16 @@ async function doSendMessageToTomorrow(
       ? resolveDualPersona({
           intentMode: 'EXPERT_JARVIS',
           expertDomain: 'STEM_PHYSICS_MECH',
+          psychProfile: directive.psych,
+          chrono,
+          hasImage,
+          userText,
+        })
+      : hasPhysicsPlotContext
+      ? resolveDualPersona({
+          intentMode: 'EXPERT_JARVIS',
+          expertDomain:
+            physicsPlotMatch?.mode === 'FUNCTION' ? 'STEM_MATH' : 'STEM_PHYSICS_MECH',
           psychProfile: directive.psych,
           chrono,
           hasImage,
@@ -4959,8 +5029,8 @@ async function doSendMessageToTomorrow(
           hasLiveMarketData: isLiveMarketData || Boolean(redTeamEvidence && redTeamEvidence.marketSnapshots.length > 0),
           hasPdfContext: isDeepReaderTurn,
           hasWebResearch: Boolean(webSearchContext.searched) || Boolean(redTeamEvidence && redTeamEvidence.sources.length > 0),
-          hasScienceContext: hasPyodideContext || hasPhysicsContext,
-          hasLocalStemEngine: hasPyodideContext || hasPhysicsContext,
+          hasScienceContext: hasPyodideContext || hasPhysicsContext || hasPhysicsPlotContext,
+          hasLocalStemEngine: hasPyodideContext || hasPhysicsContext || hasPhysicsPlotContext,
         });
 
     let scienceRefBundle: ScienceReferenceBundle = {
@@ -4975,6 +5045,7 @@ async function doSendMessageToTomorrow(
       !hasQuantContext &&
       !hasFinancialAnalysis &&
       !hasPhysicsContext &&
+      !hasPhysicsPlotContext &&
       !hasPyodideContext &&
       (!webSearchContext.searched || forceWebSearch);
 
@@ -5088,13 +5159,18 @@ async function doSendMessageToTomorrow(
       verificationRawSources.push(physicsMatch.evidenceSource);
     }
 
+    if (hasPhysicsPlotContext && physicsPlotMatch) {
+      verificationEvidenceParts.push(physicsPlotMatch.contextTag);
+      verificationRawSources.push(physicsPlotMatch.evidenceSource);
+    }
+
     if (hasPyodideContext && stemComputeOutput) {
       verificationEvidenceParts.push(stemComputeOutput.contextTag);
       verificationRawSources.push(stemComputeOutput.evidenceSource);
     }
 
     const preBasisHint: VerificationBasis =
-      hasLocalFinanceEngine || hasPyodideContext || hasPhysicsContext
+      hasLocalFinanceEngine || hasPyodideContext || hasPhysicsContext || hasPhysicsPlotContext
         ? 'LOCAL_COMPUTE'
         : isDeepReaderTurn && (attachedPdf || getSessionDocuments(effectiveSessionId).some((d) => d.kind === 'pdf'))
           ? 'PDF_DOCUMENT'
@@ -5171,12 +5247,16 @@ async function doSendMessageToTomorrow(
       hasPhysicsContext && physicsMatch?.contextTag
         ? `${physicsMatch.contextTag}${physicsSympyNote}\n[PHYSICS_RULE: Trả lời trọn vẹn trong ĐÚNG 1 bong bóng sạch sẽ (mảng "replies" có đúng 1 phần tử). Giữ nguyên chính xác 100% các giá trị SI đã tính trong [PHYSICS_SOLVER_RESULT], giải thích trực giác vật lý ngắn gọn sắc sảo theo phong cách JARVIS_LAB, và trình bày công thức bằng LaTeX ($$...$$, \\pu{...}).]\n\n`
         : '';
+    const physicsPlotPrefix =
+      hasPhysicsPlotContext && physicsPlotMatch?.contextTag
+        ? `${physicsPlotMatch.contextTag}\n[PHYSICS_PLOT_RULE: Trả lời trọn vẹn trong ĐÚNG 1 bong bóng sạch sẽ (mảng "replies" có đúng 1 phần tử). Đồ thị SVG tương tác đã được gắn trực tiếp bên dưới; hãy bám chính xác phương trình & đặc trưng trong [PHYSICS_PLOT_SPEC] để giải thích ngắn gọn trực giác toán-vật lý bằng LaTeX.]\n\n`
+        : '';
     const pyodidePrefix =
       hasPyodideContext && stemComputeOutput?.contextTag
         ? `${stemComputeOutput.contextTag}\n[PYODIDE_RULE: Trả lời trọn vẹn trong ĐÚNG 1 bong bóng sạch sẽ (mảng "replies" có đúng 1 phần tử). Trình bày lời giải từng bước mạch lạc khớp 100% với kết quả đã kiểm chứng trong [PYODIDE_STEM_RESULT].]\n\n`
         : '';
 
-    let finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${redTeamPrefix}${physicsPrefix}${pyodidePrefix}${briefingPrefix}${quantPrefix}${financialPrefix}${chartPrefix}${budgetPrefix}${sciencePrefix}${quotePrefix}${safeUserText}\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
+    let finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${redTeamPrefix}${physicsPrefix}${physicsPlotPrefix}${pyodidePrefix}${briefingPrefix}${quantPrefix}${financialPrefix}${chartPrefix}${budgetPrefix}${sciencePrefix}${quotePrefix}${safeUserText}\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
     if (isDeepReaderTurn && deepReaderSlice.formattedContext) {
       const extraWebBlock =
         webSearchContext.searched && webSearchContext.formattedContext
@@ -5342,6 +5422,7 @@ async function doSendMessageToTomorrow(
       (hasBudgetContext ? 1 : 0) +
       (redTeamActive ? 1 : 0) +
       (hasPhysicsContext ? 1 : 0) +
+      (hasPhysicsPlotContext ? 1 : 0) +
       (hasPyodideContext ? 1 : 0) +
       (isDeepReaderTurn ? 1 : 0) +
       (webSearchContext.searched ? 1 : 0) +
@@ -5353,6 +5434,7 @@ async function doSendMessageToTomorrow(
       const boundedCompoundBlock = composeBoundedPhase2Context(
         [
           ...(physicsPrefix ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: physicsPrefix }] : []),
+          ...(physicsPlotPrefix ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: physicsPlotPrefix }] : []),
           ...(pyodidePrefix ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: pyodidePrefix }] : []),
           ...(quantPrefix ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: quantPrefix }] : []),
           ...(financialPrefix ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: financialPrefix }] : []),
@@ -5634,6 +5716,9 @@ async function doSendMessageToTomorrow(
           if (hasPhysicsContext && physicsMatch?.messageMeta) {
             parsed.physicsMeta = physicsMatch.messageMeta;
           }
+          if (resolvedPhysicsPlotMeta) {
+            parsed.physicsPlotMeta = resolvedPhysicsPlotMeta;
+          }
           if (webSearchContext.searched) {
             parsed.sources = webSearchContext.sources;
             parsed.searchQuery = webSearchContext.query;
@@ -5754,6 +5839,9 @@ async function doSendMessageToTomorrow(
           if (hasPhysicsContext && physicsMatch?.messageMeta) {
             parsed.physicsMeta = physicsMatch.messageMeta;
           }
+          if (resolvedPhysicsPlotMeta) {
+            parsed.physicsPlotMeta = resolvedPhysicsPlotMeta;
+          }
           if (webSearchContext.searched) {
             const allSources = [...(webSearchContext.sources || [])];
             if (rawRes.groundingSources && rawRes.groundingSources.length > 0) {
@@ -5830,6 +5918,9 @@ async function doSendMessageToTomorrow(
     }
     if (hasPhysicsContext && physicsMatch?.messageMeta) {
       fallbackRes.physicsMeta = physicsMatch.messageMeta;
+    }
+    if (resolvedPhysicsPlotMeta) {
+      fallbackRes.physicsPlotMeta = resolvedPhysicsPlotMeta;
     }
     attachRedTeamMetadata(fallbackRes);
     attachFactVerificationReport(fallbackRes);

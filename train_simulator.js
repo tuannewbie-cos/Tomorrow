@@ -10508,7 +10508,7 @@ async function runAllTests() {
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
 
     const day33UiWired =
-      appSource.includes('Online • v4.29') &&
+      /Online • v4\.(?:29|3\d|[3-9]\d)/.test(appSource) &&
       appSource.includes('PhysicsLabModal') &&
       chatBubbleSource.includes('PhysicsResultCard') &&
       paletteSource.includes('act-physics-lab') &&
@@ -10538,8 +10538,374 @@ async function runAllTests() {
     });
   }
 
+  // ==================== BỘ KIỂM THỬ NGÀY 34 (PHASE 3 STEM LAB: INTERACTIVE PHYSICS & FUNCTION PLOTTER — V4.30) ====================
+  const plotterSvc = loadTsModule(path.join(__dirname, 'services/physicsPlotterService.ts'));
+  const plotRouterSvc = loadTsModule(path.join(__dirname, 'services/physicsPlotRouter.ts'));
+
+  // TEST 172: Test_Day34_SafeMathParser_Security_And_FunctionSampling
+  {
+    const approx = (a, b, tol = 1e-4) => typeof a === 'number' && Math.abs(a - b) <= tol;
+    const e1 = plotterSvc.parseAndEvaluateMathExpression('sin(pi/6)', 0);
+    const e2 = plotterSvc.parseAndEvaluateMathExpression('2x^2 - 3x + 1', 2);
+    const e3 = plotterSvc.parseAndEvaluateMathExpression('sqrt(16) + abs(-5)', 0);
+    const e4 = plotterSvc.parseAndEvaluateMathExpression('ln(e^2)', 0);
+    const e5 = plotterSvc.parseAndEvaluateMathExpression('3cos(0)', 0);
+
+    const evalOk =
+      e1.ok && approx(e1.value, 0.5) &&
+      e2.ok && approx(e2.value, 3) &&
+      e3.ok && approx(e3.value, 9) &&
+      e4.ok && approx(e4.value, 2) &&
+      e5.ok && approx(e5.value, 3);
+
+    const maliciousInputs = [
+      'process.exit(1)',
+      'window.alert(1)',
+      'constructor',
+      '__proto__',
+      'eval("2+2")',
+    ];
+    let securityBlockedAll = true;
+    for (const bad of maliciousInputs) {
+      try {
+        const r = plotterSvc.parseAndEvaluateMathExpression(bad, 1);
+        if (r.ok !== false) securityBlockedAll = false;
+      } catch {
+        securityBlockedAll = false;
+      }
+    }
+
+    const asymSpec = {
+      mode: 'FUNCTION',
+      title: '1/x',
+      xLabel: 'x',
+      yLabel: 'y',
+      latexEquation: 'y = 1/x',
+      expressions: [{ expr: '1/x' }],
+      xRange: [-5, 5],
+    };
+    const asymSampled = plotterSvc.samplePhysicsPlot(asymSpec);
+    const asymSvg = plotterSvc.buildSvgPlotGeometry(asymSampled, 620, 240);
+    const asymptoteSplitOk =
+      asymSampled.ok &&
+      asymSampled.series.length === 1 &&
+      asymSampled.series[0].segments.length >= 2 &&
+      asymSvg.series[0].pathSegments.length >= 2;
+
+    const rootSpec = {
+      mode: 'FUNCTION',
+      title: 'x^2 - 4',
+      xLabel: 'x',
+      yLabel: 'y',
+      latexEquation: 'y = x^2 - 4',
+      expressions: [{ expr: 'x^2 - 4' }],
+      xRange: [-5, 5],
+    };
+    const rootSampled = plotterSvc.samplePhysicsPlot(rootSpec);
+    const roots = (rootSampled.keyPoints || []).filter((k) => k.kind === 'root').map((k) => k.x);
+    const rootsOk =
+      roots.length >= 2 &&
+      roots.some((r) => Math.abs(r + 2) < 0.02) &&
+      roots.some((r) => Math.abs(r - 2) < 0.02);
+
+    const passed = evalOk && securityBlockedAll && asymptoteSplitOk && rootsOk;
+    results.push({
+      name: 'Test_Day34_SafeMathParser_Security_And_FunctionSampling',
+      input: '5 biểu thức toán + 5 chuỗi độc hại 0-eval + tách tiệm cận 1/x [-5,5] + tìm 2 nghiệm x^2 - 4',
+      mode: 'DAY34_SAFE_MATH_PARSER',
+      output: [
+        `evalOk=${evalOk}`,
+        `securityBlocked=${securityBlockedAll}`,
+        `asymptoteSegments=${asymSampled.series[0]?.segments.length || 0}`,
+        `roots=${JSON.stringify(roots.map((r) => Number(r.toFixed(3))))}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Parser 0-eval tính chuẩn 5/5 biểu thức, chặn 5/5 payload độc hại, tách tiệm cận đứng 1/x sạch sẽ & tìm đúng nghiệm x ≈ -2, 2 của x^2 - 4'
+        : 'Thất bại: Lỗi tính biểu thức, hổng bảo mật 0-eval, nối xuyên tiệm cận 1/x hoặc sai nghiệm x^2 - 4',
+    });
+  }
+
+  // TEST 173: Test_Day34_Projectile_SHM_Wave_Sampling_And_Day33Seed
+  {
+    const approx = (a, b, tol = 0.08) => typeof a === 'number' && Math.abs(a - b) <= tol;
+
+    // Day 33 plotSeed -> Day 34 Projectile Plotter
+    const projRes = physicsSvc.solveProjectileMotion({ v0: 20, angleDeg: 30, h0: 0, g: 10 });
+    const projSpec = plotterSvc.buildPlotSpecFromPhysicsSeed(projRes.plotSeed);
+    const projSampled = projSpec ? plotterSvc.samplePhysicsPlot(projSpec) : null;
+    const peakKp = projSampled?.keyPoints?.find((k) => k.kind === 'peak');
+    const landKp = projSampled?.keyPoints?.find((k) => k.kind === 'landing');
+    const projOk =
+      Boolean(projSpec && projSampled && projSampled.ok) &&
+      approx(peakKp?.y, 5, 0.05) &&
+      approx(landKp?.x, 34.641, 0.08) &&
+      approx(landKp?.y, 0, 1e-4);
+
+    // SHM undamped & damped
+    const shmParams = { amplitude: 4, omega: 2, phiRad: 0 };
+    const shmT0 = plotterSvc.evaluateShmAtTime(shmParams, 0);
+    const periodT = (2 * Math.PI) / 2;
+    const shmDampedAfter1T = plotterSvc.evaluateShmAtTime(
+      { amplitude: 4, omega: 2, phiRad: 0, damping: 0.2 },
+      periodT
+    );
+    const shmOk =
+      approx(shmT0.x, 4, 1e-4) &&
+      approx(shmT0.v, 0, 1e-4) &&
+      approx(shmT0.a, -16, 1e-4) &&
+      approx(periodT, Math.PI, 1e-4) &&
+      Math.abs(shmDampedAfter1T.x) < 4 * 0.7;
+
+    // Wave traveling speed + standing wave node at x=2 (lambda=4)
+    const waveSpec = {
+      mode: 'WAVE',
+      title: 'Sóng dừng',
+      xLabel: 'x (m)',
+      yLabel: 'y (m)',
+      latexEquation: 'y(x,t) = 4\\sin(\\frac{\\pi}{2}x)\\cos(3\\pi t)',
+      wave: { amplitude: 2, wavelength: 4, frequency: 1.5, standing: true },
+    };
+    const waveSampled = plotterSvc.samplePhysicsPlot(waveSpec, { timeSec: 0, samples: 201 });
+    const speedMetric = waveSampled.summaryMetrics.find((m) => m.label.includes('Tốc độ'))?.value || '';
+    const nodeAt2 = waveSampled.series[0]?.points?.reduce((best, p) =>
+      Math.abs(p.x - 2) < Math.abs(best.x - 2) ? p : best
+    );
+    const exactStandingAt2 = 2 * 2 * Math.sin(((2 * Math.PI) / 4) * 2) * Math.cos(0);
+    const waveOk =
+      waveSampled.ok &&
+      speedMetric.includes('6') &&
+      Math.abs(exactStandingAt2) < 1e-6 &&
+      Boolean(nodeAt2 && Math.abs(nodeAt2.y) < 1e-4);
+
+    // Flat constant function y = 5 must never emit NaN/Infinity in SVG geometry
+    const flatSpec = {
+      mode: 'FUNCTION',
+      title: 'y = 5',
+      xLabel: 'x',
+      yLabel: 'y',
+      latexEquation: 'y = 5',
+      expressions: [{ expr: '5' }],
+      xRange: [-5, 5],
+    };
+    const flatSampled = plotterSvc.samplePhysicsPlot(flatSpec);
+    const flatGeom = plotterSvc.buildSvgPlotGeometry(flatSampled, 620, 240);
+    const flatPath = flatGeom.series[0]?.pathD || '';
+    const svgSafeOk =
+      flatSampled.ok &&
+      flatPath.length > 0 &&
+      !flatPath.includes('NaN') &&
+      !flatPath.includes('Infinity') &&
+      flatGeom.yDomain[1] > flatGeom.yDomain[0];
+
+    const passed = projOk && shmOk && waveOk && svgSafeOk;
+    results.push({
+      name: 'Test_Day34_Projectile_SHM_Wave_Sampling_And_Day33Seed',
+      input: 'Day 33 plotSeed -> Projectile + SHM(A=4,ω=2,damping=0.2) + Wave(λ=4,f=1.5,standing) + Flat y=5 SVG NaN-proof',
+      mode: 'DAY34_PHYSICS_SAMPLERS',
+      output: [
+        `projOk=${projOk} (Hmax=${peakKp?.y?.toFixed(2)}, L=${landKp?.x?.toFixed(2)})`,
+        `shmOk=${shmOk} (x0=${shmT0.x}, a0=${shmT0.a}, xT_damped=${shmDampedAfter1T.x.toFixed(2)})`,
+        `waveOk=${waveOk} (v=${speedMetric}, yNode2=${exactStandingAt2.toExponential(1)})`,
+        `flatSvgSafe=${svgSafeOk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Liên thông plotSeed Ngày 33 chuẩn (Hmax=5m, L≈34.64m), SHM (x=4, v=0, a=-16 & tắt dần), Sóng dừng (v=6 m/s, nút x=2 |y|<1e-6) và SVG y=5 không có NaN/Infinity'
+        : 'Thất bại: Sai lấy mẫu Ném xiên/SHM/Sóng hoặc SVG xuất NaN trên hàm hằng y=5',
+    });
+  }
+
+  // TEST 174: Test_Day34_PlotIntentRouter_ZeroCollision_With_FinanceChart_And_Emotion
+  {
+    const m1 = plotRouterSvc.analyzePhysicsPlotIntent('/plot x^2 - 4x + 3');
+    const m2 = plotRouterSvc.analyzePhysicsPlotIntent('/plot shm A=5 omega=2');
+    const m3 = plotRouterSvc.analyzePhysicsPlotIntent('vẽ đồ thị hàm số y = sin(x) và cos(x)');
+    const m4 = plotRouterSvc.analyzePhysicsPlotIntent('vẽ quỹ đạo ném xiên v0=25 m/s góc 45 độ');
+    const m5 = plotRouterSvc.analyzePhysicsPlotIntent('mô phỏng sóng dừng bước sóng 2 m tần số 3 Hz');
+
+    const posOk =
+      Boolean(m1 && m1.mode === 'FUNCTION') &&
+      Boolean(m2 && m2.mode === 'SHM') &&
+      Boolean(m3 && m3.mode === 'FUNCTION' && (m3.spec.expressions?.length || 0) === 2) &&
+      Boolean(m4 && m4.mode === 'PROJECTILE') &&
+      Boolean(m5 && m5.mode === 'WAVE' && m5.spec.wave?.standing === true);
+
+    const gFin1 = plotRouterSvc.analyzePhysicsPlotIntent('vẽ biểu đồ FPT 3 tháng có MA20');
+    const gFin2 = plotRouterSvc.analyzePhysicsPlotIntent('chart BTC 1 năm');
+    const gFin3 = plotRouterSvc.analyzePhysicsPlotIntent('đồ thị giá vàng');
+    const gEmo1 = plotRouterSvc.analyzePhysicsPlotIntent('cuộc đời lên xuống như đồ thị hình sin vl');
+    const gEmo2 = plotRouterSvc.analyzePhysicsPlotIntent('dạo này sóng gió quá :(');
+    const gStop = plotRouterSvc.analyzePhysicsPlotIntent('okk', { intentMode: 'STOP_SIGNAL' });
+
+    const guardsOk =
+      gFin1 === null &&
+      gFin2 === null &&
+      gFin3 === null &&
+      gEmo1 === null &&
+      gEmo2 === null &&
+      gStop === null;
+
+    const passed = posOk && guardsOk;
+    results.push({
+      name: 'Test_Day34_PlotIntentRouter_ZeroCollision_With_FinanceChart_And_Emotion',
+      input: '5 mẫu vẽ đồ thị (Slash + NL) + 6 Rào chắn (FPT MA20, chart BTC, giá vàng, tâm sự ẩn dụ, STOP)',
+      mode: 'DAY34_PLOT_ROUTER_GUARDS',
+      output: [
+        `posOk=${posOk} (modes=${[m1?.mode, m2?.mode, m3?.mode, m4?.mode, m5?.mode].join(',')})`,
+        `guardsOk=${guardsOk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Nhận diện chuẩn 5/5 lệnh vẽ đồ thị (Hàm số/Ném xiên/SHM/Sóng dừng) và miễn nhiễm 6/6 rào chắn Biểu đồ Tài chính Ngày 24, ẩn dụ tâm sự & STOP_SIGNAL'
+        : 'Thất bại: Sai định tuyến đồ thị hoặc bị xung đột với Biểu đồ Tài chính/tâm sự ẩn dụ',
+    });
+  }
+
+  // TEST 175: Test_Day34_CompactPlotMetadata_KaTeX_And_ContextCap
+  {
+    const plotMatch = plotRouterSvc.analyzePhysicsPlotIntent('/plot projectile v0=25 angle=45 h0=2 g=9.81');
+    const cleanSpec = plotMatch ? plotterSvc.sanitizePlotSpecForStorage(plotMatch.spec) : null;
+    const specBytes = cleanSpec ? JSON.stringify(cleanSpec).length : 99999;
+    const compactSpecOk =
+      Boolean(cleanSpec) &&
+      specBytes <= 1500 &&
+      !('points' in cleanSpec) &&
+      !('segments' in cleanSpec);
+
+    const tagLen = plotMatch ? plotMatch.contextTag.length : 99999;
+    const tagBounded =
+      Boolean(plotMatch) &&
+      plotMatch.contextTag.startsWith('[PHYSICS_PLOT_SPEC:') &&
+      tagLen <= 900;
+
+    const composed = plotMatch
+      ? aiService.composeBoundedPhase2Context(
+          [
+            { priority: 'CRITICAL_LOCAL_COMPUTE', content: plotMatch.contextTag },
+            { priority: 'PRIMARY_EVIDENCE', content: '[WEB_RESEARCH: ' + 'nguồn tham khảo '.repeat(350) + ']' },
+            { priority: 'VERIFICATION_DIRECTIVE', content: '[FACT_GUARD: Giữ đúng thông số đồ thị.]' },
+            { priority: 'PERSONAL_MEMORY', content: '[KNOWLEDGE_GRAPH_FOCUS: ' + 'vật lý đồ thị '.repeat(220) + ']' },
+          ],
+          4800
+        )
+      : '';
+    const compoundCapOk =
+      composed.length <= 4800 &&
+      composed.includes('[PHYSICS_PLOT_SPEC:');
+
+    const verifyReport = plotMatch
+      ? factSvcDay33.verifyAssistantResponse({
+          scope: 'SCIENCE',
+          userMessage: '/plot projectile v0=25 angle=45 h0=2 g=9.81',
+          assistantText: 'Quỹ đạo parabol có độ cao cực đại 17.93 m và tầm xa 65.65 m.',
+          evidenceText: plotMatch.contextTag,
+          sources: [plotMatch.evidenceSource],
+          basisHint: 'LOCAL_COMPUTE',
+        })
+      : null;
+
+    const tier1Ok =
+      Boolean(verifyReport) &&
+      plotMatch.evidenceSource.category === 'LOCAL_PLOTTER_ENGINE' &&
+      verifyReport.level === 'VERIFIED_HIGH' &&
+      verifyReport.basis === 'LOCAL_COMPUTE' &&
+      verifyReport.score >= 95 &&
+      verifyReport.sources.some((s) => s.tier === 'LOCAL_ENGINE' && s.domain === 'local:physics-plotter');
+
+    const katexRes = cleanSpec ? mathLatexSvc.renderMathToHtml(cleanSpec.latexEquation, true) : { ok: false, html: '' };
+    const katexOk =
+      katexRes.ok &&
+      katexRes.html.includes('katex') &&
+      !katexRes.html.includes('katex-error');
+
+    const passed = compactSpecOk && tagBounded && compoundCapOk && tier1Ok && katexOk;
+    results.push({
+      name: 'Test_Day34_CompactPlotMetadata_KaTeX_And_ContextCap',
+      input: 'PhysicsPlotSpec <= 1500B + [PHYSICS_PLOT_SPEC] <= 900c + Compound Cap <= 4800c + Tier 1 LOCAL_PLOTTER_ENGINE + KaTeX render',
+      mode: 'DAY34_METADATA_KATEX_CAP',
+      output: [
+        `specBytes=${specBytes}/1500`,
+        `tagLen=${tagLen}/900`,
+        `compoundLen=${composed.length}/4800`,
+        `verify=${verifyReport ? `${verifyReport.level}(${verifyReport.score})` : 'null'}`,
+        `katexOk=${katexOk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Spec gọn ${specBytes}/1500B (0 mảng điểm), thẻ ${tagLen}/900c giữ trần Compound Cap ${composed.length}/4800c, đạt Tier 1 LOCAL_PLOTTER_ENGINE (${verifyReport.score}/100) & render KaTeX 0 lỗi`
+        : 'Thất bại: Tràn giới hạn dung lượng metadata/context tag, lỗi Tier 1 FactVerification hoặc lỗi render KaTeX',
+    });
+  }
+
+  // TEST 176: Test_Day34_Architecture_Locks_PromptBudget_And_Regression
+  {
+    const prevAll171Passed = results.slice(0, 171).every((r) => r.passed);
+    const prevAllPassed = results.every((r) => r.passed);
+
+    const words = (aiService.SYSTEM_INSTRUCTION || '').trim().split(/\s+/).filter(Boolean);
+    const promptUnder450 = words.length > 0 && words.length < 450;
+
+    const immutableKeys = backupService.IMMUTABLE_STORAGE_KEYS || [];
+    const exact5Keys =
+      immutableKeys.length === 5 &&
+      ['CHAT_SESSIONS_V2', 'USER_MEMORY_PROFILE_V1', 'TOMORROW_THEME_MODE', 'TOMORROW_QUOTA_STATS_V1', 'TOMORROW_NOTEBOOKS_V1'].every(
+        (k) => immutableKeys.includes(k)
+      );
+
+    const apiFiles = fs
+      .readdirSync(path.join(__dirname, 'api'))
+      .filter((f) => f.endsWith('.js') && !f.startsWith('_'))
+      .sort();
+    const zeroNewApiSlots =
+      apiFiles.length === 5 &&
+      apiFiles.includes('proxy.js') &&
+      apiFiles.includes('search.js') &&
+      apiFiles.includes('news.js') &&
+      apiFiles.includes('market.js') &&
+      apiFiles.includes('research.js');
+
+    const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
+    const chatBubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
+    const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
+
+    const day34UiWired =
+      appSource.includes('Online • v4.30') &&
+      appSource.includes('PhysicsPlotStudioModal') &&
+      chatBubbleSource.includes('PhysicsPlotCard') &&
+      paletteSource.includes('act-physics-plot-studio') &&
+      !paletteSource.includes('API hôm nay:') &&
+      fs.existsSync(path.join(__dirname, 'services/physicsPlotterService.ts')) &&
+      fs.existsSync(path.join(__dirname, 'services/physicsPlotRouter.ts')) &&
+      fs.existsSync(path.join(__dirname, 'components/PhysicsPlotCard.tsx')) &&
+      fs.existsSync(path.join(__dirname, 'components/PhysicsPlotStudioModal.tsx'));
+
+    const passed = prevAll171Passed && prevAllPassed && promptUnder450 && exact5Keys && zeroNewApiSlots && day34UiWired;
+    results.push({
+      name: 'Test_Day34_Architecture_Locks_PromptBudget_And_Regression',
+      input: 'Regression 171/171 + SYSTEM_INSTRUCTION < 450w + 5 AsyncStorage keys + 0 new ./api/ endpoints + Online • v4.30 & Interactive Plotter UI',
+      mode: 'DAY34_ARCHITECTURE_LOCKS',
+      output: [
+        `prev171=${prevAll171Passed}`,
+        `SYSTEM_INSTRUCTION=${words.length}w (<450)`,
+        `exact5Keys=${exact5Keys}`,
+        `apiSlots=${apiFiles.length}/12`,
+        `day34UiWired=${day34UiWired}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Hồi quy 171/171 PASS, SYSTEM_INSTRUCTION=${words.length} từ (< 450), đúng 5 khóa AsyncStorage bất biến, 0 endpoint mới trong ./api/ (${apiFiles.length}/12), Online • v4.30 & Interactive Plotter Studio sạch chuẩn DESIGN.md`
+        : 'Thất bại: Lỗi hồi quy hoặc vi phạm khóa kiến trúc Ngày 34 (v4.30)',
+    });
+  }
+
 // ==================== BÁO CÁO BẢNG TỔNG KẾT VÀ GHI FILE JSON ====================
-console.log(`\n📊 BẢNG ĐIỂM KIỂM THỬ ${results.length} SCENARIOS (TOMORROW V4.29 — ONLINE • V4.29 — PHASE 3 STEM LAB: PHYSICS & MECHANICS SOLVER):`);
+console.log(`\n📊 BẢNG ĐIỂM KIỂM THỬ ${results.length} SCENARIOS (TOMORROW V4.30 — ONLINE • V4.30 — PHASE 3 STEM LAB: INTERACTIVE PHYSICS & FUNCTION PLOTTER):`);
 console.log('-'.repeat(75));
 results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
@@ -10762,10 +11128,20 @@ console.log('='.repeat(75));
 
 console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 33 (PHASE 3 STEM LAB: PHYSICS & MECHANICS SOLVER — V4.29):');
 console.log('='.repeat(75));
-const day33Results = results.slice(166);
+const day33Results = results.slice(166, 171);
 day33Results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
   console.log(`${icon} [DAY33  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
+  console.log(`   Chi tiết: ${r.details}`);
+});
+console.log('='.repeat(75));
+
+console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 34 (PHASE 3 STEM LAB: INTERACTIVE PHYSICS PLOTTER — V4.30):');
+console.log('='.repeat(75));
+const day34Results = results.slice(171);
+day34Results.forEach((r, idx) => {
+  const icon = r.passed ? '✅' : '❌';
+  console.log(`${icon} [DAY34  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
   console.log(`   Chi tiết: ${r.details}`);
 });
 console.log('='.repeat(75));
@@ -10779,9 +11155,9 @@ console.log('='.repeat(75));
 
 // Ghi file training_results.json
 const reportData = {
-  version: 'v4.29',
+  version: 'v4.30',
   timestamp: new Date().toISOString(),
-  architecture: 'Tomorrow v4.29 — Day 33 Phase 3 STEM Lab (SI Unit Converter with Dimensional Guard, Classical Mechanics Solvers: SUVAT/Projectile/2D Forces/Inclined Plane/Torque/Work-Energy, SymPy WASM Cross-Check, KaTeX Result Card, Tier-1 FactVerification & Cmd+K Physics Lab Modal)',
+  architecture: 'Tomorrow v4.30 — Day 34 Phase 3 STEM Lab (Zero-Eval Recursive Descent Math Parser, Interactive 60fps SVG Plotter for Functions/Projectile/SHM/Waves, Day 33 plotSeed Handoff, KaTeX Pro Integration, Tier-1 LOCAL_PLOTTER_ENGINE & Cmd+K Physics Plot Studio Modal)',
   totalScore,
   maxScore,
   allPassed,
@@ -10808,6 +11184,7 @@ const reportData = {
   day31Scenarios: day31Results,
   day32Scenarios: day32Results,
   day33Scenarios: day33Results,
+  day34Scenarios: day34Results,
   liveEvaluations: liveEvaluations.length > 0 ? liveEvaluations : undefined,
 };
 

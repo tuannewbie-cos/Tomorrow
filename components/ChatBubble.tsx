@@ -20,9 +20,11 @@ import { RedTeamStrategyCard } from './RedTeamStrategyCard';
 import { PiiShieldNotice } from './PiiShieldNotice';
 import { PyodideResultCard } from './PyodideResultCard';
 import { PhysicsResultCard } from './PhysicsResultCard';
+import { PhysicsPlotCard } from './PhysicsPlotCard';
 import type { MorningBriefingPayload } from '../services/morningBriefingService';
 import type { ChartRange, MarketChartHudPayload } from '../services/technicalIndicatorService';
 import type { RedTeamMessageMeta } from '../services/redTeamStrategyService';
+import type { PhysicsPlotSpec } from '../services/physicsPlotterService';
 export {
   formatCodeForDisplay,
   normalizeMarkdownFences,
@@ -55,6 +57,7 @@ interface ChatBubbleProps {
   onTightenRedTeamKillCriteria?: (meta: RedTeamMessageMeta) => void;
   onReverseRedTeam?: (meta: RedTeamMessageMeta) => void;
   onOpenPrivacyCache?: () => void;
+  onOpenPlotStudio?: (spec: PhysicsPlotSpec) => void;
 }
 
 const QUANT_CALCULATOR_LABELS: Record<string, string> = {
@@ -91,6 +94,7 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
   onTightenRedTeamKillCriteria,
   onReverseRedTeam,
   onOpenPrivacyCache,
+  onOpenPlotStudio,
 }) => {
   const { width } = useWindowDimensions();
   const isDesktop = propIsDesktop ?? width >= 768;
@@ -423,6 +427,17 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
         />
       ) : null}
 
+      {/* Thẻ Đồ thị Vật lý & Hàm số Tương tác SVG đơn sắc Ember (Ngày 34 — chỉ hiện khi có physicsPlotMeta) */}
+      {isAI && message.physicsPlotMeta ? (
+        <PhysicsPlotCard
+          spec={message.physicsPlotMeta}
+          theme={theme}
+          compact={compact}
+          isDesktop={isDesktop}
+          onOpenStudio={onOpenPlotStudio}
+        />
+      ) : null}
+
       {/* Thanh thông báo ẩn danh PII siêu mảnh đơn sắc Ember (Ngày 29 — chỉ hiện khi lượt chat có ẩn danh PII) */}
       {message.piiShield && message.piiShield.totalMasked > 0 ? (
         <PiiShieldNotice
@@ -512,6 +527,7 @@ export const ChatBubble = React.memo(ChatBubbleBase, (prevProps, nextProps) => {
     prevProps.message.piiShield === nextProps.message.piiShield &&
     prevProps.message.pyodideResult === nextProps.message.pyodideResult &&
     prevProps.message.physicsMeta === nextProps.message.physicsMeta &&
+    prevProps.message.physicsPlotMeta === nextProps.message.physicsPlotMeta &&
     prevProps.forceExpandFactCheck === nextProps.forceExpandFactCheck &&
     prevProps.isRefreshingBriefing === nextProps.isRefreshingBriefing &&
     prevProps.isUpdatingChart === nextProps.isUpdatingChart &&

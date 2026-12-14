@@ -91,7 +91,7 @@ const EMOTIONAL_IDIOM_GUARD =
 const FINANCE_EXCLUSION_GUARD =
   /(?:\b(?:lãi\s+kép|lai\s+kep|lãi\s+suất|lai\s+suat|trả\s+góp|tra\s+gop|vay\s+vốn|vay\s+von|bctc|báo\s+cáo\s+tài\s+chính|bao\s+cao\s+tai\s+chinh|chi\s+tiêu|chi\s+tieu|ngân\s+sách|ngan\s+sach|hạn\s+mức|han\s+muc|cổ\s+phiếu|co\s+phieu|chứng\s+khoán|chung\s+khoan|dca|npv|irr|dcf|wacc|p\/e|p\/b|roe|roa|vnd|usd\/vnd|btc|eth|vn-?index)\b|\d+\s*(?:tr|triệu|trieu|tỷ|ty\s+đồng|củ)\b)/i;
 
-const OTHER_SLASH_COMMAND_GUARD = /^\s*\/(?:py|sympy|solve|redteam|chart|briefing|news|market)\b/i;
+const OTHER_SLASH_COMMAND_GUARD = /^\s*\/(?:py|sympy|solve|redteam|chart|briefing|news|market|plot|graph)\b/i;
 
 function stripDiacriticsLower(text: string): string {
   return (text || '')

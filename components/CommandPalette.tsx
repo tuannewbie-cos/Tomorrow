@@ -89,6 +89,7 @@ export interface CommandPaletteProps {
   onOpenPyodideLab?: () => void;
   onOpenMathLatexStudio?: () => void;
   onOpenPhysicsLab?: () => void;
+  onOpenPhysicsPlotStudio?: () => void;
   isSplitPanes?: boolean;
   theme: ThemeColors;
   themeMode: ThemeMode;
@@ -133,6 +134,7 @@ export interface PaletteItem {
     | 'pyodide_lab'
     | 'math_latex_studio'
     | 'physics_lab'
+    | 'physics_plot_studio'
     | 'recall_turn';
   sessionId?: string;
   notebookId?: string;
@@ -226,6 +228,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onOpenPyodideLab,
   onOpenMathLatexStudio,
   onOpenPhysicsLab,
+  onOpenPhysicsPlotStudio,
   isSplitPanes = false,
   theme,
   themeMode,
@@ -624,8 +627,21 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           onOpenPhysicsLab?.();
         },
       },
+      {
+        id: 'act-physics-plot-studio',
+        type: 'action',
+        title: '📈 Đồ thị Vật lý & Hàm số Tương tác (Hàm số • Ném xiên • Dao động • Sóng)',
+        subtitle: 'Vẽ đồ thị SVG 60fps 0-token: hàm số, quỹ đạo ném xiên, dao động điều hòa & sóng cơ',
+        badge: 'Plot SVG',
+        iconType: 'physics_plot_studio',
+        group: 'stem_lab',
+        action: () => {
+          onClose();
+          onOpenPhysicsPlotStudio?.();
+        },
+      },
     ],
-    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onOpenKnowledgeGraph, onOpenRedTeam, onOpenPrivacyCache, onOpenPhase2Audit, onOpenPyodideLab, onOpenMathLatexStudio, onOpenPhysicsLab, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
+    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onOpenKnowledgeGraph, onOpenRedTeam, onOpenPrivacyCache, onOpenPhase2Audit, onOpenPyodideLab, onOpenMathLatexStudio, onOpenPhysicsLab, onOpenPhysicsPlotStudio, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
   );
 
   // Nhóm Các Phiên Gần Đây (hiển thị khi chưa tìm kiếm)
@@ -1019,6 +1035,33 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       }
     }
 
+    if (
+      'đồ thị vật lý hàm số tương tác quỹ đạo ném xiên dao động sóng svg plot graph stem'.includes(q) ||
+      'đồ thị'.includes(q) ||
+      'do thi'.includes(q) ||
+      'plot'.includes(q) ||
+      'graph'.includes(q) ||
+      'hàm số'.includes(q) ||
+      'ham so'.includes(q) ||
+      'quỹ đạo'.includes(q) ||
+      'quy dao'.includes(q) ||
+      'ném xiên'.includes(q) ||
+      'nem xien'.includes(q) ||
+      'dao động'.includes(q) ||
+      'dao dong'.includes(q) ||
+      'sóng'.includes(q) ||
+      'song'.includes(q) ||
+      'svg'.includes(q) ||
+      'vật lý'.includes(q) ||
+      'vat ly'.includes(q) ||
+      'stem'.includes(q)
+    ) {
+      const plotAction = quickActions.find((a) => a.id === 'act-physics-plot-studio');
+      if (plotAction && !matchedActions.includes(plotAction)) {
+        matchedActions.push(plotAction);
+      }
+    }
+
     const matchedSessions: PaletteItem[] = [];
 
     for (const sess of sessions) {
@@ -1228,6 +1271,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         return <Sigma size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'physics_lab':
         return <Atom size={16} color={isSelected ? activeColor : theme.textPrimary} />;
+      case 'physics_plot_studio':
+        return <Activity size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'recall_turn':
         return <Clock size={15} color={isSelected ? activeColor : theme.textSecondary} />;
       case 'session':

@@ -73,6 +73,8 @@ import { Phase2AuditModal } from './components/Phase2AuditModal';
 import { PyodideLabModal } from './components/PyodideLabModal';
 import { MathLatexStudioModal } from './components/MathLatexStudioModal';
 import { PhysicsLabModal } from './components/PhysicsLabModal';
+import { PhysicsPlotStudioModal } from './components/PhysicsPlotStudioModal';
+import type { PhysicsPlotSpec } from './services/physicsPlotterService';
 import type { PiiPrivacySettings } from './services/piiMaskerService';
 import {
   detectRedTeamIntent,
@@ -212,6 +214,7 @@ interface ChatPaneViewProps {
   onTightenRedTeamKillCriteria?: (paneId: string, meta: RedTeamMessageMeta) => void;
   onReverseRedTeam?: (paneId: string, meta: RedTeamMessageMeta) => void;
   onOpenPrivacyCache?: () => void;
+  onOpenPlotStudio?: (spec: PhysicsPlotSpec) => void;
   onScroll: (e: any) => void;
   onScrollDownPress: () => void;
   setFlatListRef: (r: FlatList<ChatMessage> | null) => void;
@@ -256,6 +259,7 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
   onTightenRedTeamKillCriteria,
   onReverseRedTeam,
   onOpenPrivacyCache,
+  onOpenPlotStudio,
   statusText,
   isDropdownOpen,
   showScrollDown,
@@ -810,6 +814,7 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
                       : undefined
                   }
                   onOpenPrivacyCache={onOpenPrivacyCache}
+                  onOpenPlotStudio={onOpenPlotStudio}
                 />
               )}
               style={styles.flatListStyle}
@@ -940,6 +945,8 @@ export default function App() {
   const [isPyodideLabModalOpen, setIsPyodideLabModalOpen] = useState<boolean>(false);
   const [isMathLatexStudioOpen, setIsMathLatexStudioOpen] = useState<boolean>(false);
   const [isPhysicsLabOpen, setIsPhysicsLabOpen] = useState<boolean>(false);
+  const [isPhysicsPlotStudioOpen, setIsPhysicsPlotStudioOpen] = useState<boolean>(false);
+  const [plotStudioInitialSpec, setPlotStudioInitialSpec] = useState<PhysicsPlotSpec | null>(null);
   const [isBackupRestoreOpen, setIsBackupRestoreOpen] = useState<boolean>(false);
   const [expandedFactCheckMsgId, setExpandedFactCheckMsgId] = useState<string | null>(null);
 
@@ -2365,6 +2372,7 @@ export default function App() {
           redTeamMeta: index === 0 ? aiResponse.redTeamMeta : undefined,
           pyodideResult: index === 0 ? aiResponse.pyodideResult : undefined,
           physicsMeta: index === 0 ? aiResponse.physicsMeta : undefined,
+          physicsPlotMeta: index === 0 ? aiResponse.physicsPlotMeta : undefined,
           factVerification: isLastReply ? aiResponse.factVerification : undefined,
           piiShield: isLastReply ? aiResponse.piiShield : undefined,
         };
@@ -3343,7 +3351,7 @@ export default function App() {
               <Text style={[styles.headerTitle, { color: themeMode === 'dark' ? '#FFFFFF' : '#09090B' }]}>Tomorrow</Text>
               <View style={[styles.liveBadge, { backgroundColor: theme.liveBadgeBg }]}>
                 <Dot size={18} color={theme.liveBadgeText} />
-                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.29</Text>
+                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.30</Text>
               </View>
             </View>
           </View>
@@ -3582,6 +3590,10 @@ export default function App() {
                       )
                     }
                     onOpenPrivacyCache={() => setIsPrivacyCacheModalOpen(true)}
+                    onOpenPlotStudio={(spec) => {
+                      setPlotStudioInitialSpec(spec);
+                      setIsPhysicsPlotStudioOpen(true);
+                    }}
                     statusText={statusText}
                     isDropdownOpen={openDropdownPaneId === pane.id}
                     showScrollDown={!!scrollDownByPane[pane.id]}
@@ -3669,6 +3681,10 @@ export default function App() {
           onOpenPyodideLab={() => setIsPyodideLabModalOpen(true)}
           onOpenMathLatexStudio={() => setIsMathLatexStudioOpen(true)}
           onOpenPhysicsLab={() => setIsPhysicsLabOpen(true)}
+          onOpenPhysicsPlotStudio={() => {
+            setPlotStudioInitialSpec(null);
+            setIsPhysicsPlotStudioOpen(true);
+          }}
           onTriggerFactCheck={() => {
             setIsCommandPaletteOpen(false);
             const targetId = activePaneIdRef.current || panesRef.current[0]?.id || 'pane-1';
@@ -3912,6 +3928,24 @@ export default function App() {
           onClose={() => setIsPhysicsLabOpen(false)}
           theme={theme}
           themeMode={themeMode}
+          onSendToChat={(promptText) => {
+            handleSendMessageInPane(
+              activePaneIdRef.current,
+              promptText,
+              undefined,
+              undefined,
+              false
+            );
+          }}
+        />
+
+        {/* Modal Studio Đồ thị Vật lý & Hàm số SVG 0-Token (Ngày 34) */}
+        <PhysicsPlotStudioModal
+          visible={isPhysicsPlotStudioOpen}
+          onClose={() => setIsPhysicsPlotStudioOpen(false)}
+          theme={theme}
+          themeMode={themeMode}
+          initialSpec={plotStudioInitialSpec}
           onSendToChat={(promptText) => {
             handleSendMessageInPane(
               activePaneIdRef.current,

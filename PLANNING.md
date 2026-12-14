@@ -1,5 +1,5 @@
 # TOMORROW (PROTO-JARVIS) — 90-DAY EXECUTION ROADMAP & STATUS TRACKER
-> **File quy chuẩn:** `PLANNING.md` | **Phiên bản hiện tại:** `v4.29` | **Trạng thái:** 🚀 ĐANG TRIỂN KHAI GIAI ĐOẠN 3: PHÒNG LAB STEM (Đã hoàn thành Ngày 31 Pyodide WASM `v4.27`, Ngày 32 KaTeX Pro Renderer `v4.28` & Ngày 33 Physics & Mechanics Solver `Online • v4.29` — 171/171 test PASS)
+> **File quy chuẩn:** `PLANNING.md` | **Phiên bản hiện tại:** `v4.30` | **Trạng thái:** 🚀 ĐANG TRIỂN KHAI GIAI ĐOẠN 3: PHÒNG LAB STEM (Đã hoàn thành Ngày 31 Pyodide WASM `v4.27`, Ngày 32 KaTeX Pro Renderer `v4.28`, Ngày 33 Physics & Mechanics Solver `v4.29` & Ngày 34 Interactive Physics Plotter `Online • v4.30` — 176/176 test PASS)
 
 Tài liệu này theo dõi toàn bộ tiến trình phát triển 90 ngày của dự án **Tomorrow (Proto-Jarvis)**, bảo đảm mọi phiên làm việc duy trì tính nhất quán kiến trúc, không suy giảm hiệu năng và bám sát lộ trình từ Core Chatbot đến Trợ lý Cá nhân AI Đa phương tiện thế hệ mới.
 
@@ -19,7 +19,7 @@ Tài liệu này theo dõi toàn bộ tiến trình phát triển 90 ngày của
 | :--- | :--- | :--- | :--- |
 | **Phase 1** | **Core Foundation, 3-Layer Reflex, Quota Shield & Vision Lab** | Ngày 1 – 15 | ✅ HOÀN THÀNH 100% (Mốc `Online • v4.11`) |
 | **Phase 2** | **Tin tức Thực & Tài chính Định lượng (Finance & Intel)** | Ngày 16 – 30 | ✅ HOÀN THÀNH 100% (Mốc `Online • v4.26` — Audit 100/100) |
-| **Phase 3** | **Phòng Lab STEM, Voice HUD & Đa phương tiện Chuyên sâu** | Ngày 31 – 45 | 🔄 Đang triển khai (Hoàn thành Ngày 31–33: Pyodide WASM, KaTeX Pro & Physics/Mechanics Solver — `Online • v4.29`, 171/171 PASS) |
+| **Phase 3** | **Phòng Lab STEM, Voice HUD & Đa phương tiện Chuyên sâu** | Ngày 31 – 45 | 🔄 Đang triển khai (Hoàn thành Ngày 31–34: Pyodide WASM, KaTeX Pro, Physics/Mechanics Solver & Interactive SVG Plotter — `Online • v4.30`, 176/176 PASS) |
 | **Phase 4** | **Camera MediaPipe Nội bộ (100% Private RAM)** | Ngày 46 – 60 | ⚪ Chưa bắt đầu |
 | **Phase 5** | **Autonomous Local Memory & Knowledge Synthesis** | Ngày 61 – 75 | ⚪ Chưa bắt đầu |
 | **Phase 6** | **Multi-Provider Gateway & Desktop Native Matrix** | Ngày 76 – 90 | ⚪ Đã khởi tạo cổng nền tảng `types/providers.ts` |
@@ -604,6 +604,20 @@ Tài liệu này theo dõi toàn bộ tiến trình phát triển 90 ngày của
     + `PhysicsLabModal` 5 tab 0-token (`Đổi đơn vị SI`, `Chuyển động`, `Lực & MP nghiêng`, `Momen xoắn`, `Năng lượng`) có `Nạp mẫu nhanh`, `▶ Kiểm chứng SymPy (WASM)` và `Gửi vào khung chat ↗`, mở qua đúng 1 lệnh `⚙️ Bộ giải Vật lý & Cơ học (SI • Chuyển động • Lực • Momen • Năng lượng)` (`act-physics-lab`) trong nhóm `PHÒNG LAB STEM` của `Cmd + K` (KHÔNG Footer, giữ sạch 100% Header/Welcome/PromptBox chuẩn `DESIGN.md`).
   - **Kết quả Kiểm chứng Giai đoạn 3 — Ngày 33:** **171/171 test PASS (1710/1710 điểm)** (166 hồi quy Ngày 8–32 + 5 kịch bản Ngày 33), `SYSTEM_INSTRUCTION = 440` từ (`< 450`), giữ nguyên **5 khóa `AsyncStorage`** bất biến và **0 endpoint mới trong `./api/`** (`5/12` Vercel slots), Header **`Online • v4.29`**.
 
+- [x] **Ngày 34 (`stem/physics-interactive-plotter` — Phiên bản `Online • v4.30` — GIAI ĐOẠN 3: PHÒNG LAB STEM):**
+  - **Bộ Parser Toán An toàn 0-`eval` & Động cơ Đồ thị Vật lý SVG Cục bộ (`services/physicsPlotterService.ts`, `< 3ms`, 0 token AI):**
+    + Tokenizer + Recursive Descent Parser thuần TypeScript không dùng `eval`/`new Function`, hỗ trợ nhân ngầm (`2x`, `3sin(x)`, `(x+1)(x-1)`, `2pi`), lũy thừa kết hợp phải, dấu âm một ngôi (`-x^2`), 16 hàm toán học an toàn, hằng số `pi`/`π`/`e` và khóa bảo mật chặn 100% payload nguy hiểm (`process`, `window`, `constructor`, `__proto__`, `eval`).
+    + Kiểu dữ liệu `PhysicsPlotSpec` siêu gọn (`<= 1500` byte trong `CHAT_SESSIONS_V2`, tuyệt đối không lưu mảng điểm lấy mẫu).
+    + 4 bộ lấy mẫu & phân tích đặc trưng: **Hàm số 1 biến** (tối đa 3 đường, tách nhánh tiệm cận đứng thông minh trên `1/x` / `tan(x)`, tự tìm nghiệm bisection 12 bước, cực trị, giao điểm Oy), **Quỹ đạo Ném xiên / Ném ngang** (liên thông 1-1 `buildPlotSpecFromPhysicsSeed` từ `plotSeed` Ngày 33, điểm đỉnh/chạm đất, tùy chọn quỹ đạo tối ưu $45^\circ$), **Dao động điều hòa & tắt dần SHM** (`evaluateShmAtTime` tính $x, v, a$ & tỷ lệ Động/Thế năng), và **Sóng cơ** (Sóng truyền & Sóng dừng giao thoa đánh dấu Nút/Bụng sóng).
+    + Bộ dựng hình `buildSvgPlotGeometry` chống `NaN`/`Infinity` (kể cả hàm hằng phẳng $y = 5$) & bộ xuất tệp `.SVG` độc lập `buildStandaloneSvgMarkup`.
+  - **Bộ Định tuyến Ý định Vẽ Đồ thị & Liên thông 2 chiều với Ngày 33 (`services/physicsPlotRouter.ts`, `services/aiService.ts`, `services/factVerificationService.ts`):**
+    + Hỗ trợ lệnh `/plot`, `/graph` và câu hỏi tự nhiên tiếng Việt/Anh cho 4 chế độ; rào chắn chống xung đột tuyệt đối với `STOP_SIGNAL`, `PING`, tâm sự ẩn dụ (*"cuộc đời lên xuống như đồ thị hình sin"*, *"sóng gió"*), Biểu đồ Tài chính Ngày 24 (`FPT`, `BTC`, `giá vàng`, `MA20`, `RSI`) và `/py`/`/solve`/`/unit`/`/physics`.
+    + Liên thông tự động 2 chiều với Ngày 33: giải bài toán Ném xiên tự sinh kèm `physicsPlotMeta` ngay bên dưới `PhysicsResultCard`; giữ nguyên nạp lười Pyodide (0 MB RAM), bơm `[PHYSICS_PLOT_SPEC: ...]` (`<= 900` ký tự, tầng `CRITICAL_LOCAL_COMPUTE` trong Compound Context Cap `<= 4800`, giữ `SYSTEM_INSTRUCTION = 440` từ `< 450`), đăng ký nguồn Tier 1 (`LOCAL_PLOTTER_ENGINE` / `local:physics-plotter`, `trustScore: 98`) trong `factVerificationService` và không bật nhầm Web Search.
+  - **Thẻ Đồ thị Tương tác SVG 60fps & Studio 0-Token trong `Cmd + K` (`components/PhysicsPlotCard.tsx`, `components/PhysicsPlotStudioModal.tsx`, `components/ChatBubble.tsx`, `components/CommandPalette.tsx`, `types/chat.ts`, `App.tsx`):**
+    + `PhysicsPlotCard` Ember Monochrome `DESIGN.md` (`INTERACTIVE PLOTTER • SVG`, phương trình KaTeX `<MathFormulaView />`, crosshair 60fps, thanh trượt 0-token thay đổi tham số trực tiếp, mô phỏng bay/pha/sóng dùng `requestAnimationFrame` có `cancelAnimationFrame` sạch sẽ, nút `Đặt lại • Xuất .SVG • Mở Studio ↗`).
+    + `PhysicsPlotStudioModal` 4 tab 0-token (`Hàm số`, `Ném xiên`, `Dao động (SHM)`, `Sóng cơ`) kèm mẫu nhanh, xem trước trực tiếp `<PhysicsPlotCard />`, `Xuất ảnh .SVG` và `Chèn vào khung chat ↗`, mở qua đúng 1 lệnh `📈 Đồ thị Vật lý & Hàm số Tương tác (Hàm số • Ném xiên • Dao động • Sóng)` (`act-physics-plot-studio`) trong nhóm `PHÒNG LAB STEM` của `Cmd + K` (KHÔNG Footer, giữ sạch 100% Header/Welcome/PromptBox).
+  - **Kết quả Kiểm chứng Giai đoạn 3 — Ngày 34:** **176/176 test PASS (1760/1760 điểm)** (171 hồi quy Ngày 8–33 + 5 kịch bản Ngày 34), `SYSTEM_INSTRUCTION = 440` từ (`< 450`), giữ nguyên **5 khóa `AsyncStorage`** bất biến và **0 endpoint mới trong `./api/`** (`5/12` Vercel slots), Header **`Online • v4.30`**.
+
 ### GIAI ĐOẠN 3: VOICE HUD & VOICEPRINT AUDIO INTERFACE (NGÀY 31 – 45)
 - [ ] **Realtime Waveform Visualizer:** Hiển thị HUD sóng âm dạng Jarvis động trên Header/Footer khi kích hoạt Micro.
 - [ ] **Audio Streaming & Whisper/Gemini Audio:** Chuyển đổi giọng nói thành văn bản cực nhanh (Sub-500ms latency).
@@ -648,7 +662,7 @@ Mỗi bước cập nhật tính năng mới phải tuân thủ nghiêm ngặt 3
    ```bash
    node train_simulator.js
    ```
-   *Yêu cầu bắt buộc: 171/171 kịch bản phải PASS (1710/1710 điểm) trước khi tạo commit.*
+   *Yêu cầu bắt buộc: 176/176 kịch bản phải PASS (1760/1760 điểm) trước khi tạo commit.*
 3. **Tăng Version Header & Deploy Production:**
    - Cập nhật số phiên bản trên `App.tsx` (VD: `Online • v4.7.7`).
    - Kiểm tra `.gitignore` đảm bảo không sót `.env` hoặc file nhạy cảm.
