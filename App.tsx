@@ -74,6 +74,7 @@ import { PyodideLabModal } from './components/PyodideLabModal';
 import { MathLatexStudioModal } from './components/MathLatexStudioModal';
 import { PhysicsLabModal } from './components/PhysicsLabModal';
 import { PhysicsPlotStudioModal } from './components/PhysicsPlotStudioModal';
+import { ChemistryLabModal } from './components/ChemistryLabModal';
 import type { PhysicsPlotSpec } from './services/physicsPlotterService';
 import type { PiiPrivacySettings } from './services/piiMaskerService';
 import {
@@ -946,6 +947,7 @@ export default function App() {
   const [isMathLatexStudioOpen, setIsMathLatexStudioOpen] = useState<boolean>(false);
   const [isPhysicsLabOpen, setIsPhysicsLabOpen] = useState<boolean>(false);
   const [isPhysicsPlotStudioOpen, setIsPhysicsPlotStudioOpen] = useState<boolean>(false);
+  const [isChemistryLabOpen, setIsChemistryLabOpen] = useState<boolean>(false);
   const [plotStudioInitialSpec, setPlotStudioInitialSpec] = useState<PhysicsPlotSpec | null>(null);
   const [isBackupRestoreOpen, setIsBackupRestoreOpen] = useState<boolean>(false);
   const [expandedFactCheckMsgId, setExpandedFactCheckMsgId] = useState<string | null>(null);
@@ -2373,6 +2375,7 @@ export default function App() {
           pyodideResult: index === 0 ? aiResponse.pyodideResult : undefined,
           physicsMeta: index === 0 ? aiResponse.physicsMeta : undefined,
           physicsPlotMeta: index === 0 ? aiResponse.physicsPlotMeta : undefined,
+          chemistryResult: index === 0 ? aiResponse.chemistryResult : undefined,
           factVerification: isLastReply ? aiResponse.factVerification : undefined,
           piiShield: isLastReply ? aiResponse.piiShield : undefined,
         };
@@ -3351,7 +3354,7 @@ export default function App() {
               <Text style={[styles.headerTitle, { color: themeMode === 'dark' ? '#FFFFFF' : '#09090B' }]}>Tomorrow</Text>
               <View style={[styles.liveBadge, { backgroundColor: theme.liveBadgeBg }]}>
                 <Dot size={18} color={theme.liveBadgeText} />
-                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.30</Text>
+                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.31</Text>
               </View>
             </View>
           </View>
@@ -3685,6 +3688,7 @@ export default function App() {
             setPlotStudioInitialSpec(null);
             setIsPhysicsPlotStudioOpen(true);
           }}
+          onOpenChemistryLab={() => setIsChemistryLabOpen(true)}
           onTriggerFactCheck={() => {
             setIsCommandPaletteOpen(false);
             const targetId = activePaneIdRef.current || panesRef.current[0]?.id || 'pane-1';
@@ -3946,6 +3950,23 @@ export default function App() {
           theme={theme}
           themeMode={themeMode}
           initialSpec={plotStudioInitialSpec}
+          onSendToChat={(promptText) => {
+            handleSendMessageInPane(
+              activePaneIdRef.current,
+              promptText,
+              undefined,
+              undefined,
+              false
+            );
+          }}
+        />
+
+        {/* Modal Phòng Lab Hóa học & Tra cứu PubChem (Ngày 35) */}
+        <ChemistryLabModal
+          visible={isChemistryLabOpen}
+          onClose={() => setIsChemistryLabOpen(false)}
+          theme={theme}
+          themeMode={themeMode}
           onSendToChat={(promptText) => {
             handleSendMessageInPane(
               activePaneIdRef.current,

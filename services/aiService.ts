@@ -210,6 +210,15 @@ import {
   analyzePhysicsPlotIntent,
   type PhysicsPlotIntentMatch,
 } from './physicsPlotRouter';
+import {
+  analyzeChemistryIntent,
+  runLocalChemistryTask,
+  type ChemistryMessageMeta,
+} from './chemistryEngineService';
+import {
+  fetchPubChemCompound,
+  buildPubChemMessageBundle,
+} from './pubchemService';
 
 export type Phase2ContextPriority =
   | 'CRITICAL_LOCAL_COMPUTE'
@@ -239,7 +248,8 @@ function inferPhase2BlockPriority(content: string): Phase2ContextPriority {
     upper.includes('[STUDENT_BUDGET_RESULT') ||
     upper.includes('[STUDENT_BUDGET_CONTEXT') ||
     upper.includes('[RED_TEAM_STRATEGY_CONTEXT') ||
-    upper.includes('[PYODIDE_STEM_RESULT')
+    upper.includes('[PYODIDE_STEM_RESULT') ||
+    upper.includes('[CHEM_LAB_RESULT')
   ) {
     return 'CRITICAL_LOCAL_COMPUTE';
   }
@@ -923,6 +933,7 @@ export interface AIResponsePayload {
   pyodideResult?: PyodideMessageResult;
   physicsMeta?: PhysicsMessageMeta;
   physicsPlotMeta?: PhysicsPlotSpec;
+  chemistryResult?: ChemistryMessageMeta;
   // Các trường tương thích ngược nếu module cũ có tham chiếu
   reply?: string;
   emotion?: EmotionData;
@@ -4474,8 +4485,10 @@ async function doSendMessageToTomorrow(
     let physicsSympyNote = '';
     const isExplicitPhysicsCommand = /^\s*\/(?:unit|physics|phys|mech)\b/i.test(userText);
     const isExplicitStemCommand = /^\s*\/(?:py|sympy|solve)\b/i.test(userText);
+    const isExplicitChemCommand = /^\s*\/(?:balance|canbang|pubchem|chem)\b/i.test(userText);
     if (
       !isExplicitStemCommand &&
+      !isExplicitChemCommand &&
       !isEarlyFastPsychBypass &&
       !hasQuantContext &&
       !hasFinancialAnalysis &&
@@ -4535,6 +4548,7 @@ async function doSendMessageToTomorrow(
     } else if (
       !hasPhysicsContext &&
       !isExplicitStemCommand &&
+      !isExplicitChemCommand &&
       !isEarlyFastPsychBypass &&
       !hasQuantContext &&
       !hasFinancialAnalysis &&
@@ -4562,6 +4576,117 @@ async function doSendMessageToTomorrow(
       }
     }
 
+    // 0E-CHEM. ĐỘNG CƠ HÓA HỌC CỤC BỘ & CẦU NỐI PUBCHEM PUG-REST (Ngày 35 — v4.31, < 5ms, 0 MB RAM Pyodide)
+    let resolvedChemistryMeta: ChemistryMessageMeta | undefined = undefined;
+    let chemistryContextTag = '';
+    let hasChemistryContext = false;
+    let chemistryPubChemSources: WebSource[] = [];
+
+    if (
+      !hasPhysicsContext &&
+      !hasPhysicsPlotContext &&
+      !isExplicitStemCommand &&
+      !isEarlyFastPsychBypass &&
+      !hasQuantContext &&
+      !hasFinancialAnalysis &&
+      !hasBudgetContext &&
+      !hasChartContext &&
+      !hasBriefingContext &&
+      !isDeepReaderTurn &&
+      !likelyRedTeamTurn &&
+      !attachedPdf &&
+      !imageBase64
+    ) {
+      const chemIntent = analyzeChemistryIntent(userText, {
+        personaMode: isExplicitChemCommand ? 'JARVIS_LAB' : earlyLocalCheck?.dualPersona?.persona,
+        psychState: earlyLocalCheck?.psych?.psychState,
+        intentMode: earlyLocalCheck?.intentMode,
+        hasQuantMatch: hasQuantContext,
+        hasFinancialMatch: hasFinancialAnalysis,
+        hasBudgetMatch: hasBudgetContext,
+        hasRedTeamMatch: likelyRedTeamTurn,
+        hasPhysicsMatch: hasPhysicsContext,
+        hasPlotMatch: hasPhysicsPlotContext,
+      });
+
+      if (chemIntent.shouldRun) {
+        let chemDirectReply = '';
+        try {
+          onStatusTextChange?.(
+            chemIntent.task === 'pubchem'
+              ? '⚗️ PubChem • Đang tra cứu...'
+              : '⚗️ Phòng Lab Hóa • Đang tính toán...'
+          );
+          if (chemIntent.task === 'pubchem' && chemIntent.pubchemQuery) {
+            const pcRes = await fetchPubChemCompound(chemIntent.pubchemQuery, { timeoutMs: 4000 });
+            if (pcRes.ok) {
+              const bundle = buildPubChemMessageBundle(pcRes);
+              resolvedChemistryMeta = bundle.meta;
+              chemistryContextTag = bundle.contextTag;
+              chemDirectReply = bundle.directReply;
+              hasChemistryContext = true;
+              if (pcRes.pubchemUrl) {
+                chemistryPubChemSources = [
+                  {
+                    title: `PubChem — ${pcRes.resolvedQuery}${pcRes.cid ? ` (CID ${pcRes.cid})` : ''}`,
+                    url: pcRes.pubchemUrl,
+                    domain: 'pubchem.ncbi.nlm.nih.gov',
+                    source: 'PubChem (NCBI)',
+                  },
+                ];
+              }
+            }
+          } else {
+            const localChem = runLocalChemistryTask(chemIntent);
+            if (localChem.ok && localChem.meta && localChem.contextTag) {
+              resolvedChemistryMeta = localChem.meta;
+              chemistryContextTag = localChem.contextTag;
+              chemDirectReply = localChem.directReply || '';
+              hasChemistryContext = true;
+            }
+          }
+        } catch (chemErr: any) {
+          console.warn('[ChemistryLab] Fallback sang AI chính:', chemErr?.message || chemErr);
+        } finally {
+          onStatusTextChange?.(undefined);
+        }
+
+        // Lộ trình 0-token cho lệnh tường minh thuần túy (/balance, /canbang, /pubchem, /chem)
+        if (chemIntent.pureDirectExec && hasChemistryContext && resolvedChemistryMeta && chemDirectReply) {
+          const directSources: RawSourceInput[] = [
+            {
+              engineTag: 'local_chem_engine',
+              title: 'Động cơ Hóa học Cục bộ',
+            },
+            ...chemistryPubChemSources,
+          ];
+          const directVerification = verifyAssistantResponse({
+            scope: 'SCIENCE',
+            userMessage: userText,
+            assistantText: chemDirectReply,
+            evidenceText: chemistryContextTag,
+            sources: directSources,
+            basisHint: resolvedChemistryMeta.source === 'PUBCHEM_API' ? 'SCIENCE_REFERENCE' : 'LOCAL_COMPUTE',
+            now: customNow,
+          });
+
+          return {
+            replies: [chemDirectReply],
+            reply: chemDirectReply,
+            session_title:
+              chemIntent.task === 'pubchem' ? 'Tra cứu PubChem' : 'Phòng Lab Hóa học',
+            should_update_title: recentChats.length === 0,
+            conversation_state: 'expert_guidance',
+            memory_note: '',
+            jarvis_intent: 'system_command',
+            chemistryResult: resolvedChemistryMeta,
+            sources: chemistryPubChemSources.length > 0 ? chemistryPubChemSources : undefined,
+            factVerification: directVerification,
+          };
+        }
+      }
+    }
+
     // 0E-STEM. CẦU NỐI PHÒNG LAB STEM PYODIDE WASM (Ngày 31 — v4.27, nạp lười 0 MB RAM khi chưa dùng)
     let stemComputeOutput: StemComputeRunOutput | null = null;
     let hasPyodideContext = false;
@@ -4572,6 +4697,7 @@ async function doSendMessageToTomorrow(
     if (
       !hasPhysicsContext &&
       !hasPhysicsPlotContext &&
+      !hasChemistryContext &&
       !isEarlyFastPsychBypass &&
       !hasQuantContext &&
       !hasFinancialAnalysis &&
@@ -4654,6 +4780,7 @@ async function doSendMessageToTomorrow(
       (likelyRedTeamTurn && !forceWebSearch) ||
       (hasPhysicsContext && !forceWebSearch) ||
       (hasPhysicsPlotContext && !forceWebSearch) ||
+      (hasChemistryContext && !forceWebSearch) ||
       (hasPyodideContext && !forceWebSearch) ||
       (isDeepReaderTurn && !deepRoute.alsoNeedsExternalWeb && !forceWebSearch) ||
       (hasQuantContext && !forceWebSearch) ||
@@ -4860,6 +4987,11 @@ async function doSendMessageToTomorrow(
       directive.intentMode = 'EXPERT_JARVIS';
       directive.domain =
         physicsPlotMatch?.mode === 'FUNCTION' ? 'STEM_MATH' : 'STEM_PHYSICS_MECH';
+    } else if (hasChemistryContext) {
+      directive.dynamicMaxTokens = Math.max(directive.dynamicMaxTokens, 1700);
+      directive.temperature = Math.min(directive.temperature ?? 0.25, 0.25);
+      directive.intentMode = 'EXPERT_JARVIS';
+      directive.domain = 'STEM_CHEM_BIO';
     } else if (hasPyodideContext) {
       directive.dynamicMaxTokens = Math.max(directive.dynamicMaxTokens, 1800);
       directive.temperature = Math.min(directive.temperature ?? 0.25, 0.25);
@@ -4940,6 +5072,15 @@ async function doSendMessageToTomorrow(
           intentMode: 'EXPERT_JARVIS',
           expertDomain:
             physicsPlotMatch?.mode === 'FUNCTION' ? 'STEM_MATH' : 'STEM_PHYSICS_MECH',
+          psychProfile: directive.psych,
+          chrono,
+          hasImage,
+          userText,
+        })
+      : hasChemistryContext
+      ? resolveDualPersona({
+          intentMode: 'EXPERT_JARVIS',
+          expertDomain: 'STEM_CHEM_BIO',
           psychProfile: directive.psych,
           chrono,
           hasImage,
@@ -5029,8 +5170,8 @@ async function doSendMessageToTomorrow(
           hasLiveMarketData: isLiveMarketData || Boolean(redTeamEvidence && redTeamEvidence.marketSnapshots.length > 0),
           hasPdfContext: isDeepReaderTurn,
           hasWebResearch: Boolean(webSearchContext.searched) || Boolean(redTeamEvidence && redTeamEvidence.sources.length > 0),
-          hasScienceContext: hasPyodideContext || hasPhysicsContext || hasPhysicsPlotContext,
-          hasLocalStemEngine: hasPyodideContext || hasPhysicsContext || hasPhysicsPlotContext,
+          hasScienceContext: hasPyodideContext || hasPhysicsContext || hasPhysicsPlotContext || hasChemistryContext,
+          hasLocalStemEngine: hasPyodideContext || hasPhysicsContext || hasPhysicsPlotContext || hasChemistryContext,
         });
 
     let scienceRefBundle: ScienceReferenceBundle = {
@@ -5046,6 +5187,7 @@ async function doSendMessageToTomorrow(
       !hasFinancialAnalysis &&
       !hasPhysicsContext &&
       !hasPhysicsPlotContext &&
+      !hasChemistryContext &&
       !hasPyodideContext &&
       (!webSearchContext.searched || forceWebSearch);
 
@@ -5164,14 +5306,27 @@ async function doSendMessageToTomorrow(
       verificationRawSources.push(physicsPlotMatch.evidenceSource);
     }
 
+    if (hasChemistryContext && chemistryContextTag) {
+      verificationEvidenceParts.push(chemistryContextTag);
+      verificationRawSources.push({
+        engineTag: 'local_chem_engine',
+        title: 'Động cơ Hóa học Cục bộ',
+      });
+      if (chemistryPubChemSources.length > 0) {
+        verificationRawSources.push(...chemistryPubChemSources);
+      }
+    }
+
     if (hasPyodideContext && stemComputeOutput) {
       verificationEvidenceParts.push(stemComputeOutput.contextTag);
       verificationRawSources.push(stemComputeOutput.evidenceSource);
     }
 
     const preBasisHint: VerificationBasis =
-      hasLocalFinanceEngine || hasPyodideContext || hasPhysicsContext || hasPhysicsPlotContext
-        ? 'LOCAL_COMPUTE'
+      hasLocalFinanceEngine || hasPyodideContext || hasPhysicsContext || hasPhysicsPlotContext || hasChemistryContext
+        ? resolvedChemistryMeta?.source === 'PUBCHEM_API'
+          ? 'SCIENCE_REFERENCE'
+          : 'LOCAL_COMPUTE'
         : isDeepReaderTurn && (attachedPdf || getSessionDocuments(effectiveSessionId).some((d) => d.kind === 'pdf'))
           ? 'PDF_DOCUMENT'
           : scienceRefBundle.ok
@@ -5251,12 +5406,16 @@ async function doSendMessageToTomorrow(
       hasPhysicsPlotContext && physicsPlotMatch?.contextTag
         ? `${physicsPlotMatch.contextTag}\n[PHYSICS_PLOT_RULE: Trả lời trọn vẹn trong ĐÚNG 1 bong bóng sạch sẽ (mảng "replies" có đúng 1 phần tử). Đồ thị SVG tương tác đã được gắn trực tiếp bên dưới; hãy bám chính xác phương trình & đặc trưng trong [PHYSICS_PLOT_SPEC] để giải thích ngắn gọn trực giác toán-vật lý bằng LaTeX.]\n\n`
         : '';
+    const chemistryPrefix =
+      hasChemistryContext && chemistryContextTag
+        ? `${chemistryContextTag}\n[CHEM_RULE: Trả lời trọn vẹn trong ĐÚNG 1 bong bóng sạch sẽ (mảng "replies" có đúng 1 phần tử). Giữ nguyên chính xác 100% hệ số cân bằng, khối lượng mol, pH, nồng độ, hiệu suất hoặc thông số PubChem trong [CHEM_LAB_RESULT], trình bày phương trình bằng LaTeX \\ce{...} gọn sắc.]\n\n`
+        : '';
     const pyodidePrefix =
       hasPyodideContext && stemComputeOutput?.contextTag
         ? `${stemComputeOutput.contextTag}\n[PYODIDE_RULE: Trả lời trọn vẹn trong ĐÚNG 1 bong bóng sạch sẽ (mảng "replies" có đúng 1 phần tử). Trình bày lời giải từng bước mạch lạc khớp 100% với kết quả đã kiểm chứng trong [PYODIDE_STEM_RESULT].]\n\n`
         : '';
 
-    let finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${redTeamPrefix}${physicsPrefix}${physicsPlotPrefix}${pyodidePrefix}${briefingPrefix}${quantPrefix}${financialPrefix}${chartPrefix}${budgetPrefix}${sciencePrefix}${quotePrefix}${safeUserText}\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
+    let finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${redTeamPrefix}${physicsPrefix}${physicsPlotPrefix}${chemistryPrefix}${pyodidePrefix}${briefingPrefix}${quantPrefix}${financialPrefix}${chartPrefix}${budgetPrefix}${sciencePrefix}${quotePrefix}${safeUserText}\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
     if (isDeepReaderTurn && deepReaderSlice.formattedContext) {
       const extraWebBlock =
         webSearchContext.searched && webSearchContext.formattedContext
@@ -5423,6 +5582,7 @@ async function doSendMessageToTomorrow(
       (redTeamActive ? 1 : 0) +
       (hasPhysicsContext ? 1 : 0) +
       (hasPhysicsPlotContext ? 1 : 0) +
+      (hasChemistryContext ? 1 : 0) +
       (hasPyodideContext ? 1 : 0) +
       (isDeepReaderTurn ? 1 : 0) +
       (webSearchContext.searched ? 1 : 0) +
@@ -5435,6 +5595,7 @@ async function doSendMessageToTomorrow(
         [
           ...(physicsPrefix ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: physicsPrefix }] : []),
           ...(physicsPlotPrefix ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: physicsPlotPrefix }] : []),
+          ...(chemistryPrefix ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: chemistryPrefix }] : []),
           ...(pyodidePrefix ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: pyodidePrefix }] : []),
           ...(quantPrefix ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: quantPrefix }] : []),
           ...(financialPrefix ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: financialPrefix }] : []),
@@ -5719,10 +5880,15 @@ async function doSendMessageToTomorrow(
           if (resolvedPhysicsPlotMeta) {
             parsed.physicsPlotMeta = resolvedPhysicsPlotMeta;
           }
+          if (resolvedChemistryMeta) {
+            parsed.chemistryResult = resolvedChemistryMeta;
+          }
           if (webSearchContext.searched) {
             parsed.sources = webSearchContext.sources;
             parsed.searchQuery = webSearchContext.query;
             parsed.isWebSearched = true;
+          } else if (chemistryPubChemSources.length > 0) {
+            parsed.sources = chemistryPubChemSources;
           } else if (quantPipelineResult?.sources && quantPipelineResult.sources.length > 0) {
             parsed.sources = quantPipelineResult.sources;
           } else if (financialSources.length > 0) {
@@ -5842,6 +6008,9 @@ async function doSendMessageToTomorrow(
           if (resolvedPhysicsPlotMeta) {
             parsed.physicsPlotMeta = resolvedPhysicsPlotMeta;
           }
+          if (resolvedChemistryMeta) {
+            parsed.chemistryResult = resolvedChemistryMeta;
+          }
           if (webSearchContext.searched) {
             const allSources = [...(webSearchContext.sources || [])];
             if (rawRes.groundingSources && rawRes.groundingSources.length > 0) {
@@ -5850,6 +6019,8 @@ async function doSendMessageToTomorrow(
             parsed.sources = allSources.slice(0, isLiveMarketData ? 6 : 4);
             parsed.searchQuery = webSearchContext.query;
             parsed.isWebSearched = true;
+          } else if (chemistryPubChemSources.length > 0) {
+            parsed.sources = chemistryPubChemSources;
           } else if (quantPipelineResult?.sources && quantPipelineResult.sources.length > 0) {
             parsed.sources = quantPipelineResult.sources;
           } else if (financialSources.length > 0) {
@@ -5921,6 +6092,9 @@ async function doSendMessageToTomorrow(
     }
     if (resolvedPhysicsPlotMeta) {
       fallbackRes.physicsPlotMeta = resolvedPhysicsPlotMeta;
+    }
+    if (resolvedChemistryMeta) {
+      fallbackRes.chemistryResult = resolvedChemistryMeta;
     }
     attachRedTeamMetadata(fallbackRes);
     attachFactVerificationReport(fallbackRes);

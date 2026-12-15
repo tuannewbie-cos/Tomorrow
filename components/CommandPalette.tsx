@@ -90,6 +90,7 @@ export interface CommandPaletteProps {
   onOpenMathLatexStudio?: () => void;
   onOpenPhysicsLab?: () => void;
   onOpenPhysicsPlotStudio?: () => void;
+  onOpenChemistryLab?: () => void;
   isSplitPanes?: boolean;
   theme: ThemeColors;
   themeMode: ThemeMode;
@@ -135,6 +136,7 @@ export interface PaletteItem {
     | 'math_latex_studio'
     | 'physics_lab'
     | 'physics_plot_studio'
+    | 'chemistry_lab'
     | 'recall_turn';
   sessionId?: string;
   notebookId?: string;
@@ -229,6 +231,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onOpenMathLatexStudio,
   onOpenPhysicsLab,
   onOpenPhysicsPlotStudio,
+  onOpenChemistryLab,
   isSplitPanes = false,
   theme,
   themeMode,
@@ -640,8 +643,21 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           onOpenPhysicsPlotStudio?.();
         },
       },
+      {
+        id: 'act-chemistry-lab',
+        type: 'action',
+        title: '⚗️ Phòng Lab Hóa học & Tra cứu PubChem (Cân bằng • Mol • pH)',
+        subtitle: 'Cân bằng PT BigInt, khối lượng mol 118 nguyên tố, nồng độ, pH bù Kw, hiệu suất & PubChem',
+        badge: 'Chem Lab',
+        iconType: 'chemistry_lab',
+        group: 'stem_lab',
+        action: () => {
+          onClose();
+          onOpenChemistryLab?.();
+        },
+      },
     ],
-    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onOpenKnowledgeGraph, onOpenRedTeam, onOpenPrivacyCache, onOpenPhase2Audit, onOpenPyodideLab, onOpenMathLatexStudio, onOpenPhysicsLab, onOpenPhysicsPlotStudio, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
+    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onOpenKnowledgeGraph, onOpenRedTeam, onOpenPrivacyCache, onOpenPhase2Audit, onOpenPyodideLab, onOpenMathLatexStudio, onOpenPhysicsLab, onOpenPhysicsPlotStudio, onOpenChemistryLab, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
   );
 
   // Nhóm Các Phiên Gần Đây (hiển thị khi chưa tìm kiếm)
@@ -1062,6 +1078,29 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       }
     }
 
+    if (
+      'phòng lab hóa học tra cứu pubchem cân bằng phương trình khối lượng mol nồng độ ph hiệu suất chem chemistry stem'.includes(q) ||
+      'hóa'.includes(q) ||
+      'hoa'.includes(q) ||
+      'chem'.includes(q) ||
+      'chemistry'.includes(q) ||
+      'pubchem'.includes(q) ||
+      'cân bằng'.includes(q) ||
+      'can bang'.includes(q) ||
+      'mol'.includes(q) ||
+      q === 'ph' ||
+      'nồng độ'.includes(q) ||
+      'nong do'.includes(q) ||
+      'hiệu suất'.includes(q) ||
+      'hieu suat'.includes(q) ||
+      'stem'.includes(q)
+    ) {
+      const chemAction = quickActions.find((a) => a.id === 'act-chemistry-lab');
+      if (chemAction && !matchedActions.includes(chemAction)) {
+        matchedActions.push(chemAction);
+      }
+    }
+
     const matchedSessions: PaletteItem[] = [];
 
     for (const sess of sessions) {
@@ -1273,6 +1312,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         return <Atom size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'physics_plot_studio':
         return <Activity size={16} color={isSelected ? activeColor : theme.textPrimary} />;
+      case 'chemistry_lab':
+        return <FlaskConical size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'recall_turn':
         return <Clock size={15} color={isSelected ? activeColor : theme.textSecondary} />;
       case 'session':

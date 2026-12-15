@@ -156,6 +156,16 @@ const LOCAL_ENGINE_TAGS: Record<string, { title: string; domain: string; score: 
     domain: 'local:physics-plotter',
     score: 98,
   },
+  'local:chemistry-engine': {
+    title: 'Động cơ Hóa học Cục bộ',
+    domain: 'local:chemistry-engine',
+    score: 98,
+  },
+  'local_chem_engine': {
+    title: 'Động cơ Hóa học Cục bộ',
+    domain: 'local:chemistry-engine',
+    score: 98,
+  },
 };
 
 const TIER_1_DOMAIN_SCORES: Record<string, number> = {

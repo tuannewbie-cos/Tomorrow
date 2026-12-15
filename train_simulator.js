@@ -10874,7 +10874,7 @@ async function runAllTests() {
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
 
     const day34UiWired =
-      appSource.includes('Online • v4.30') &&
+      /Online • v4\.(?:3\d|[4-9]\d)/.test(appSource) &&
       appSource.includes('PhysicsPlotStudioModal') &&
       chatBubbleSource.includes('PhysicsPlotCard') &&
       paletteSource.includes('act-physics-plot-studio') &&
@@ -10904,8 +10904,294 @@ async function runAllTests() {
     });
   }
 
+  // ==================== BỘ 5 TEST NGÀY 35: CHEMISTRY ENGINE & PUBCHEM (V4.31) ====================
+  const chemEngine = loadTsModule(path.resolve(__dirname, 'services/chemistryEngineService.ts'));
+  const pubchemService = loadTsModule(path.resolve(__dirname, 'services/pubchemService.ts'));
+  const mathLatexDay35 = loadTsModule(path.resolve(__dirname, 'services/mathLatexService.ts'));
+  const factVerifyDay35 = loadTsModule(path.resolve(__dirname, 'services/factVerificationService.ts'));
+
+  // TEST 177 (Day 35 - 1): Formula Parser (nested brackets, hydrates, ions) & 118-element Molar Mass
+  {
+    const has118Elements = Array.isArray(chemEngine.ELEMENTS_BASIC_TABLE) && chemEngine.ELEMENTS_BASIC_TABLE.length === 118;
+    const fe2so43 = chemEngine.calculateMolarMass('Fe2(SO4)3', 39.988);
+    const caoh2 = chemEngine.calculateMolarMass('Ca(OH)2');
+    const cuso4Hydrate = chemEngine.calculateMolarMass('CuSO4.5H2O');
+    const so4Ion = chemEngine.calculateMolarMass('SO4^2-');
+    const invalidEl = chemEngine.parseChemicalFormula('Xx2');
+    const invalidBracket = chemEngine.parseChemicalFormula('Ca(OH2');
+
+    const pctSumFe = (fe2so43.massComposition || []).reduce((acc, item) => acc + item.percent, 0);
+    const pctSumHydrate = (cuso4Hydrate.massComposition || []).reduce((acc, item) => acc + item.percent, 0);
+
+    const feOk = fe2so43.ok && Math.abs(fe2so43.molarMass - 399.88) < 0.05 && Math.abs(pctSumFe - 100) < 0.05;
+    const caOk = caoh2.ok && Math.abs(caoh2.molarMass - 74.09) < 0.05;
+    const hydOk = cuso4Hydrate.ok && Math.abs(cuso4Hydrate.molarMass - 249.68) < 0.05 && Math.abs(pctSumHydrate - 100) < 0.05;
+    const ionOk = so4Ion.ok && so4Ion.charge === -2 && Math.abs(so4Ion.molarMass - 96.06) < 0.05;
+    const rejectOk = !invalidEl.ok && !invalidBracket.ok;
+
+    const passed = has118Elements && feOk && caOk && hydOk && ionOk && rejectOk;
+    results.push({
+      name: 'Test_Day35_Formula_Parser_And_Molar_Mass',
+      input: '118 IUPAC elements + Fe2(SO4)3, Ca(OH)2, CuSO4.5H2O, SO4^2-, reject Xx2 & Ca(OH2',
+      mode: 'DAY35_FORMULA_MOLAR_MASS',
+      output: [
+        `elements=${chemEngine.ELEMENTS_BASIC_TABLE.length}`,
+        `Fe2(SO4)3=${fe2so43.molarMass}`,
+        `Ca(OH)2=${caoh2.molarMass}`,
+        `CuSO4.5H2O=${cuso4Hydrate.molarMass}`,
+        `SO4^2-=${so4Ion.molarMass}(q=${so4Ion.charge})`,
+        `rejectOk=${rejectOk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Đủ 118 nguyên tố IUPAC; Fe2(SO4)3=${fe2so43.molarMass}, Ca(OH)2=${caoh2.molarMass}, CuSO4.5H2O=${cuso4Hydrate.molarMass}, SO4^2-=${so4Ion.molarMass} (q=-2), tổng %=100% và chặn sạch công thức sai`
+        : 'Thất bại: Lỗi phân tích công thức hóa học hoặc tính khối lượng mol',
+    });
+  }
+
+  // TEST 178 (Day 35 - 2): Exact BigInt Rational Gauss-Jordan Chemical Equation Balancer
+  {
+    const cases = [
+      { eq: 'C2H5OH + O2 -> CO2 + H2O', lhs: [1, 3], rhs: [2, 3] },
+      { eq: 'Fe2(SO4)3 + NaOH -> Fe(OH)3 + Na2SO4', lhs: [1, 6], rhs: [2, 3] },
+      { eq: 'KMnO4 + HCl -> KCl + MnCl2 + Cl2 + H2O', lhs: [2, 16], rhs: [2, 2, 5, 8] },
+      { eq: 'Cu + HNO3 -> Cu(NO3)2 + NO + H2O', lhs: [3, 8], rhs: [3, 2, 4] },
+      { eq: 'Fe^2+ + MnO4^- + H^+ -> Fe^3+ + Mn^2+ + H2O', lhs: [5, 1, 8], rhs: [5, 1, 4] },
+    ];
+
+    const resultsCheck = cases.map((c) => {
+      const b = chemEngine.balanceChemicalEquation(c.eq);
+      const lhsMatch = JSON.stringify(b.reactantCoeffs) === JSON.stringify(c.lhs);
+      const rhsMatch = JSON.stringify(b.productCoeffs) === JSON.stringify(c.rhs);
+      const allAtomsBalanced = Array.isArray(b.conservationCheck) && b.conservationCheck.length > 0 && b.conservationCheck.every((x) => x.balanced);
+      const chargeOk = !b.chargeCheck || b.chargeCheck.balanced;
+      const katexRendered = b.ok ? mathLatexDay35.renderMathToHtml(b.balancedLatexCe, true) : { ok: false };
+      return b.ok && lhsMatch && rhsMatch && allAtomsBalanced && chargeOk && katexRendered.ok;
+    });
+
+    const impossible = chemEngine.balanceChemicalEquation('H2O -> NaCl');
+    const impossibleRejected = !impossible.ok;
+
+    const passed = resultsCheck.every(Boolean) && impossibleRejected;
+    results.push({
+      name: 'Test_Day35_Exact_Chemical_Equation_Balancer',
+      input: '5 reactions (ethanol, Fe2(SO4)3+NaOH, KMnO4+HCl, Cu+HNO3, ionic redox Fe^2++MnO4^-+H^+) + reject H2O->NaCl',
+      mode: 'DAY35_EXACT_BIGINT_BALANCER',
+      output: [
+        `balanced5of5=${resultsCheck.filter(Boolean).length}/5`,
+        `impossibleRejected=${impossibleRejected}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Cân bằng BigInt chính xác 5/5 phương trình (gồm oxi hóa khử & ion Fe^2+/MnO4^-), bảo toàn nguyên tử & điện tích 100%, render KaTeX 0 lỗi và từ chối H2O -> NaCl'
+        : `Thất bại: resultsCheck=${JSON.stringify(resultsCheck)}, impossibleRejected=${impossibleRejected}`,
+    });
+  }
+
+  // TEST 179 (Day 35 - 3): Concentration, pH (Kw ultra-dilute + weak quadratic + buffer) & Reaction Yield / Limiting Reagent
+  {
+    const dilution = chemEngine.calculateConcentration({ mode: 'dilution', c1: 2, v1: 50, c2: 0.5, volumeUnit: 'mL' });
+    const dilOk = dilution.ok && Math.abs((dilution.v2 || 0) - 200) < 1e-4 && Math.abs((dilution.waterAdded || 0) - 150) < 1e-4;
+
+    const molarity = chemEngine.calculateConcentration({ mode: 'molarity', formula: 'NaOH', massGram: 4, volumeMl: 250 });
+    const cmOk = molarity.ok && Math.abs((molarity.molarityM || 0) - 0.4) < 0.005;
+
+    const ultraDiluteHCl = chemEngine.calculateSolutionPH({ mode: 'strong_acid', species: 'HCl', concentrationM: 1e-8 });
+    const kwOk = ultraDiluteHCl.ok && ultraDiluteHCl.pH >= 6.95 && ultraDiluteHCl.pH < 7.0;
+
+    const weakAcetic = chemEngine.calculateSolutionPH({ mode: 'weak_acid', species: 'CH3COOH', concentrationM: 0.1, ka: 1.8e-5 });
+    const weakOk = weakAcetic.ok && Math.abs(weakAcetic.pH - 2.875) < 0.02;
+
+    const buffer = chemEngine.calculateSolutionPH({ mode: 'buffer', pKa: 4.76, acidConcM: 0.1, conjugateBaseConcM: 0.1 });
+    const bufOk = buffer.ok && Math.abs(buffer.pH - 4.76) < 0.01;
+
+    const yieldCalc = chemEngine.calculateReactionYield({
+      mode: 'limiting',
+      equation: '2H2 + O2 -> 2H2O',
+      reactantAmounts: [
+        { formula: 'H2', moles: 3 },
+        { formula: 'O2', moles: 2 },
+      ],
+      yieldPercent: 80,
+    });
+    const h2oProd = (yieldCalc.products || []).find((p) => p.formula === 'H2O');
+    const o2Excess = (yieldCalc.excessReactants || []).find((e) => e.formula === 'O2');
+    const yieldOk =
+      yieldCalc.ok &&
+      yieldCalc.limitingReagent === 'H2' &&
+      Boolean(o2Excess) &&
+      Math.abs((o2Excess?.remainingMoles || 0) - 0.5) < 1e-4 &&
+      Boolean(h2oProd) &&
+      Math.abs((h2oProd?.actualMoles || 0) - 2.4) < 1e-4 &&
+      Math.abs((h2oProd?.actualMassG || 0) - 43.236) < 0.05;
+
+    const passed = dilOk && cmOk && kwOk && weakOk && bufOk && yieldOk;
+    results.push({
+      name: 'Test_Day35_Concentration_pH_And_Yield_Accuracy',
+      input: 'Dilution 2M*50mL->0.5M, 4g NaOH/250mL, HCl 1e-8M (Kw), CH3COOH 0.1M, Buffer pKa=4.76, 2H2+O2->2H2O (H=80%)',
+      mode: 'DAY35_CONC_PH_YIELD',
+      output: [
+        `V2=${dilution.v2}mL(dV=${dilution.waterAdded})`,
+        `CM=${molarity.molarityM}M`,
+        `pH(HCl 1e-8)=${ultraDiluteHCl.pH}`,
+        `pH(CH3COOH)=${weakAcetic.pH}`,
+        `pH(buffer)=${buffer.pH}`,
+        `limiting=${yieldCalc.limitingReagent},H2O=${h2oProd?.actualMoles}mol(${h2oProd?.actualMassG}g)`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Pha loãng V2=200mL (ΔV=150mL), C_M(NaOH)=${molarity.molarityM}M, pH(HCl 10^-8M)=${ultraDiluteHCl.pH} (bù Kw chuẩn < 7), CH3COOH=${weakAcetic.pH}, đệm=4.76, chất hết H2 dư 0.5mol O2 thu 2.4mol H2O (${h2oProd?.actualMassG}g)`
+        : `Thất bại: dilOk=${dilOk}, cmOk=${cmOk}, kwOk=${kwOk}, weakOk=${weakOk}, bufOk=${bufOk}, yieldOk=${yieldOk}`,
+    });
+  }
+
+  // TEST 180 (Day 35 - 4): PubChem Normalization, Payload Parser, Tier-1 Registration & Exclusion Guard
+  {
+    const n1 = pubchemService.normalizePubChemQuery('axit sunfuric').resolvedQuery === 'sulfuric acid';
+    const n2 = pubchemService.normalizePubChemQuery('rượu etylic').resolvedQuery === 'ethanol';
+    const n3 = pubchemService.normalizePubChemQuery('đá vôi').resolvedQuery === 'calcium carbonate';
+    const n4 = pubchemService.normalizePubChemQuery('thuốc tím').resolvedQuery === 'potassium permanganate';
+    const normOk = n1 && n2 && n3 && n4;
+
+    const mockAspirinPayload = {
+      PropertyTable: {
+        Properties: [
+          {
+            CID: 2244,
+            MolecularFormula: 'C9H8O4',
+            MolecularWeight: '180.16',
+            ExactMass: '180.04225873',
+            IUPACName: '2-acetyloxybenzoic acid',
+            CanonicalSMILES: 'CC(=O)OC1=CC=CC=C1C(=O)O',
+            XLogP: 1.2,
+            TPSA: 63.6,
+            HBondDonorCount: 1,
+            HBondAcceptorCount: 4,
+            Charge: 0,
+          },
+        ],
+      },
+    };
+    const parsedPc = pubchemService.parsePubChemPropertyPayload(mockAspirinPayload, 'aspirin', 'aspirin');
+    const payloadOk =
+      parsedPc.ok &&
+      parsedPc.cid === 2244 &&
+      parsedPc.molecularFormula === 'C9H8O4' &&
+      Math.abs(parsedPc.molecularWeight - 180.16) < 0.01 &&
+      parsedPc.canonicalSmiles === 'CC(=O)OC1=CC=CC=C1C(=O)O' &&
+      parsedPc.pubchemUrl === 'https://pubchem.ncbi.nlm.nih.gov/compound/2244' &&
+      parsedPc.structureImage2DUrl === 'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/2244/PNG?image_size=300x300';
+
+    const bundle = pubchemService.buildPubChemMessageBundle(parsedPc);
+    const metaSizeOk = JSON.stringify(bundle.meta).length <= 2500 && bundle.contextTag.length <= 1100;
+
+    const verifiedTier1 = factVerifyDay35.sanitizeVerifiedSources([
+      { engineTag: 'local_chem_engine', title: 'Động cơ Hóa học Cục bộ' },
+      { url: parsedPc.pubchemUrl, title: 'PubChem — Aspirin' },
+    ]);
+    const tier1Ok =
+      verifiedTier1.some((s) => s.tier === 'LOCAL_ENGINE' && s.score === 98) &&
+      verifiedTier1.some((s) => s.tier === 'TIER_1_PRIMARY' && s.domain === 'pubchem.ncbi.nlm.nih.gov');
+
+    const excludedQueries = [
+      'giữa hai đứa có phản ứng hóa học đỉnh thật',
+      'nồng độ drama nay cao quá',
+      '/plot sin(x)',
+      'tính P/E của FPT',
+    ];
+    const exclusionOk = excludedQueries.every((q) => !chemEngine.analyzeChemistryIntent(q).shouldRun);
+
+    const passed = normOk && payloadOk && metaSizeOk && tier1Ok && exclusionOk;
+    results.push({
+      name: 'Test_Day35_PubChem_Normalization_Payload_And_Exclusion_Guard',
+      input: 'VI->EN normalize 4 compounds + mock Aspirin CID 2244 + Tier-1 verify + 4 exclusion guard prompts',
+      mode: 'DAY35_PUBCHEM_AND_GUARDS',
+      output: [
+        `norm4of4=${normOk}`,
+        `aspirinCID=${parsedPc.cid}`,
+        `metaBytes=${JSON.stringify(bundle.meta).length}`,
+        `tier1Ok=${tier1Ok}`,
+        `exclusion4of4=${exclusionOk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Chuẩn hóa 4/4 tên Việt -> PubChem, parse chuẩn Aspirin CID 2244 (SMILES/URL/PNG 2D), đạt Tier-1 LOCAL_CHEM_ENGINE (98) & PubChem, và chặn sạch 4/4 câu ẩn dụ/lệnh khác/tài chính'
+        : `Thất bại: normOk=${normOk}, payloadOk=${payloadOk}, metaSizeOk=${metaSizeOk}, tier1Ok=${tier1Ok}, exclusionOk=${exclusionOk}`,
+    });
+  }
+
+  // TEST 181 (Day 35 - 5): Architecture Locks, Prompt Budget < 450w, Security Whitelist & Full Regression
+  {
+    const prevCount = results.length;
+    const prevAllPassed = results.every((r) => r.passed);
+
+    const words = (aiService.SYSTEM_INSTRUCTION || '').trim().split(/\s+/).filter(Boolean);
+    const promptUnder450 = words.length > 0 && words.length < 450;
+
+    const immutableKeys = backupService.IMMUTABLE_STORAGE_KEYS || [];
+    const exact5Keys =
+      immutableKeys.length === 5 &&
+      ['CHAT_SESSIONS_V2', 'USER_MEMORY_PROFILE_V1', 'TOMORROW_THEME_MODE', 'TOMORROW_QUOTA_STATS_V1', 'TOMORROW_NOTEBOOKS_V1'].every(
+        (k) => immutableKeys.includes(k)
+      );
+
+    const apiFiles = fs
+      .readdirSync(path.join(__dirname, 'api'))
+      .filter((f) => f.endsWith('.js') && !f.startsWith('_'))
+      .sort();
+    const zeroNewApiSlots =
+      apiFiles.length === 5 &&
+      apiFiles.includes('proxy.js') &&
+      apiFiles.includes('search.js') &&
+      apiFiles.includes('news.js') &&
+      apiFiles.includes('market.js') &&
+      apiFiles.includes('research.js');
+
+    const securitySource = fs.readFileSync(path.join(__dirname, 'api/_lib/security.js'), 'utf8');
+    const pubchemWhitelisted = securitySource.includes('pubchem.ncbi.nlm.nih.gov');
+
+    const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
+    const chatBubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
+    const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
+
+    const day35UiWired =
+      appSource.includes('Online • v4.31') &&
+      appSource.includes('ChemistryLabModal') &&
+      chatBubbleSource.includes('ChemistryResultCard') &&
+      paletteSource.includes('act-chemistry-lab') &&
+      !paletteSource.includes('API hôm nay:') &&
+      fs.existsSync(path.join(__dirname, 'services/chemistryEngineService.ts')) &&
+      fs.existsSync(path.join(__dirname, 'services/pubchemService.ts')) &&
+      fs.existsSync(path.join(__dirname, 'components/ChemistryResultCard.tsx')) &&
+      fs.existsSync(path.join(__dirname, 'components/ChemistryLabModal.tsx'));
+
+    const passed = prevAllPassed && promptUnder450 && exact5Keys && zeroNewApiSlots && pubchemWhitelisted && day35UiWired;
+    results.push({
+      name: 'Test_Day35_Architecture_Locks_PromptBudget_And_Regression',
+      input: `Regression ${prevCount}/${prevCount} + SYSTEM_INSTRUCTION < 450w + 5 AsyncStorage keys + 0 new ./api/ endpoints + PubChem whitelist + Online • v4.31`,
+      mode: 'DAY35_ARCHITECTURE_LOCKS',
+      output: [
+        `prevPassed=${prevAllPassed}(${prevCount})`,
+        `SYSTEM_INSTRUCTION=${words.length}w(<450)`,
+        `exact5Keys=${exact5Keys}`,
+        `apiSlots=${apiFiles.length}/12`,
+        `pubchemWhitelisted=${pubchemWhitelisted}`,
+        `day35UiWired=${day35UiWired}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Hồi quy ${prevCount}/${prevCount} PASS, SYSTEM_INSTRUCTION=${words.length} từ (< 450), đúng 5 khóa AsyncStorage bất biến, 0 endpoint mới trong ./api/ (${apiFiles.length}/12), pubchem.ncbi.nlm.nih.gov có trong security.js, Online • v4.31 & Phòng Lab Hóa học sạch chuẩn DESIGN.md`
+        : 'Thất bại: Lỗi hồi quy hoặc vi phạm khóa kiến trúc Ngày 35 (v4.31)',
+    });
+  }
+
 // ==================== BÁO CÁO BẢNG TỔNG KẾT VÀ GHI FILE JSON ====================
-console.log(`\n📊 BẢNG ĐIỂM KIỂM THỬ ${results.length} SCENARIOS (TOMORROW V4.30 — ONLINE • V4.30 — PHASE 3 STEM LAB: INTERACTIVE PHYSICS & FUNCTION PLOTTER):`);
+console.log(`\n📊 BẢNG ĐIỂM KIỂM THỬ ${results.length} SCENARIOS (TOMORROW V4.31 — ONLINE • V4.31 — PHASE 3 STEM LAB: CHEMISTRY ENGINE & PUBCHEM):`);
 console.log('-'.repeat(75));
 results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
@@ -11138,10 +11424,20 @@ console.log('='.repeat(75));
 
 console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 34 (PHASE 3 STEM LAB: INTERACTIVE PHYSICS PLOTTER — V4.30):');
 console.log('='.repeat(75));
-const day34Results = results.slice(171);
+const day34Results = results.slice(171, 176);
 day34Results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
   console.log(`${icon} [DAY34  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
+  console.log(`   Chi tiết: ${r.details}`);
+});
+console.log('='.repeat(75));
+
+console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 35 (PHASE 3 STEM LAB: CHEMISTRY ENGINE & PUBCHEM — V4.31):');
+console.log('='.repeat(75));
+const day35Results = results.slice(176);
+day35Results.forEach((r, idx) => {
+  const icon = r.passed ? '✅' : '❌';
+  console.log(`${icon} [DAY35  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
   console.log(`   Chi tiết: ${r.details}`);
 });
 console.log('='.repeat(75));
@@ -11155,9 +11451,9 @@ console.log('='.repeat(75));
 
 // Ghi file training_results.json
 const reportData = {
-  version: 'v4.30',
+  version: 'v4.31',
   timestamp: new Date().toISOString(),
-  architecture: 'Tomorrow v4.30 — Day 34 Phase 3 STEM Lab (Zero-Eval Recursive Descent Math Parser, Interactive 60fps SVG Plotter for Functions/Projectile/SHM/Waves, Day 33 plotSeed Handoff, KaTeX Pro Integration, Tier-1 LOCAL_PLOTTER_ENGINE & Cmd+K Physics Plot Studio Modal)',
+  architecture: 'Tomorrow v4.31 — Day 35 Phase 3 STEM Lab (118-Element IUPAC Table, Exact BigInt Rational Gauss-Jordan Chemical Balancer, Formula/Molar Mass/Concentration/pH(Kw)/Yield Engine, Cached PubChem PUG-REST Client via /api/proxy, Tier-1 LOCAL_CHEM_ENGINE, ChemistryResultCard & Cmd+K ChemistryLabModal)',
   totalScore,
   maxScore,
   allPassed,
@@ -11185,6 +11481,7 @@ const reportData = {
   day32Scenarios: day32Results,
   day33Scenarios: day33Results,
   day34Scenarios: day34Results,
+  day35Scenarios: day35Results,
   liveEvaluations: liveEvaluations.length > 0 ? liveEvaluations : undefined,
 };
 
