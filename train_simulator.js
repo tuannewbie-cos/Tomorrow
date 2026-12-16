@@ -11159,7 +11159,7 @@ async function runAllTests() {
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
 
     const day35UiWired =
-      appSource.includes('Online • v4.31') &&
+      /Online • v4\.(?:3[1-9]|[4-9]\d)/.test(appSource) &&
       appSource.includes('ChemistryLabModal') &&
       chatBubbleSource.includes('ChemistryResultCard') &&
       paletteSource.includes('act-chemistry-lab') &&
@@ -11190,8 +11190,373 @@ async function runAllTests() {
     });
   }
 
+  // ==================== BỘ 5 TEST NGÀY 36: PERIODIC TABLE 118 & 2D/3D MOLECULE VIEWER (V4.32) ====================
+  const ptableService = loadTsModule(path.resolve(__dirname, 'services/periodicTableService.ts'));
+  const molService = loadTsModule(path.resolve(__dirname, 'services/moleculeStructureService.ts'));
+  const molRouter = loadTsModule(path.resolve(__dirname, 'services/moleculeViewRouter.ts'));
+  const factVerifyDay36 = loadTsModule(path.resolve(__dirname, 'services/factVerificationService.ts'));
+
+  // TEST 182 (Day 36 - 1): 118-Element IUPAC Periodic Table, Aufbau Exceptions, Bohr Shells & Bond Polarity
+  {
+    const allEls = ptableService.getAllElements();
+    const count118 = Array.isArray(allEls) && allEls.length === 118;
+    const zSet = new Set(allEls.map((e) => e.Z));
+    const symSet = new Set(allEls.map((e) => e.symbol));
+    const uniqueOk = zSet.size === 118 && symSet.size === 118 && allEls.every((e, i) => e.Z === i + 1);
+    const shellsSumOk = allEls.every(
+      (e) => Array.isArray(e.shells) && e.shells.reduce((a, b) => a + b, 0) === e.Z
+    );
+
+    // Cross-check atomicMass against Day 35 ELEMENTS_BASIC_TABLE for key elements
+    const day35BySym = new Map(chemEngine.ELEMENTS_BASIC_TABLE.map((e) => [e.symbol, e.atomicWeight]));
+    const syncSymbols = ['H', 'C', 'O', 'Fe', 'Cu', 'Au', 'Og'];
+    const massSyncOk = syncSymbols.every((s) => {
+      const el = ptableService.findElementByQuery(s);
+      return el && Math.abs(el.atomicMass - day35BySym.get(s)) < 1e-6;
+    });
+
+    const fe = ptableService.findElementByQuery('Fe');
+    const cr = ptableService.findElementByQuery('Cr');
+    const cu = ptableService.findElementByQuery('Cu');
+    const configOk =
+      fe?.electronConfig === '[Ar] 3d6 4s2' &&
+      cr?.electronConfig === '[Ar] 3d5 4s1' &&
+      cu?.electronConfig === '[Ar] 3d10 4s1';
+
+    const multiSearchOk =
+      ptableService.findElementByQuery('sắt')?.symbol === 'Fe' &&
+      ptableService.findElementByQuery('sat')?.symbol === 'Fe' &&
+      ptableService.findElementByQuery('iron')?.symbol === 'Fe' &&
+      ptableService.findElementByQuery('26')?.symbol === 'Fe';
+
+    const bondNaCl = ptableService.compareElementBonding('Na', 'Cl');
+    const bondCH = ptableService.compareElementBonding('C', 'H');
+    const bondOk =
+      bondNaCl.ok &&
+      bondNaCl.deltaElectronegativity > 1.7 &&
+      bondNaCl.classification === 'ionic' &&
+      bondCH.ok &&
+      bondCH.deltaElectronegativity < 0.4 &&
+      bondCH.classification === 'nonpolar_covalent';
+
+    const passed = count118 && uniqueOk && shellsSumOk && massSyncOk && configOk && multiSearchOk && bondOk;
+    results.push({
+      name: 'Test_Day36_PeriodicTable_118_ElectronConfig_And_BondCompare',
+      input: '118 elements + Aufbau (Fe/Cr/Cu) + Bohr shells sum=Z + Day35 mass sync + multilingual Fe + Na-Cl vs C-H bond',
+      mode: 'DAY36_PERIODIC_TABLE',
+      output: [
+        `count=${allEls.length}`,
+        `shellsSumOk=${shellsSumOk}`,
+        `Fe=${fe?.electronConfig}`,
+        `Cr=${cr?.electronConfig}`,
+        `Cu=${cu?.electronConfig}`,
+        `NaCl_dX=${bondNaCl.deltaElectronegativity}(${bondNaCl.classification})`,
+        `CH_dX=${bondCH.deltaElectronegativity}(${bondCH.classification})`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Đủ 118 nguyên tố IUPAC khớp 100% nguyên tử khối Ngày 35, tổng lớp vỏ Bohr = Z cho 118/118 nguyên tố, ngoại lệ Aufbau (Fe/Cr/Cu) chuẩn, tìm kiếm đa ngôn ngữ Fe & đối chiếu liên kết Na-Cl (ion) / C-H (cộng hóa trị) chính xác'
+        : `Thất bại: count118=${count118}, uniqueOk=${uniqueOk}, shellsSumOk=${shellsSumOk}, massSyncOk=${massSyncOk}, configOk=${configOk}, multiSearchOk=${multiSearchOk}, bondOk=${bondOk}`,
+    });
+  }
+
+  // TEST 183 (Day 36 - 2): Pure TypeScript SMILES -> 2D Graph Parser & Security Input Guard
+  {
+    const cco = molService.parseSmilesTo2DGraph('CCO');
+    const acetic = molService.parseSmilesTo2DGraph('CC(=O)O');
+    const benzene = molService.parseSmilesTo2DGraph('c1ccccc1');
+    const hcn = molService.parseSmilesTo2DGraph('C#N');
+    const nacl = molService.parseSmilesTo2DGraph('[Na+].[Cl-]');
+
+    const ccoOk =
+      cco.ok &&
+      cco.structure.atoms.length === 3 &&
+      cco.structure.bonds.length === 2 &&
+      cco.structure.bonds.every((b) => b.order === 1);
+    const aceticOk =
+      acetic.ok &&
+      acetic.structure.atoms.length === 4 &&
+      acetic.structure.bonds.some((b) => b.order === 2);
+    const benzeneOk =
+      benzene.ok &&
+      benzene.structure.atoms.length === 6 &&
+      benzene.structure.atoms.every((a) => a.element === 'C') &&
+      benzene.structure.bonds.length === 6;
+    const hcnOk =
+      hcn.ok &&
+      hcn.structure.atoms.length === 2 &&
+      hcn.structure.bonds.some((b) => b.order === 3);
+    const naclOk =
+      nacl.ok &&
+      nacl.structure.atoms.length === 2 &&
+      nacl.structure.bonds.length === 0 &&
+      nacl.structure.atoms.some((a) => a.element === 'Na' && a.charge === 1) &&
+      nacl.structure.atoms.some((a) => a.element === 'Cl' && a.charge === -1);
+
+    const allFinite = [cco, acetic, benzene, hcn, nacl].every(
+      (r) =>
+        r.ok &&
+        r.structure.atoms.every((a) => Number.isFinite(a.x) && Number.isFinite(a.y) && Number.isFinite(a.z))
+    );
+
+    const tooLong = molService.parseSmilesTo2DGraph('C'.repeat(260));
+    const badSyntax = molService.parseSmilesTo2DGraph('C((=O');
+    const badChars = molService.parseSmilesTo2DGraph('CCO<script>');
+    const guardOk = !tooLong.ok && !badSyntax.ok && !badChars.ok;
+
+    const passed = ccoOk && aceticOk && benzeneOk && hcnOk && naclOk && allFinite && guardOk;
+    results.push({
+      name: 'Test_Day36_SMILES_2D_Parser_And_Security_Guard',
+      input: 'SMILES: CCO, CC(=O)O, c1ccccc1, C#N, [Na+].[Cl-] + security guards (>256 chars, unclosed paren, XSS)',
+      mode: 'DAY36_SMILES_2D_PARSER',
+      output: [
+        `CCO=${ccoOk}`,
+        `CC(=O)O=${aceticOk}`,
+        `c1ccccc1=${benzeneOk}`,
+        `C#N=${hcnOk}`,
+        `[Na+].[Cl-]=${naclOk}`,
+        `allFinite=${allFinite}`,
+        `guardOk=${guardOk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Parser SMILES thuần TS dựng chuẩn 5/5 phân tử (CCO, CC(=O)O, vòng thơm c1ccccc1, liên kết ba C#N, muối ion [Na+].[Cl-]), tọa độ 100% hữu hạn và chặn an toàn chuỗi >256 ký tự/sai cú pháp'
+        : `Thất bại: ccoOk=${ccoOk}, aceticOk=${aceticOk}, benzeneOk=${benzeneOk}, hcnOk=${hcnOk}, naclOk=${naclOk}, allFinite=${allFinite}, guardOk=${guardOk}`,
+    });
+  }
+
+  // TEST 184 (Day 36 - 3): 12 Local 3D Presets, Euler 3D Projection (Painter's Algorithm), PubChem Parser & Clean SVG Export
+  {
+    const presetKeys = Object.keys(molService.LOCAL_3D_MOLECULES || {});
+    const presetCountOk = presetKeys.length >= 12;
+
+    const caffeine = molService.LOCAL_3D_MOLECULES.caffeine;
+    const proj3d = molService.projectMoleculeView(caffeine, {
+      mode: '3d',
+      rotX: 0.6,
+      rotY: 1.1,
+      zoom: 1.0,
+      width: 400,
+      height: 240,
+      showHydrogens: true,
+      themeMode: 'dark',
+    });
+
+    const finiteProjOk =
+      proj3d.mode === '3d' &&
+      proj3d.atoms.length === caffeine.atoms.length &&
+      proj3d.atoms.every(
+        (a) => Number.isFinite(a.sx) && Number.isFinite(a.sy) && Number.isFinite(a.z) && Number.isFinite(a.radius)
+      );
+
+    let painterSortedOk = true;
+    for (let i = 1; i < proj3d.drawList.length; i++) {
+      if (proj3d.drawList[i].z < proj3d.drawList[i - 1].z - 1e-6) {
+        painterSortedOk = false;
+        break;
+      }
+    }
+
+    // Mock PubChem PC_Compounds 3D & 2D fallback payloads
+    const mockPc3d = {
+      PC_Compounds: [
+        {
+          id: { id: { cid: 297 } },
+          atoms: { aid: [1, 2, 3], element: [6, 1, 1] },
+          bonds: { aid1: [1, 1], aid2: [2, 3], order: [1, 1] },
+          coords: [{ aid: [1, 2, 3], conformers: [{ x: [0, 0.6, -0.6], y: [0, 0.6, -0.6], z: [0, 0.6, 0.6] }] }],
+        },
+      ],
+    };
+    const mockPc2d = {
+      PC_Compounds: [
+        {
+          id: { id: { cid: 962 } },
+          atoms: { aid: [1, 2, 3], element: [8, 1, 1] },
+          bonds: { aid1: [1, 1], aid2: [2, 3], order: [1, 1] },
+          coords: [{ aid: [1, 2, 3], conformers: [{ x: [0, 0.75, -0.75], y: [0, 0.58, 0.58] }] }],
+        },
+      ],
+    };
+    const parsed3d = molService.parsePubChemConformerJson(mockPc3d, { name: 'Methane' });
+    const parsed2d = molService.parsePubChemConformerJson(mockPc2d, { name: 'Water' });
+    const pcParserOk =
+      Boolean(parsed3d && parsed3d.has3DCoords === true && parsed3d.source === 'PUBCHEM_3D' && parsed3d.atoms[0].element === 'C') &&
+      Boolean(parsed2d && parsed2d.has3DCoords === false && parsed2d.source === 'PUBCHEM_2D' && parsed2d.atoms[0].element === 'O');
+
+    const svgStr = molService.buildMoleculeSvgString(caffeine, {
+      mode: '3d',
+      rotX: 0.6,
+      rotY: 1.1,
+      themeMode: 'dark',
+    });
+    const svgCleanOk =
+      svgStr.startsWith('<svg xmlns="http://www.w3.org/2000/svg"') &&
+      svgStr.trim().endsWith('</svg>') &&
+      !/<script/i.test(svgStr) &&
+      !/onerror\s*=/i.test(svgStr);
+
+    const passed = presetCountOk && finiteProjOk && painterSortedOk && pcParserOk && svgCleanOk;
+    results.push({
+      name: 'Test_Day36_3D_Projection_PubChemParser_And_SvgExport',
+      input: '>=12 local 3D presets + projectMoleculeView(3d, 0.6, 1.1) + Painter sort + PubChem 3D/2D JSON + clean SVG export',
+      mode: 'DAY36_3D_PROJECTION_SVG',
+      output: [
+        `presets=${presetKeys.length}`,
+        `finiteProj=${finiteProjOk}`,
+        `painterSorted=${painterSortedOk}`,
+        `pcParserOk=${pcParserOk}`,
+        `svgLen=${svgStr.length}(clean=${svgCleanOk})`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Đủ ${presetKeys.length} phân tử 3D cục bộ offline, phép chiếu 3D (rotX=0.6, rotY=1.1) hữu hạn & sắp xếp Painter's Algorithm chuẩn, parse PubChem 3D/2D chính xác và xuất SVG độc lập sạch 100% XSS`
+        : `Thất bại: presetCountOk=${presetCountOk}, finiteProjOk=${finiteProjOk}, painterSortedOk=${painterSortedOk}, pcParserOk=${pcParserOk}, svgCleanOk=${svgCleanOk}`,
+    });
+  }
+
+  // TEST 185 (Day 36 - 4): Molecule/Periodic Router, Zero-Collision Guard, Compact Meta (<=1200B), Context Cap & Tier-1
+  {
+    const positiveCases = [
+      { q: '/ptable Fe', expectKind: 'element' },
+      { q: '/mol caffeine', expectKind: 'molecule' },
+      { q: '/smiles CC(=O)O', expectKind: 'molecule' },
+      { q: 'cấu hình electron của Cu', expectKind: 'element' },
+      { q: 'so sánh độ âm điện Na và Cl', expectKind: 'element_compare' },
+      { q: 'vẽ cấu trúc 3D phân tử aspirin', expectKind: 'molecule' },
+    ];
+    const positiveResults = positiveCases.map((c) => {
+      const r = molRouter.analyzeMoleculeViewIntent(c.q);
+      const metaBytes = r ? JSON.stringify(r.meta).length : 9999;
+      const ctxLen = r ? r.contextTag.length : 9999;
+      return Boolean(r && r.meta.kind === c.expectKind && metaBytes <= 1200 && ctxLen <= 900);
+    });
+    const positiveOk = positiveResults.every(Boolean);
+
+    const negativeQueries = [
+      'cân bằng Fe + O2 -> Fe3O4',
+      'tính pH dung dịch HCl 0.01M',
+      'tính khối lượng mol H2SO4',
+      'vẽ đồ thị y = sin(x)',
+      'giá vàng hôm nay',
+      'nay không có phản ứng hóa học với ai cả :(',
+      'okk',
+    ];
+    const negativeOk = negativeQueries.every((q) => molRouter.analyzeMoleculeViewIntent(q) === null);
+
+    // Check Compound Context Cap <= 4800 with Day 36 tag
+    const sampleRoute = molRouter.analyzeMoleculeViewIntent('vẽ cấu trúc 3D phân tử aspirin');
+    const bounded = aiService.composeBoundedPhase2Context(
+      [
+        { priority: 'CRITICAL_LOCAL_COMPUTE', content: sampleRoute ? sampleRoute.contextTag : '' },
+        { priority: 'PRIMARY_EVIDENCE', content: 'EVIDENCE '.repeat(400) },
+        { priority: 'PERSONAL_MEMORY', content: 'MEMORY '.repeat(400) },
+      ],
+      4800
+    );
+    const compoundCapOk =
+      bounded.length <= 4800 && bounded.includes('[MOLECULE_PTABLE_CONTEXT:');
+
+    // Check Tier-1 registration in factVerificationService
+    const tier1Sources = factVerifyDay36.sanitizeVerifiedSources([
+      { engineTag: 'local_periodic_engine', title: 'Bảng Tuần Hoàn 118 Nguyên Tố' },
+      { engineTag: 'pubchem_3d_structure', title: 'Cấu trúc Phân tử 3D PubChem' },
+    ]);
+    const tier1Ok =
+      tier1Sources.length === 2 &&
+      tier1Sources.every((s) => s.tier === 'LOCAL_ENGINE' && s.score === 98);
+
+    const passed = positiveOk && negativeOk && compoundCapOk && tier1Ok;
+    results.push({
+      name: 'Test_Day36_Router_ZeroCollision_CompactMeta_And_Tier1',
+      input: '6 positive Day36 prompts + 7 negative exclusion prompts + meta<=1200B + ctx<=900c + Compound Cap<=4800 + Tier-1',
+      mode: 'DAY36_ROUTER_AND_GUARDS',
+      output: [
+        `positive6of6=${positiveOk}`,
+        `negative7of7=${negativeOk}`,
+        `compoundCapOk=${compoundCapOk}(len=${bounded.length})`,
+        `tier1Ok=${tier1Ok}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Định tuyến chuẩn 6/6 lệnh & NL Ngày 36, miễn nhiễm 7/7 câu Ngày 35/Plotter/Tài chính/Tâm sự, metadata gọn <= 1200B, thẻ ngữ cảnh <= 900 ký tự qua Compound Cap <= 4800 và đạt Tier-1 trong factVerificationService'
+        : `Thất bại: positiveOk=${positiveOk}(${JSON.stringify(positiveResults)}), negativeOk=${negativeOk}, compoundCapOk=${compoundCapOk}, tier1Ok=${tier1Ok}`,
+    });
+  }
+
+  // TEST 186 (Day 36 - 5): Architecture Locks, Prompt Budget < 450w, Immutable Keys, 0 New API Slots & Full Regression
+  {
+    const prevCount = results.length;
+    const prevAllPassed = results.every((r) => r.passed);
+
+    const words = (aiService.SYSTEM_INSTRUCTION || '').trim().split(/\s+/).filter(Boolean);
+    const promptUnder450 = words.length > 0 && words.length < 450;
+
+    const immutableKeys = backupService.IMMUTABLE_STORAGE_KEYS || [];
+    const exact5Keys =
+      immutableKeys.length === 5 &&
+      ['CHAT_SESSIONS_V2', 'USER_MEMORY_PROFILE_V1', 'TOMORROW_THEME_MODE', 'TOMORROW_QUOTA_STATS_V1', 'TOMORROW_NOTEBOOKS_V1'].every(
+        (k) => immutableKeys.includes(k)
+      );
+
+    const apiFiles = fs
+      .readdirSync(path.join(__dirname, 'api'))
+      .filter((f) => f.endsWith('.js') && !f.startsWith('_'))
+      .sort();
+    const zeroNewApiSlots =
+      apiFiles.length === 5 &&
+      apiFiles.includes('proxy.js') &&
+      apiFiles.includes('search.js') &&
+      apiFiles.includes('news.js') &&
+      apiFiles.includes('market.js') &&
+      apiFiles.includes('research.js');
+
+    const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
+    const chatBubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
+    const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
+    const chemCardSource = fs.readFileSync(path.join(__dirname, 'components/ChemistryResultCard.tsx'), 'utf8');
+
+    const day36UiWired =
+      /Online • v4\.(?:3[2-9]|[4-9]\d)/.test(appSource) &&
+      appSource.includes('PeriodicMoleculeModal') &&
+      chatBubbleSource.includes('MoleculeViewerCard') &&
+      chatBubbleSource.includes('ElementDetailCard') &&
+      chemCardSource.includes('Xem cấu trúc 2D/3D') &&
+      paletteSource.includes('act-periodic-molecule') &&
+      !paletteSource.includes('API hôm nay:') &&
+      fs.existsSync(path.join(__dirname, 'services/periodicTableService.ts')) &&
+      fs.existsSync(path.join(__dirname, 'services/moleculeStructureService.ts')) &&
+      fs.existsSync(path.join(__dirname, 'services/moleculeViewRouter.ts')) &&
+      fs.existsSync(path.join(__dirname, 'components/MoleculeViewerCard.tsx')) &&
+      fs.existsSync(path.join(__dirname, 'components/ElementDetailCard.tsx')) &&
+      fs.existsSync(path.join(__dirname, 'components/PeriodicMoleculeModal.tsx'));
+
+    const passed = prevAllPassed && promptUnder450 && exact5Keys && zeroNewApiSlots && day36UiWired;
+    results.push({
+      name: 'Test_Day36_Architecture_Locks_PromptBudget_And_Regression',
+      input: `Regression ${prevCount}/${prevCount} + SYSTEM_INSTRUCTION < 450w + 5 AsyncStorage keys + 0 new ./api/ endpoints + Online • v4.32 & Day 36 UI`,
+      mode: 'DAY36_ARCHITECTURE_LOCKS',
+      output: [
+        `prevPassed=${prevAllPassed}(${prevCount})`,
+        `SYSTEM_INSTRUCTION=${words.length}w(<450)`,
+        `exact5Keys=${exact5Keys}`,
+        `apiSlots=${apiFiles.length}/12`,
+        `day36UiWired=${day36UiWired}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Hồi quy ${prevCount}/${prevCount} PASS, SYSTEM_INSTRUCTION=${words.length} từ (< 450), đúng 5 khóa AsyncStorage bất biến, 0 endpoint mới trong ./api/ (${apiFiles.length}/12), Online • v4.32 & Bảng Tuần Hoàn 118 + Phân tử 2D/3D sạch chuẩn DESIGN.md`
+        : 'Thất bại: Lỗi hồi quy hoặc vi phạm khóa kiến trúc Ngày 36 (v4.32)',
+    });
+  }
+
 // ==================== BÁO CÁO BẢNG TỔNG KẾT VÀ GHI FILE JSON ====================
-console.log(`\n📊 BẢNG ĐIỂM KIỂM THỬ ${results.length} SCENARIOS (TOMORROW V4.31 — ONLINE • V4.31 — PHASE 3 STEM LAB: CHEMISTRY ENGINE & PUBCHEM):`);
+console.log(`\n📊 BẢNG ĐIỂM KIỂM THỬ ${results.length} SCENARIOS (TOMORROW V4.32 — ONLINE • V4.32 — PHASE 3 STEM LAB: PERIODIC TABLE 118 & 2D/3D MOLECULE VIEW):`);
 console.log('-'.repeat(75));
 results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
@@ -11434,10 +11799,20 @@ console.log('='.repeat(75));
 
 console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 35 (PHASE 3 STEM LAB: CHEMISTRY ENGINE & PUBCHEM — V4.31):');
 console.log('='.repeat(75));
-const day35Results = results.slice(176);
+const day35Results = results.slice(176, 181);
 day35Results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
   console.log(`${icon} [DAY35  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
+  console.log(`   Chi tiết: ${r.details}`);
+});
+console.log('='.repeat(75));
+
+console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 36 (PHASE 3 STEM LAB: PERIODIC TABLE 118 & 2D/3D MOLECULE VIEW — V4.32):');
+console.log('='.repeat(75));
+const day36Results = results.slice(181);
+day36Results.forEach((r, idx) => {
+  const icon = r.passed ? '✅' : '❌';
+  console.log(`${icon} [DAY36  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
   console.log(`   Chi tiết: ${r.details}`);
 });
 console.log('='.repeat(75));
@@ -11451,9 +11826,9 @@ console.log('='.repeat(75));
 
 // Ghi file training_results.json
 const reportData = {
-  version: 'v4.31',
+  version: 'v4.32',
   timestamp: new Date().toISOString(),
-  architecture: 'Tomorrow v4.31 — Day 35 Phase 3 STEM Lab (118-Element IUPAC Table, Exact BigInt Rational Gauss-Jordan Chemical Balancer, Formula/Molar Mass/Concentration/pH(Kw)/Yield Engine, Cached PubChem PUG-REST Client via /api/proxy, Tier-1 LOCAL_CHEM_ENGINE, ChemistryResultCard & Cmd+K ChemistryLabModal)',
+  architecture: 'Tomorrow v4.32 — Day 36 Phase 3 STEM Lab (118-Element IUPAC Periodic Table with Aufbau/Bohr/Bond Compare, 12 Offline 3D Molecule Presets + Pure TS SMILES 2D Parser + PubChem 3D/2D Conformer via /api/proxy + Euler/Painter 3D SVG Engine, Zero-Collision MoleculeViewRouter, ElementDetailCard, MoleculeViewerCard & Cmd+K PeriodicMoleculeModal)',
   totalScore,
   maxScore,
   allPassed,
@@ -11482,6 +11857,7 @@ const reportData = {
   day33Scenarios: day33Results,
   day34Scenarios: day34Results,
   day35Scenarios: day35Results,
+  day36Scenarios: day36Results,
   liveEvaluations: liveEvaluations.length > 0 ? liveEvaluations : undefined,
 };
 

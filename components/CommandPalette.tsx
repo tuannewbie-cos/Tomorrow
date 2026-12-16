@@ -91,6 +91,7 @@ export interface CommandPaletteProps {
   onOpenPhysicsLab?: () => void;
   onOpenPhysicsPlotStudio?: () => void;
   onOpenChemistryLab?: () => void;
+  onOpenPeriodicMolecule?: () => void;
   isSplitPanes?: boolean;
   theme: ThemeColors;
   themeMode: ThemeMode;
@@ -137,6 +138,7 @@ export interface PaletteItem {
     | 'physics_lab'
     | 'physics_plot_studio'
     | 'chemistry_lab'
+    | 'periodic_molecule'
     | 'recall_turn';
   sessionId?: string;
   notebookId?: string;
@@ -232,6 +234,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onOpenPhysicsLab,
   onOpenPhysicsPlotStudio,
   onOpenChemistryLab,
+  onOpenPeriodicMolecule,
   isSplitPanes = false,
   theme,
   themeMode,
@@ -656,8 +659,21 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           onOpenChemistryLab?.();
         },
       },
+      {
+        id: 'act-periodic-molecule',
+        type: 'action',
+        title: '⚛ Bảng Tuần Hoàn 118 Nguyên Tố & Cấu Trúc Phân Tử 2D/3D',
+        subtitle: 'Tra cứu 118 nguyên tố IUPAC, cấu hình electron, lớp vỏ Bohr, so sánh Δχ & mô hình 2D/3D (SMILES/PubChem)',
+        badge: '2D/3D Lab',
+        iconType: 'periodic_molecule',
+        group: 'stem_lab',
+        action: () => {
+          onClose();
+          onOpenPeriodicMolecule?.();
+        },
+      },
     ],
-    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onOpenKnowledgeGraph, onOpenRedTeam, onOpenPrivacyCache, onOpenPhase2Audit, onOpenPyodideLab, onOpenMathLatexStudio, onOpenPhysicsLab, onOpenPhysicsPlotStudio, onOpenChemistryLab, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
+    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onOpenKnowledgeGraph, onOpenRedTeam, onOpenPrivacyCache, onOpenPhase2Audit, onOpenPyodideLab, onOpenMathLatexStudio, onOpenPhysicsLab, onOpenPhysicsPlotStudio, onOpenChemistryLab, onOpenPeriodicMolecule, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
   );
 
   // Nhóm Các Phiên Gần Đây (hiển thị khi chưa tìm kiếm)
@@ -1101,6 +1117,30 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       }
     }
 
+    if (
+      'bảng tuần hoàn bang tuan hoan periodic ptable nguyên tố nguyen to phân tử phan tu molecule 3d 2d smiles hóa học hoa hoc stem'.includes(q) ||
+      'bảng tuần hoàn'.includes(q) ||
+      'bang tuan hoan'.includes(q) ||
+      'periodic'.includes(q) ||
+      'ptable'.includes(q) ||
+      'nguyên tố'.includes(q) ||
+      'nguyen to'.includes(q) ||
+      'phân tử'.includes(q) ||
+      'phan tu'.includes(q) ||
+      'molecule'.includes(q) ||
+      'smiles'.includes(q) ||
+      q === '3d' ||
+      q === '2d' ||
+      'hóa học'.includes(q) ||
+      'hoa hoc'.includes(q) ||
+      'stem'.includes(q)
+    ) {
+      const ptableAction = quickActions.find((a) => a.id === 'act-periodic-molecule');
+      if (ptableAction && !matchedActions.includes(ptableAction)) {
+        matchedActions.push(ptableAction);
+      }
+    }
+
     const matchedSessions: PaletteItem[] = [];
 
     for (const sess of sessions) {
@@ -1314,6 +1354,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         return <Activity size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'chemistry_lab':
         return <FlaskConical size={16} color={isSelected ? activeColor : theme.textPrimary} />;
+      case 'periodic_molecule':
+        return <Atom size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'recall_turn':
         return <Clock size={15} color={isSelected ? activeColor : theme.textSecondary} />;
       case 'session':

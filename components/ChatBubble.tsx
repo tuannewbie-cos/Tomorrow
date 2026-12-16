@@ -22,10 +22,13 @@ import { PyodideResultCard } from './PyodideResultCard';
 import { PhysicsResultCard } from './PhysicsResultCard';
 import { PhysicsPlotCard } from './PhysicsPlotCard';
 import { ChemistryResultCard } from './ChemistryResultCard';
+import { MoleculeViewerCard } from './MoleculeViewerCard';
+import { ElementDetailCard } from './ElementDetailCard';
 import type { MorningBriefingPayload } from '../services/morningBriefingService';
 import type { ChartRange, MarketChartHudPayload } from '../services/technicalIndicatorService';
 import type { RedTeamMessageMeta } from '../services/redTeamStrategyService';
 import type { PhysicsPlotSpec } from '../services/physicsPlotterService';
+import type { MoleculeViewCompactMeta } from '../services/moleculeViewRouter';
 export {
   formatCodeForDisplay,
   normalizeMarkdownFences,
@@ -59,6 +62,7 @@ interface ChatBubbleProps {
   onReverseRedTeam?: (meta: RedTeamMessageMeta) => void;
   onOpenPrivacyCache?: () => void;
   onOpenPlotStudio?: (spec: PhysicsPlotSpec) => void;
+  onOpenMoleculeView?: (seed: NonNullable<MoleculeViewCompactMeta['moleculeSeed']>) => void;
 }
 
 const QUANT_CALCULATOR_LABELS: Record<string, string> = {
@@ -96,6 +100,7 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
   onReverseRedTeam,
   onOpenPrivacyCache,
   onOpenPlotStudio,
+  onOpenMoleculeView,
 }) => {
   const { width } = useWindowDimensions();
   const isDesktop = propIsDesktop ?? width >= 768;
@@ -446,7 +451,28 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
           theme={theme}
           compact={compact}
           isDesktop={isDesktop}
+          onOpenMoleculeView={onOpenMoleculeView}
         />
+      ) : null}
+
+      {/* Thẻ Bảng Tuần Hoàn / Nguyên tố & Phân tử 2D/3D tương tác (Ngày 36 — chỉ hiện khi có moleculeViewMeta) */}
+      {isAI && message.moleculeViewMeta ? (
+        message.moleculeViewMeta.kind === 'molecule' && message.moleculeViewMeta.moleculeSeed ? (
+          <MoleculeViewerCard
+            seed={message.moleculeViewMeta.moleculeSeed}
+            theme={theme}
+            compact={compact}
+            isDesktop={isDesktop}
+          />
+        ) : (
+          <ElementDetailCard
+            elementZ={message.moleculeViewMeta.elementZ}
+            compareZ={message.moleculeViewMeta.compareZ}
+            theme={theme}
+            compact={compact}
+            isDesktop={isDesktop}
+          />
+        )
       ) : null}
 
       {/* Thanh thông báo ẩn danh PII siêu mảnh đơn sắc Ember (Ngày 29 — chỉ hiện khi lượt chat có ẩn danh PII) */}
@@ -540,6 +566,7 @@ export const ChatBubble = React.memo(ChatBubbleBase, (prevProps, nextProps) => {
     prevProps.message.physicsMeta === nextProps.message.physicsMeta &&
     prevProps.message.physicsPlotMeta === nextProps.message.physicsPlotMeta &&
     prevProps.message.chemistryResult === nextProps.message.chemistryResult &&
+    prevProps.message.moleculeViewMeta === nextProps.message.moleculeViewMeta &&
     prevProps.forceExpandFactCheck === nextProps.forceExpandFactCheck &&
     prevProps.isRefreshingBriefing === nextProps.isRefreshingBriefing &&
     prevProps.isUpdatingChart === nextProps.isUpdatingChart &&

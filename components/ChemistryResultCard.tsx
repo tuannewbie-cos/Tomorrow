@@ -6,6 +6,7 @@ import React, { useState } from 'react';
 import { View, Text, Pressable, StyleSheet, Platform, Linking } from 'react-native';
 import {
   FlaskConical,
+  Atom,
   Copy,
   Check,
   ChevronRight,
@@ -26,6 +27,13 @@ export interface ChemistryResultCardProps {
   theme?: ThemeColors;
   compact?: boolean;
   isDesktop?: boolean;
+  onOpenMoleculeView?: (seed: {
+    name: string;
+    formula?: string;
+    cid?: number;
+    smiles?: string;
+    preferredMode?: '2d' | '3d';
+  }) => void;
 }
 
 const MONO_FONT = Platform.select({
@@ -39,6 +47,7 @@ export const ChemistryResultCard: React.FC<ChemistryResultCardProps> = ({
   theme = DARK_THEME,
   compact = false,
   isDesktop = true,
+  onOpenMoleculeView,
 }) => {
   const [stepsExpanded, setStepsExpanded] = useState(false);
   const [copiedCe, setCopiedCe] = useState(false);
@@ -141,6 +150,29 @@ export const ChemistryResultCard: React.FC<ChemistryResultCardProps> = ({
               <Text style={[styles.miniBtnText, { color: copiedCe ? textPrimary : textSecondary }]}>
                 {copiedCe ? 'Đã chép' : 'Chép \\ce'}
               </Text>
+            </Pressable>
+          ) : null}
+
+          {result.task === 'pubchem' && (result.cid || result.canonicalSmiles) && onOpenMoleculeView ? (
+            <Pressable
+              onPress={() =>
+                onOpenMoleculeView({
+                  name: result.iupacName || result.formula || result.headline,
+                  formula: result.formula,
+                  cid: result.cid,
+                  smiles: result.canonicalSmiles,
+                  preferredMode: '3d',
+                })
+              }
+              style={({ pressed }) => [
+                styles.miniBtn,
+                { backgroundColor: pillBg, borderColor: subtleBorder },
+                pressed && { opacity: 0.72 },
+                Platform.OS === 'web' && ({ cursor: 'pointer' } as any),
+              ]}
+            >
+              <Atom size={10} color={textPrimary} />
+              <Text style={[styles.miniBtnText, { color: textPrimary }]}>Xem cấu trúc 2D/3D</Text>
             </Pressable>
           ) : null}
 

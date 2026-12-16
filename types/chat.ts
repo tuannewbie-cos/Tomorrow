@@ -15,6 +15,7 @@ import type { PyodideMessageResult } from '../services/stemComputeBridge';
 import type { PhysicsMessageMeta } from '../services/physicsMechanicsService';
 import type { PhysicsPlotSpec } from '../services/physicsPlotterService';
 import type { ChemistryMessageMeta } from '../services/chemistryEngineService';
+import type { MoleculeViewCompactMeta } from '../services/moleculeViewRouter';
 
 export interface EmotionData {
   emoji: string;
@@ -89,6 +90,7 @@ export interface ChatMessage {
   physicsMeta?: PhysicsMessageMeta;
   physicsPlotMeta?: PhysicsPlotSpec;
   chemistryResult?: ChemistryMessageMeta;
+  moleculeViewMeta?: MoleculeViewCompactMeta;
 }
 
 export interface StudySubject {

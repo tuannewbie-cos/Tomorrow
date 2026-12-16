@@ -166,6 +166,26 @@ const LOCAL_ENGINE_TAGS: Record<string, { title: string; domain: string; score: 
     domain: 'local:chemistry-engine',
     score: 98,
   },
+  'local:periodic-table': {
+    title: 'Bảng Tuần Hoàn 118 Nguyên Tố (IUPAC)',
+    domain: 'local:periodic-table',
+    score: 98,
+  },
+  'local_periodic_engine': {
+    title: 'Bảng Tuần Hoàn 118 Nguyên Tố (IUPAC)',
+    domain: 'local:periodic-table',
+    score: 98,
+  },
+  'local:molecule-engine': {
+    title: 'Động cơ Cấu trúc Phân tử 2D/3D (Cục bộ)',
+    domain: 'local:molecule-engine',
+    score: 98,
+  },
+  'pubchem_3d_structure': {
+    title: 'Cấu trúc Phân tử 3D (PubChem / Cục bộ)',
+    domain: 'pubchem.ncbi.nlm.nih.gov',
+    score: 98,
+  },
 };
 
 const TIER_1_DOMAIN_SCORES: Record<string, number> = {

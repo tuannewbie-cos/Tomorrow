@@ -75,7 +75,12 @@ import { MathLatexStudioModal } from './components/MathLatexStudioModal';
 import { PhysicsLabModal } from './components/PhysicsLabModal';
 import { PhysicsPlotStudioModal } from './components/PhysicsPlotStudioModal';
 import { ChemistryLabModal } from './components/ChemistryLabModal';
+import {
+  PeriodicMoleculeModal,
+  type PeriodicModalTab,
+} from './components/PeriodicMoleculeModal';
 import type { PhysicsPlotSpec } from './services/physicsPlotterService';
+import type { MoleculeViewCompactMeta } from './services/moleculeViewRouter';
 import type { PiiPrivacySettings } from './services/piiMaskerService';
 import {
   detectRedTeamIntent,
@@ -216,6 +221,7 @@ interface ChatPaneViewProps {
   onReverseRedTeam?: (paneId: string, meta: RedTeamMessageMeta) => void;
   onOpenPrivacyCache?: () => void;
   onOpenPlotStudio?: (spec: PhysicsPlotSpec) => void;
+  onOpenMoleculeView?: (seed: NonNullable<MoleculeViewCompactMeta['moleculeSeed']>) => void;
   onScroll: (e: any) => void;
   onScrollDownPress: () => void;
   setFlatListRef: (r: FlatList<ChatMessage> | null) => void;
@@ -261,6 +267,7 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
   onReverseRedTeam,
   onOpenPrivacyCache,
   onOpenPlotStudio,
+  onOpenMoleculeView,
   statusText,
   isDropdownOpen,
   showScrollDown,
@@ -816,6 +823,7 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
                   }
                   onOpenPrivacyCache={onOpenPrivacyCache}
                   onOpenPlotStudio={onOpenPlotStudio}
+                  onOpenMoleculeView={onOpenMoleculeView}
                 />
               )}
               style={styles.flatListStyle}
@@ -948,6 +956,11 @@ export default function App() {
   const [isPhysicsLabOpen, setIsPhysicsLabOpen] = useState<boolean>(false);
   const [isPhysicsPlotStudioOpen, setIsPhysicsPlotStudioOpen] = useState<boolean>(false);
   const [isChemistryLabOpen, setIsChemistryLabOpen] = useState<boolean>(false);
+  const [isPeriodicMoleculeOpen, setIsPeriodicMoleculeOpen] = useState<boolean>(false);
+  const [periodicModalTab, setPeriodicModalTab] = useState<PeriodicModalTab>('ptable');
+  const [periodicModalSeed, setPeriodicModalSeed] = useState<
+    MoleculeViewCompactMeta['moleculeSeed'] | undefined
+  >(undefined);
   const [plotStudioInitialSpec, setPlotStudioInitialSpec] = useState<PhysicsPlotSpec | null>(null);
   const [isBackupRestoreOpen, setIsBackupRestoreOpen] = useState<boolean>(false);
   const [expandedFactCheckMsgId, setExpandedFactCheckMsgId] = useState<string | null>(null);
@@ -2376,6 +2389,7 @@ export default function App() {
           physicsMeta: index === 0 ? aiResponse.physicsMeta : undefined,
           physicsPlotMeta: index === 0 ? aiResponse.physicsPlotMeta : undefined,
           chemistryResult: index === 0 ? aiResponse.chemistryResult : undefined,
+          moleculeViewMeta: index === 0 ? aiResponse.moleculeViewMeta : undefined,
           factVerification: isLastReply ? aiResponse.factVerification : undefined,
           piiShield: isLastReply ? aiResponse.piiShield : undefined,
         };
@@ -3354,7 +3368,7 @@ export default function App() {
               <Text style={[styles.headerTitle, { color: themeMode === 'dark' ? '#FFFFFF' : '#09090B' }]}>Tomorrow</Text>
               <View style={[styles.liveBadge, { backgroundColor: theme.liveBadgeBg }]}>
                 <Dot size={18} color={theme.liveBadgeText} />
-                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.31</Text>
+                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.32</Text>
               </View>
             </View>
           </View>
@@ -3597,6 +3611,11 @@ export default function App() {
                       setPlotStudioInitialSpec(spec);
                       setIsPhysicsPlotStudioOpen(true);
                     }}
+                    onOpenMoleculeView={(seed) => {
+                      setPeriodicModalSeed(seed);
+                      setPeriodicModalTab('molecule');
+                      setIsPeriodicMoleculeOpen(true);
+                    }}
                     statusText={statusText}
                     isDropdownOpen={openDropdownPaneId === pane.id}
                     showScrollDown={!!scrollDownByPane[pane.id]}
@@ -3689,6 +3708,11 @@ export default function App() {
             setIsPhysicsPlotStudioOpen(true);
           }}
           onOpenChemistryLab={() => setIsChemistryLabOpen(true)}
+          onOpenPeriodicMolecule={() => {
+            setPeriodicModalSeed(undefined);
+            setPeriodicModalTab('ptable');
+            setIsPeriodicMoleculeOpen(true);
+          }}
           onTriggerFactCheck={() => {
             setIsCommandPaletteOpen(false);
             const targetId = activePaneIdRef.current || panesRef.current[0]?.id || 'pane-1';
@@ -3967,6 +3991,25 @@ export default function App() {
           onClose={() => setIsChemistryLabOpen(false)}
           theme={theme}
           themeMode={themeMode}
+          onSendToChat={(promptText) => {
+            handleSendMessageInPane(
+              activePaneIdRef.current,
+              promptText,
+              undefined,
+              undefined,
+              false
+            );
+          }}
+        />
+
+        {/* Modal Bảng Tuần Hoàn 118 Nguyên Tố & Cấu Trúc Phân Tử 2D/3D (Ngày 36) */}
+        <PeriodicMoleculeModal
+          visible={isPeriodicMoleculeOpen}
+          onClose={() => setIsPeriodicMoleculeOpen(false)}
+          theme={theme}
+          themeMode={themeMode}
+          initialTab={periodicModalTab}
+          initialMoleculeSeed={periodicModalSeed}
           onSendToChat={(promptText) => {
             handleSendMessageInPane(
               activePaneIdRef.current,
