@@ -11555,8 +11555,468 @@ async function runAllTests() {
     });
   }
 
+  // ==================== BỘ 5 TEST NGÀY 37: PUBMED / NCBI E-UTILITIES, WIKIPEDIA SCIENCE RAG & DNA/GENETICS (V4.33) ====================
+  const bioRagService = loadTsModule(path.resolve(__dirname, 'services/biologyRagService.ts'));
+  const bioRouter = loadTsModule(path.resolve(__dirname, 'services/biologyRouter.ts'));
+  const factVerifyDay37 = loadTsModule(path.resolve(__dirname, 'services/factVerificationService.ts'));
+
+  // TEST 187 (Day 37 - 1): PubMed ESearch/ESummary JSON + EFetch XML Parser, Citation Format & ID Guard
+  {
+    const mockESearch = {
+      esearchresult: {
+        idlist: ['25430774', '../admin', '123abc', '31452104', ''],
+      },
+    };
+    const parsedIds = bioRagService.parsePubMedESearchJson(mockESearch);
+    const idGuardOk =
+      parsedIds.length === 2 &&
+      parsedIds[0] === '25430774' &&
+      parsedIds[1] === '31452104' &&
+      bioRagService.isValidNcbiId('25430774') === true &&
+      bioRagService.isValidNcbiId('../admin') === false &&
+      bioRagService.isValidNcbiId('123abc') === false &&
+      bioRagService.isValidNcbiId('') === false;
+
+    const mockESummary = {
+      result: {
+        uids: ['25430774'],
+        '25430774': {
+          uid: '25430774',
+          title: 'Genome editing. The new frontier of <i>CRISPR-Cas9</i> &amp; RNA-guided nucleases.',
+          authors: [
+            { name: 'Doudna JA' },
+            { name: 'Charpentier E' },
+            { name: 'Jinek M' },
+            { name: 'Sternberg SH' },
+          ],
+          source: 'Science',
+          pubdate: '2014 Nov 28',
+          articleids: [
+            { idtype: 'pubmed', value: '25430774' },
+            { idtype: 'doi', value: '10.1126/science.1258096' },
+          ],
+        },
+      },
+    };
+    const sumList = bioRagService.parsePubMedESummaryJson(mockESummary);
+    const sumArt = sumList[0];
+
+    const mockEFetchXml = `<?xml version="1.0"?>
+      <PubmedArticleSet>
+        <PubmedArticle>
+          <MedlineCitation>
+            <PMID Version="1">25430774</PMID>
+            <Article>
+              <Journal><ISOAbbreviation>Science</ISOAbbreviation><JournalIssue><PubDate><Year>2014</Year></PubDate></JournalIssue></Journal>
+              <ArticleTitle>Genome editing with <i>CRISPR-Cas9</i> &amp; RNA &lt;guides&gt;.</ArticleTitle>
+              <Abstract>
+                <AbstractText Label="BACKGROUND">Programmable <i>Cas9</i> nucleases &amp; sgRNA enable targeted cleavage.</AbstractText>
+                <AbstractText Label="RESULTS">Efficiency exceeded &lt;90%&gt; across mammalian cell lines.</AbstractText>
+              </Abstract>
+              <AuthorList>
+                <Author><LastName>Doudna</LastName><Initials>JA</Initials></Author>
+                <Author><LastName>Charpentier</LastName><Initials>E</Initials></Author>
+                <Author><LastName>Jinek</LastName><Initials>M</Initials></Author>
+                <Author><LastName>Sternberg</LastName><Initials>SH</Initials></Author>
+              </AuthorList>
+            </Article>
+            <MeshHeadingList>
+              <MeshHeading><DescriptorName>CRISPR-Cas Systems</DescriptorName></MeshHeading>
+              <MeshHeading><DescriptorName>Gene Editing</DescriptorName></MeshHeading>
+            </MeshHeadingList>
+          </MedlineCitation>
+          <PubmedData>
+            <ArticleIdList>
+              <ArticleId IdType="pubmed">25430774</ArticleId>
+              <ArticleId IdType="doi">10.1126/science.1258096</ArticleId>
+            </ArticleIdList>
+          </PubmedData>
+        </PubmedArticle>
+      </PubmedArticleSet>`;
+    const xmlList = bioRagService.parsePubMedEFetchXml(mockEFetchXml);
+    const xmlArt = xmlList[0];
+
+    const summaryOk =
+      Boolean(sumArt) &&
+      sumArt.pmid === '25430774' &&
+      sumArt.authors.length === 3 &&
+      sumArt.hasMoreAuthors === true &&
+      sumArt.url === 'https://pubmed.ncbi.nlm.nih.gov/25430774/' &&
+      sumArt.doi === '10.1126/science.1258096' &&
+      sumArt.title.includes('CRISPR-Cas9 & RNA-guided') &&
+      !sumArt.title.includes('<i>') &&
+      sumArt.citationShort.includes('Doudna JA et al.') &&
+      sumArt.citationShort.includes('Science.') &&
+      sumArt.citationShort.includes('2014.') &&
+      sumArt.citationShort.includes('PMID: 25430774');
+
+    const xmlOk =
+      Boolean(xmlArt) &&
+      xmlArt.pmid === '25430774' &&
+      Array.isArray(xmlArt.abstractSections) &&
+      xmlArt.abstractSections.length === 2 &&
+      xmlArt.abstractSections[0].label === 'BACKGROUND' &&
+      xmlArt.abstractSections[0].text.includes('Cas9 nucleases & sgRNA') &&
+      !xmlArt.abstractSections[0].text.includes('<i>') &&
+      xmlArt.abstractSections[1].label === 'RESULTS' &&
+      xmlArt.abstractSections[1].text.includes('<90%>') &&
+      Array.isArray(xmlArt.meshTerms) &&
+      xmlArt.meshTerms.includes('CRISPR-Cas Systems') &&
+      xmlArt.doi === '10.1126/science.1258096';
+
+    const passed = idGuardOk && summaryOk && xmlOk;
+    results.push({
+      name: 'Test_Day37_PubMed_XML_Parser_And_Citation_Format',
+      input: 'Mock PubMed ESearch + ESummary (>=4 authors, DOI) + EFetch XML (BACKGROUND/RESULTS, &amp;/&lt;, <i>) + isValidNcbiId guard',
+      mode: 'DAY37_PUBMED_XML_PARSER',
+      output: [
+        `idGuardOk=${idGuardOk}`,
+        `summaryOk=${summaryOk}`,
+        `xmlOk=${xmlOk}`,
+        `citation=${sumArt ? sumArt.citationShort : 'N/A'}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Parse sạch ESearch/ESummary/EFetch XML (bóc thẻ <i>, giải mã &amp;/&lt;, tách BACKGROUND/RESULTS, rút gọn tác giả et al.), sinh URL & citationShort chuẩn và chặn 100% ID bẩn'
+        : `Thất bại: idGuardOk=${idGuardOk}, summaryOk=${summaryOk}, xmlOk=${xmlOk}`,
+    });
+  }
+
+  // TEST 188 (Day 37 - 2): VI->EN Bio Term Dictionary, NCBI Gene Parser & Wikipedia vi->en Fallback
+  {
+    const map1 = bioRagService.normalizeBioSearchQuery('nguyên phân');
+    const map2 = bioRagService.normalizeBioSearchQuery('chu trình krebs');
+    const map3 = bioRagService.normalizeBioSearchQuery('phiên mã ngược');
+    const dictOk =
+      map1 === 'mitosis' &&
+      map2 === 'citric acid cycle' &&
+      map3 === 'reverse transcription';
+
+    const mockGeneSummary = {
+      result: {
+        uids: ['672'],
+        '672': {
+          uid: '672',
+          name: 'BRCA1',
+          description: 'BRCA1 DNA repair associated',
+          organism: { scientificname: 'Homo sapiens' },
+          chromosome: '17',
+          maplocation: '17q21.31',
+          summary: 'This gene encodes a 190 kD nuclear phosphoprotein that plays a role in maintaining genomic stability, and it also acts as a tumor suppressor.',
+        },
+      },
+    };
+    const parsedGene = bioRagService.parseNcbiGeneESummaryJson(mockGeneSummary);
+    const geneOk =
+      Boolean(parsedGene) &&
+      parsedGene.geneId === '672' &&
+      parsedGene.symbol === 'BRCA1' &&
+      parsedGene.chromosome === '17' &&
+      parsedGene.mapLocation === '17q21.31' &&
+      parsedGene.url === 'https://www.ncbi.nlm.nih.gov/gene/672';
+
+    // Mock vi.wikipedia.org returning 404 -> auto-fallback to en.wikipedia.org
+    const wiki404Res = await bioRagService.fetchBioWikiSummary('nguyên phân', 'mitosis', {
+      proxyFetch: async (url) => {
+        if (url.includes('vi.wikipedia.org')) {
+          return { ok: false, status: 404, fromL1Cache: false, error: 'Not found' };
+        }
+        return {
+          ok: true,
+          status: 200,
+          fromL1Cache: false,
+          data: {
+            type: 'standard',
+            title: 'Mitosis',
+            extract: 'In cell biology, mitosis is a part of the cell cycle in which replicated chromosomes are separated into two new nuclei.',
+            content_urls: { desktop: { page: 'https://en.wikipedia.org/wiki/Mitosis' } },
+          },
+        };
+      },
+    });
+
+    // Mock vi.wikipedia.org returning disambiguation -> auto-fallback to en.wikipedia.org
+    const wikiDisambigRes = await bioRagService.fetchBioWikiSummary('cầu thận', 'nephron', {
+      proxyFetch: async (url) => {
+        if (url.includes('vi.wikipedia.org')) {
+          return {
+            ok: true,
+            status: 200,
+            fromL1Cache: false,
+            data: { type: 'disambiguation', title: 'Cầu thận', extract: 'Trang định hướng.' },
+          };
+        }
+        return {
+          ok: true,
+          status: 200,
+          fromL1Cache: false,
+          data: {
+            type: 'standard',
+            title: 'Nephron',
+            extract: 'The nephron is the microscopic structural and functional unit of the kidney.',
+            content_urls: { desktop: { page: 'https://en.wikipedia.org/wiki/Nephron' } },
+          },
+        };
+      },
+    });
+
+    const wikiFallbackOk =
+      Boolean(wiki404Res && wiki404Res.lang === 'en' && wiki404Res.title === 'Mitosis' && wiki404Res.url.includes('en.wikipedia.org')) &&
+      Boolean(wikiDisambigRes && wikiDisambigRes.lang === 'en' && wikiDisambigRes.title === 'Nephron');
+
+    const passed = dictOk && geneOk && wikiFallbackOk;
+    results.push({
+      name: 'Test_Day37_ViEn_BioTerms_Gene_And_Wiki_Fallback',
+      input: 'VI->EN dict (nguyên phân / chu trình krebs / phiên mã ngược) + NCBI Gene BRCA1 + Wiki vi(404/disambig)->en fallback',
+      mode: 'DAY37_VI_EN_GENE_WIKI',
+      output: [
+        `dict=(${map1}, ${map2}, ${map3})`,
+        `gene=${parsedGene ? `${parsedGene.symbol}:chr${parsedGene.chromosome}` : 'null'}`,
+        `wikiFallbackOk=${wikiFallbackOk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Từ điển sinh học VI→EN ánh xạ chuẩn 3/3 cụm, parse NCBI Gene BRCA1 (Chr 17q21.31) chính xác và fallback Wikipedia vi(404 & disambiguation)→en hoạt động êm ái'
+        : `Thất bại: dictOk=${dictOk}, geneOk=${geneOk}, wikiFallbackOk=${wikiFallbackOk}`,
+    });
+  }
+
+  // TEST 189 (Day 37 - 3): Offline DNA/RNA Sequence Translation, Input Guards & Hardy-Weinberg Calculator
+  {
+    const dnaRes = bioRagService.analyzeDnaRnaSequence('ATGGCCATTGTAATGGGCCGCTGAAAGGGTGCCCGATAG');
+    const dnaOk =
+      dnaRes.ok === true &&
+      dnaRes.type === 'DNA' &&
+      dnaRes.length === 39 &&
+      Math.abs(dnaRes.gcPercent - 56.41) < 0.05 &&
+      dnaRes.reverseComplement === 'CTATCGGGCACCCTTTCAGCGGCCCATTACAATGGCCAT' &&
+      dnaRes.proteinShort === 'MAIVMGR' &&
+      dnaRes.proteinThreeLetter === 'Met-Ala-Ile-Val-Met-Gly-Arg' &&
+      dnaRes.stoppedAtCodon === 'UGA' &&
+      dnaRes.isEstimate === true;
+
+    const badChars = bioRagService.analyzeDnaRnaSequence('ATX123');
+    const tooLong = bioRagService.analyzeDnaRnaSequence('A'.repeat(2001));
+    const mixedTU = bioRagService.analyzeDnaRnaSequence('ATUGCC');
+    const guardOk = !badChars.ok && !tooLong.ok && !mixedTU.ok;
+
+    const hwRes = bioRagService.computeHardyWeinberg({ AA: 49, Aa: 42, aa: 9 });
+    const hwOk =
+      hwRes.ok === true &&
+      Math.abs(hwRes.p - 0.7) < 1e-6 &&
+      Math.abs(hwRes.q - 0.3) < 1e-6 &&
+      Math.abs(hwRes.chiSquare) < 1e-4 &&
+      hwRes.df === 1 &&
+      hwRes.isInEquilibrium === true;
+
+    const passed = dnaOk && guardOk && hwOk;
+    results.push({
+      name: 'Test_Day37_DNA_RNA_Translation_And_HardyWeinberg',
+      input: 'analyzeDnaRnaSequence(39nt ORF) + invalid guards (ATX123, >2000nt, mixed T/U) + computeHardyWeinberg(49,42,9)',
+      mode: 'DAY37_DNA_AND_HARDY_WEINBERG',
+      output: [
+        `len=${dnaRes.length}`,
+        `gc=${dnaRes.gcPercent}%`,
+        `protein=${dnaRes.proteinShort}`,
+        `guardOk=${guardOk}`,
+        `HW=(p=${hwRes.p},q=${hwRes.q},chi2=${hwRes.chiSquare})`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Phân tích DNA 39 nt chuẩn (GC=56.41%, mạch ngược chuẩn, dịch mã ORF dừng tại UGA = MAIVMGR / Met-Ala-Ile-Val-Met-Gly-Arg), chặn sạch ATX123 & >2000nt, và Hardy-Weinberg (49/42/9) ra p=0.7, q=0.3, χ²=0'
+        : `Thất bại: dnaOk=${dnaOk}, guardOk=${guardOk}, hwOk=${hwOk}`,
+    });
+  }
+
+  // TEST 190 (Day 37 - 4): Biology Router Zero-Collision, CompactMeta (<=1200B), Clinical Safety Flag, Context Cap & Tier-1
+  {
+    const positiveCases = [
+      { q: '/pubmed CRISPR', expectMode: 'pubmed' },
+      { q: '/gene BRCA1', expectMode: 'gene' },
+      { q: '/dna ATGGCCATTGTAATGGGCCGCTGA', expectMode: 'dna' },
+      { q: '/bio ty thể', expectMode: 'hybrid' },
+      { q: 'tìm bài báo PubMed về vaccine mRNA', expectMode: 'pubmed' },
+      { q: 'gen BRCA1 nằm trên nhiễm sắc thể nào', expectMode: 'gene' },
+      { q: 'tính tần số alen Hardy-Weinberg', expectMode: 'hardy_weinberg' },
+    ];
+    const positiveOk = positiveCases.every((c) => {
+      const r = bioRouter.analyzeBiologyIntent(c.q);
+      return Boolean(r && r.mode === c.expectMode);
+    });
+
+    const negativeQueries = [
+      '/ptable Fe',
+      '/mol caffeine',
+      'cân bằng Fe + O2 -> Fe3O4',
+      'tính pH dung dịch HCl 0.01M',
+      'vẽ đồ thị y = sin(x)',
+      'giá cổ phiếu FPT hôm nay',
+      'tính lười do di truyền hay sao á',
+      'mệt quá',
+    ];
+    const negativeOk = negativeQueries.every((q) => bioRouter.analyzeBiologyIntent(q) === null);
+
+    // Clinical safety note check
+    const clinicalRoute = bioRouter.analyzeBiologyIntent('tôi bị sốt 39.5 độ uống thuốc gì');
+    const clinicalFlagOk = Boolean(
+      clinicalRoute &&
+        clinicalRoute.isClinicalSafetyNote === true &&
+        bioRouter.detectClinicalSafetyNote('tôi bị sốt 39.5 độ uống thuốc gì') === true
+    );
+
+    // Compact metadata <= 1200 bytes & [BIOLOGY_RAG_CONTEXT: ...] <= 1100 chars + Compound Cap <= 4800
+    const mockBundle = {
+      ok: true,
+      query: 'tìm bài báo PubMed về vaccine mRNA',
+      mappedQuery: 'mRNA vaccine',
+      articles: [1, 2, 3, 4].map((idx) => ({
+        pmid: `3500000${idx}`,
+        title: `mRNA vaccine clinical efficacy and immune response study #${idx} with long title details`.repeat(2),
+        authors: ['Polack FP', 'Thomas SJ', 'Kitchin N'],
+        hasMoreAuthors: true,
+        journal: 'New England Journal of Medicine Extended Edition',
+        year: '2024',
+        doi: `10.1056/NEJMoa203457${idx}`,
+        url: `https://pubmed.ncbi.nlm.nih.gov/3500000${idx}/`,
+        abstractSections: [{ label: 'RESULTS', text: 'Strong neutralizing antibody response observed.'.repeat(6) }],
+        citationShort: `Polack FP et al. NEJM. 2024. PMID: 3500000${idx}`,
+      })),
+      sources: [],
+      evidenceText: 'mRNA vaccine evidence',
+    };
+    const compactMeta = bioRouter.buildBioRagCompactMetaFromBundle('pubmed', mockBundle, true);
+    const metaBytes = JSON.stringify(compactMeta).length;
+    const contextTag = bioRouter.buildBiologyRagContextTag({
+      mode: 'pubmed',
+      bundle: mockBundle,
+      isClinicalSafetyNote: true,
+    });
+    const bounded = aiService.composeBoundedPhase2Context(
+      [
+        { priority: 'PRIMARY_EVIDENCE', content: contextTag },
+        { priority: 'PRIMARY_EVIDENCE', content: 'EXTRA_EVIDENCE '.repeat(350) },
+        { priority: 'PERSONAL_MEMORY', content: 'MEMORY '.repeat(350) },
+      ],
+      4800
+    );
+    const budgetsOk =
+      metaBytes <= 1200 &&
+      contextTag.startsWith('[BIOLOGY_RAG_CONTEXT:') &&
+      contextTag.length <= 1100 &&
+      bounded.length <= 4800 &&
+      bounded.includes('[BIOLOGY_RAG_CONTEXT:');
+
+    // Tier-1 registration in factVerificationService
+    const tier1Sources = factVerifyDay37.sanitizeVerifiedSources([
+      { engineTag: 'local:biology-engine', title: 'Động cơ Sinh học Phân tử' },
+      { url: 'https://pubmed.ncbi.nlm.nih.gov/25430774/', title: 'PubMed PMID:25430774' },
+      { url: 'https://www.ncbi.nlm.nih.gov/gene/672', title: 'NCBI Gene BRCA1' },
+      { url: 'https://en.wikipedia.org/wiki/Mitosis', title: 'Wikipedia Mitosis' },
+    ]);
+    const tier1Ok =
+      tier1Sources.length === 4 &&
+      tier1Sources.some((s) => s.tier === 'LOCAL_ENGINE' && s.domain === 'local:biology-engine' && s.score === 98) &&
+      tier1Sources.filter((s) => s.tier === 'TIER_1_PRIMARY').length === 3;
+
+    const passed = positiveOk && negativeOk && clinicalFlagOk && budgetsOk && tier1Ok;
+    results.push({
+      name: 'Test_Day37_Router_ZeroCollision_CompactMeta_ClinicalFlag_And_Tier1',
+      input: '7 positive Bio prompts + 8 negative exclusion prompts + clinical safety flag + meta<=1200B + ctx<=1100c + Compound Cap<=4800 + Tier-1',
+      mode: 'DAY37_ROUTER_AND_GUARDS',
+      output: [
+        `positive7of7=${positiveOk}`,
+        `negative8of8=${negativeOk}`,
+        `clinicalFlagOk=${clinicalFlagOk}`,
+        `metaBytes=${metaBytes}(<=1200)`,
+        `ctxLen=${contextTag.length}(<=1100)`,
+        `tier1Ok=${tier1Ok}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Định tuyến chuẩn 7/7 lệnh & NL Ngày 37, miễn nhiễm 8/8 câu Ngày 34–36/Tài chính/Ẩn dụ/Tâm sự, bật chuẩn isClinicalSafetyNote, meta=${metaBytes}B (<=1200B), context=${contextTag.length}c (<=1100c) qua Compound Cap <= 4800 và đạt Tier-1`
+        : `Thất bại: positiveOk=${positiveOk}, negativeOk=${negativeOk}, clinicalFlagOk=${clinicalFlagOk}, budgetsOk=${budgetsOk}, tier1Ok=${tier1Ok}`,
+    });
+  }
+
+  // TEST 191 (Day 37 - 5): Architecture Locks, Prompt Budget < 450w, Immutable Keys, 0 New API Slots, SSRF Allowlist & Full Regression
+  {
+    const prevCount = results.length;
+    const prevAllPassed = results.every((r) => r.passed);
+
+    const words = (aiService.SYSTEM_INSTRUCTION || '').trim().split(/\s+/).filter(Boolean);
+    const promptUnder450 = words.length > 0 && words.length < 450;
+
+    const immutableKeys = backupService.IMMUTABLE_STORAGE_KEYS || [];
+    const exact5Keys =
+      immutableKeys.length === 5 &&
+      ['CHAT_SESSIONS_V2', 'USER_MEMORY_PROFILE_V1', 'TOMORROW_THEME_MODE', 'TOMORROW_QUOTA_STATS_V1', 'TOMORROW_NOTEBOOKS_V1'].every(
+        (k) => immutableKeys.includes(k)
+      );
+
+    const apiFiles = fs
+      .readdirSync(path.join(__dirname, 'api'))
+      .filter((f) => f.endsWith('.js') && !f.startsWith('_'))
+      .sort();
+    const zeroNewApiSlots =
+      apiFiles.length === 5 &&
+      apiFiles.includes('proxy.js') &&
+      apiFiles.includes('search.js') &&
+      apiFiles.includes('news.js') &&
+      apiFiles.includes('market.js') &&
+      apiFiles.includes('research.js');
+
+    const securitySource = fs.readFileSync(path.join(__dirname, 'api/_lib/security.js'), 'utf8');
+    const scienceAllowlistOk =
+      securitySource.includes("'eutils.ncbi.nlm.nih.gov'") &&
+      securitySource.includes("'vi.wikipedia.org'") &&
+      securitySource.includes("'en.wikipedia.org'") &&
+      securitySource.includes("'pubchem.ncbi.nlm.nih.gov'");
+
+    const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
+    const chatBubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
+    const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
+
+    const day37UiWired =
+      /Online • v4\.(?:3[3-9]|[4-9]\d)/.test(appSource) &&
+      appSource.includes('BiologyLabModal') &&
+      chatBubbleSource.includes('BioEvidenceCard') &&
+      chatBubbleSource.includes('BioDnaCard') &&
+      paletteSource.includes('act-biology-lab') &&
+      !paletteSource.includes('API hôm nay:') &&
+      fs.existsSync(path.join(__dirname, 'services/biologyRagService.ts')) &&
+      fs.existsSync(path.join(__dirname, 'services/biologyRouter.ts')) &&
+      fs.existsSync(path.join(__dirname, 'components/BioEvidenceCard.tsx')) &&
+      fs.existsSync(path.join(__dirname, 'components/BioDnaCard.tsx')) &&
+      fs.existsSync(path.join(__dirname, 'components/BiologyLabModal.tsx'));
+
+    const passed =
+      prevAllPassed && promptUnder450 && exact5Keys && zeroNewApiSlots && scienceAllowlistOk && day37UiWired;
+    results.push({
+      name: 'Test_Day37_Architecture_Locks_PromptBudget_And_Regression',
+      input: `Regression ${prevCount}/${prevCount} + SYSTEM_INSTRUCTION < 450w + 5 AsyncStorage keys + 0 new ./api/ endpoints + NCBI/Wiki allowlist + Online • v4.33`,
+      mode: 'DAY37_ARCHITECTURE_LOCKS',
+      output: [
+        `prevPassed=${prevAllPassed}(${prevCount})`,
+        `SYSTEM_INSTRUCTION=${words.length}w(<450)`,
+        `exact5Keys=${exact5Keys}`,
+        `apiSlots=${apiFiles.length}/12`,
+        `scienceAllowlistOk=${scienceAllowlistOk}`,
+        `day37UiWired=${day37UiWired}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Hồi quy ${prevCount}/${prevCount} PASS, SYSTEM_INSTRUCTION=${words.length} từ (< 450), đúng 5 khóa AsyncStorage bất biến, 0 endpoint mới trong ./api/ (${apiFiles.length}/12), allowlist eutils.ncbi/wikipedia chuẩn, Online • v4.33 & Phòng Lab Sinh học sạch chuẩn DESIGN.md`
+        : `Thất bại: prevAllPassed=${prevAllPassed}, promptUnder450=${promptUnder450}, exact5Keys=${exact5Keys}, zeroNewApiSlots=${zeroNewApiSlots}, scienceAllowlistOk=${scienceAllowlistOk}, day37UiWired=${day37UiWired}`,
+    });
+  }
+
 // ==================== BÁO CÁO BẢNG TỔNG KẾT VÀ GHI FILE JSON ====================
-console.log(`\n📊 BẢNG ĐIỂM KIỂM THỬ ${results.length} SCENARIOS (TOMORROW V4.32 — ONLINE • V4.32 — PHASE 3 STEM LAB: PERIODIC TABLE 118 & 2D/3D MOLECULE VIEW):`);
+console.log(`\n📊 BẢNG ĐIỂM KIỂM THỬ ${results.length} SCENARIOS (TOMORROW V4.33 — ONLINE • V4.33 — PHASE 3 STEM LAB: BIOLOGY PUBMED / NCBI RAG & DNA LAB):`);
 console.log('-'.repeat(75));
 results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
@@ -11809,10 +12269,20 @@ console.log('='.repeat(75));
 
 console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 36 (PHASE 3 STEM LAB: PERIODIC TABLE 118 & 2D/3D MOLECULE VIEW — V4.32):');
 console.log('='.repeat(75));
-const day36Results = results.slice(181);
+const day36Results = results.slice(181, 186);
 day36Results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
   console.log(`${icon} [DAY36  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
+  console.log(`   Chi tiết: ${r.details}`);
+});
+console.log('='.repeat(75));
+
+console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 37 (PHASE 3 STEM LAB: BIOLOGY PUBMED / NCBI RAG & DNA LAB — V4.33):');
+console.log('='.repeat(75));
+const day37Results = results.slice(186);
+day37Results.forEach((r, idx) => {
+  const icon = r.passed ? '✅' : '❌';
+  console.log(`${icon} [DAY37  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
   console.log(`   Chi tiết: ${r.details}`);
 });
 console.log('='.repeat(75));
@@ -11826,9 +12296,9 @@ console.log('='.repeat(75));
 
 // Ghi file training_results.json
 const reportData = {
-  version: 'v4.32',
+  version: 'v4.33',
   timestamp: new Date().toISOString(),
-  architecture: 'Tomorrow v4.32 — Day 36 Phase 3 STEM Lab (118-Element IUPAC Periodic Table with Aufbau/Bohr/Bond Compare, 12 Offline 3D Molecule Presets + Pure TS SMILES 2D Parser + PubChem 3D/2D Conformer via /api/proxy + Euler/Painter 3D SVG Engine, Zero-Collision MoleculeViewRouter, ElementDetailCard, MoleculeViewerCard & Cmd+K PeriodicMoleculeModal)',
+  architecture: 'Tomorrow v4.33 — Day 37 Phase 3 STEM Lab (PubMed/NCBI E-utilities XML+JSON & NCBI Gene + Wikipedia Science vi->en Fallback via /api/proxy, 60-Term VI-EN Bio Dictionary, Offline 0ms DNA/RNA/Protein & Hardy-Weinberg Tools, Zero-Collision BiologyRouter with Clinical Safety Flag, BioEvidenceCard, BioDnaCard & Cmd+K BiologyLabModal)',
   totalScore,
   maxScore,
   allPassed,
@@ -11858,6 +12328,7 @@ const reportData = {
   day34Scenarios: day34Results,
   day35Scenarios: day35Results,
   day36Scenarios: day36Results,
+  day37Scenarios: day37Results,
   liveEvaluations: liveEvaluations.length > 0 ? liveEvaluations : undefined,
 };
 

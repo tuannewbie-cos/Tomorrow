@@ -42,6 +42,7 @@ import {
   FlaskConical,
   Sigma,
   Atom,
+  Dna,
 } from 'lucide-react-native';
 import { ChatSession, UserMemoryProfile } from '../types/chat';
 import { ThemeColors, ThemeMode } from '../constants/theme';
@@ -92,6 +93,7 @@ export interface CommandPaletteProps {
   onOpenPhysicsPlotStudio?: () => void;
   onOpenChemistryLab?: () => void;
   onOpenPeriodicMolecule?: () => void;
+  onOpenBiologyLab?: () => void;
   isSplitPanes?: boolean;
   theme: ThemeColors;
   themeMode: ThemeMode;
@@ -139,6 +141,7 @@ export interface PaletteItem {
     | 'physics_plot_studio'
     | 'chemistry_lab'
     | 'periodic_molecule'
+    | 'biology_lab'
     | 'recall_turn';
   sessionId?: string;
   notebookId?: string;
@@ -235,6 +238,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onOpenPhysicsPlotStudio,
   onOpenChemistryLab,
   onOpenPeriodicMolecule,
+  onOpenBiologyLab,
   isSplitPanes = false,
   theme,
   themeMode,
@@ -672,8 +676,21 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           onOpenPeriodicMolecule?.();
         },
       },
+      {
+        id: 'act-biology-lab',
+        type: 'action',
+        title: '🧬 Sinh học, PubMed / NCBI & Phân tích DNA',
+        subtitle: 'Tra cứu PubMed / NCBI Gene / Wikipedia Science (0-token) & Phân tích DNA/RNA, Protein, Hardy–Weinberg offline',
+        badge: 'Bio Lab',
+        iconType: 'biology_lab',
+        group: 'stem_lab',
+        action: () => {
+          onClose();
+          onOpenBiologyLab?.();
+        },
+      },
     ],
-    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onOpenKnowledgeGraph, onOpenRedTeam, onOpenPrivacyCache, onOpenPhase2Audit, onOpenPyodideLab, onOpenMathLatexStudio, onOpenPhysicsLab, onOpenPhysicsPlotStudio, onOpenChemistryLab, onOpenPeriodicMolecule, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
+    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onOpenKnowledgeGraph, onOpenRedTeam, onOpenPrivacyCache, onOpenPhase2Audit, onOpenPyodideLab, onOpenMathLatexStudio, onOpenPhysicsLab, onOpenPhysicsPlotStudio, onOpenChemistryLab, onOpenPeriodicMolecule, onOpenBiologyLab, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
   );
 
   // Nhóm Các Phiên Gần Đây (hiển thị khi chưa tìm kiếm)
@@ -1141,6 +1158,34 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       }
     }
 
+    if (
+      'sinh học sinh hoc biology pubmed ncbi pmid gene gen dna rna protein di truyền di truyen giải phẫu giai phau sinh lý sinh ly y sinh stem'.includes(q) ||
+      'sinh học'.includes(q) ||
+      'sinh hoc'.includes(q) ||
+      'biology'.includes(q) ||
+      'pubmed'.includes(q) ||
+      'ncbi'.includes(q) ||
+      'pmid'.includes(q) ||
+      'gene'.includes(q) ||
+      q === 'gen' ||
+      q === 'dna' ||
+      q === 'rna' ||
+      'protein'.includes(q) ||
+      'di truyền'.includes(q) ||
+      'di truyen'.includes(q) ||
+      'giải phẫu'.includes(q) ||
+      'giai phau'.includes(q) ||
+      'sinh lý'.includes(q) ||
+      'sinh ly'.includes(q) ||
+      'y sinh'.includes(q) ||
+      'stem'.includes(q)
+    ) {
+      const bioAction = quickActions.find((a) => a.id === 'act-biology-lab');
+      if (bioAction && !matchedActions.includes(bioAction)) {
+        matchedActions.push(bioAction);
+      }
+    }
+
     const matchedSessions: PaletteItem[] = [];
 
     for (const sess of sessions) {
@@ -1356,6 +1401,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         return <FlaskConical size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'periodic_molecule':
         return <Atom size={16} color={isSelected ? activeColor : theme.textPrimary} />;
+      case 'biology_lab':
+        return <Dna size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'recall_turn':
         return <Clock size={15} color={isSelected ? activeColor : theme.textSecondary} />;
       case 'session':

@@ -186,11 +186,22 @@ const LOCAL_ENGINE_TAGS: Record<string, { title: string; domain: string; score: 
     domain: 'pubchem.ncbi.nlm.nih.gov',
     score: 98,
   },
+  'local:biology-engine': {
+    title: 'Động cơ Sinh học Phân tử & Di truyền (Cục bộ)',
+    domain: 'local:biology-engine',
+    score: 98,
+  },
+  'local_biology_engine': {
+    title: 'Động cơ Sinh học Phân tử & Di truyền (Cục bộ)',
+    domain: 'local:biology-engine',
+    score: 98,
+  },
 };
 
 const TIER_1_DOMAIN_SCORES: Record<string, number> = {
   'arxiv.org': 95,
   'export.arxiv.org': 95,
+  'ncbi.nlm.nih.gov': 95,
   'pubmed.ncbi.nlm.nih.gov': 95,
   'eutils.ncbi.nlm.nih.gov': 95,
   'pubchem.ncbi.nlm.nih.gov': 95,

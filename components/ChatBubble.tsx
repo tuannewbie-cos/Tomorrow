@@ -24,6 +24,8 @@ import { PhysicsPlotCard } from './PhysicsPlotCard';
 import { ChemistryResultCard } from './ChemistryResultCard';
 import { MoleculeViewerCard } from './MoleculeViewerCard';
 import { ElementDetailCard } from './ElementDetailCard';
+import { BioEvidenceCard } from './BioEvidenceCard';
+import { BioDnaCard } from './BioDnaCard';
 import type { MorningBriefingPayload } from '../services/morningBriefingService';
 import type { ChartRange, MarketChartHudPayload } from '../services/technicalIndicatorService';
 import type { RedTeamMessageMeta } from '../services/redTeamStrategyService';
@@ -475,6 +477,28 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
         )
       ) : null}
 
+      {/* Thẻ Dẫn chứng PubMed/NCBI/Wikipedia & Công cụ DNA/Hardy-Weinberg (Ngày 37 — chỉ hiện khi có bioRagMeta) */}
+      {isAI && message.bioRagMeta ? (
+        message.bioRagMeta.mode === 'dna' || message.bioRagMeta.mode === 'hardy_weinberg' ? (
+          <BioDnaCard
+            mode={message.bioRagMeta.mode}
+            dnaSeed={message.bioRagMeta.dnaSeed}
+            hwSeed={message.bioRagMeta.hwSeed}
+            isClinicalSafetyNote={message.bioRagMeta.isClinicalSafetyNote}
+            theme={theme}
+            compact={compact}
+            isDesktop={isDesktop}
+          />
+        ) : (
+          <BioEvidenceCard
+            meta={message.bioRagMeta}
+            theme={theme}
+            compact={compact}
+            isDesktop={isDesktop}
+          />
+        )
+      ) : null}
+
       {/* Thanh thông báo ẩn danh PII siêu mảnh đơn sắc Ember (Ngày 29 — chỉ hiện khi lượt chat có ẩn danh PII) */}
       {message.piiShield && message.piiShield.totalMasked > 0 ? (
         <PiiShieldNotice
@@ -567,6 +591,7 @@ export const ChatBubble = React.memo(ChatBubbleBase, (prevProps, nextProps) => {
     prevProps.message.physicsPlotMeta === nextProps.message.physicsPlotMeta &&
     prevProps.message.chemistryResult === nextProps.message.chemistryResult &&
     prevProps.message.moleculeViewMeta === nextProps.message.moleculeViewMeta &&
+    prevProps.message.bioRagMeta === nextProps.message.bioRagMeta &&
     prevProps.forceExpandFactCheck === nextProps.forceExpandFactCheck &&
     prevProps.isRefreshingBriefing === nextProps.isRefreshingBriefing &&
     prevProps.isUpdatingChart === nextProps.isUpdatingChart &&

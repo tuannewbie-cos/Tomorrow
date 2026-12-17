@@ -224,6 +224,18 @@ import {
   type MoleculeViewCompactMeta,
   type MoleculeViewRouteResult,
 } from './moleculeViewRouter';
+import {
+  runBiologyRagQuery,
+  type BioRagBundle,
+} from './biologyRagService';
+import {
+  analyzeBiologyIntent,
+  buildBioRagCompactMetaFromBundle,
+  buildBiologyRagContextTag,
+  isExplicitBiologyCommand,
+  type BioRagCompactMeta,
+  type BiologyRouteResult,
+} from './biologyRouter';
 
 export type Phase2ContextPriority =
   | 'CRITICAL_LOCAL_COMPUTE'
@@ -255,7 +267,8 @@ function inferPhase2BlockPriority(content: string): Phase2ContextPriority {
     upper.includes('[RED_TEAM_STRATEGY_CONTEXT') ||
     upper.includes('[PYODIDE_STEM_RESULT') ||
     upper.includes('[CHEM_LAB_RESULT') ||
-    upper.includes('[MOLECULE_PTABLE_CONTEXT')
+    upper.includes('[MOLECULE_PTABLE_CONTEXT') ||
+    upper.includes('[BIOLOGY_RAG_CONTEXT')
   ) {
     return 'CRITICAL_LOCAL_COMPUTE';
   }
@@ -941,6 +954,7 @@ export interface AIResponsePayload {
   physicsPlotMeta?: PhysicsPlotSpec;
   chemistryResult?: ChemistryMessageMeta;
   moleculeViewMeta?: MoleculeViewCompactMeta;
+  bioRagMeta?: BioRagCompactMeta;
   // Các trường tương thích ngược nếu module cũ có tham chiếu
   reply?: string;
   emotion?: EmotionData;
@@ -4494,10 +4508,12 @@ async function doSendMessageToTomorrow(
     const isExplicitStemCommand = /^\s*\/(?:py|sympy|solve)\b/i.test(userText);
     const isExplicitChemCommand = /^\s*\/(?:balance|canbang|pubchem|chem)\b/i.test(userText);
     const isExplicitMoleculeCommand = /^\s*\/(?:ptable|element|mol|molecule|smiles)\b/i.test(userText);
+    const isExplicitBioCommand = isExplicitBiologyCommand(userText);
     if (
       !isExplicitStemCommand &&
       !isExplicitChemCommand &&
       !isExplicitMoleculeCommand &&
+      !isExplicitBioCommand &&
       !isEarlyFastPsychBypass &&
       !hasQuantContext &&
       !hasFinancialAnalysis &&
@@ -4559,6 +4575,7 @@ async function doSendMessageToTomorrow(
       !isExplicitStemCommand &&
       !isExplicitChemCommand &&
       !isExplicitMoleculeCommand &&
+      !isExplicitBioCommand &&
       !isEarlyFastPsychBypass &&
       !hasQuantContext &&
       !hasFinancialAnalysis &&
@@ -4597,6 +4614,7 @@ async function doSendMessageToTomorrow(
       !hasPhysicsPlotContext &&
       !isExplicitStemCommand &&
       !isExplicitMoleculeCommand &&
+      !isExplicitBioCommand &&
       !isEarlyFastPsychBypass &&
       !hasQuantContext &&
       !hasFinancialAnalysis &&
@@ -4710,6 +4728,7 @@ async function doSendMessageToTomorrow(
       !hasChemistryContext &&
       !isExplicitStemCommand &&
       !isExplicitChemCommand &&
+      !isExplicitBioCommand &&
       !isEarlyFastPsychBypass &&
       !hasQuantContext &&
       !hasFinancialAnalysis &&
@@ -4778,6 +4797,164 @@ async function doSendMessageToTomorrow(
       }
     }
 
+    // 0E-BIO. ĐỘNG CƠ PUBMED / NCBI E-UTILITIES, WIKIPEDIA SCIENCE RAG & SINH HỌC PHÂN TỬ (Ngày 37 — v4.33)
+    let bioRouteMatch: BiologyRouteResult | null = null;
+    let bioRagBundle: BioRagBundle | null = null;
+    let resolvedBioRagMeta: BioRagCompactMeta | undefined = undefined;
+    let bioContextTag = '';
+    let hasBioRagContext = false;
+    let bioWebSources: WebSource[] = [];
+
+    if (
+      !hasPhysicsContext &&
+      !hasPhysicsPlotContext &&
+      !hasChemistryContext &&
+      !hasMoleculeViewContext &&
+      !isExplicitStemCommand &&
+      !isExplicitChemCommand &&
+      !isExplicitMoleculeCommand &&
+      !isExplicitBioCommand &&
+      !isEarlyFastPsychBypass &&
+      !hasQuantContext &&
+      !hasFinancialAnalysis &&
+      !hasBudgetContext &&
+      !hasChartContext &&
+      !hasBriefingContext &&
+      !isDeepReaderTurn &&
+      !likelyRedTeamTurn &&
+      !attachedPdf &&
+      !imageBase64
+    ) {
+      bioRouteMatch = analyzeBiologyIntent(userText, {
+        personaMode: isExplicitBioCommand ? 'JARVIS_LAB' : earlyLocalCheck?.dualPersona?.persona,
+        psychState: earlyLocalCheck?.psych?.psychState,
+        intentMode: earlyLocalCheck?.intentMode,
+        hasQuantMatch: hasQuantContext,
+        hasFinancialMatch: hasFinancialAnalysis,
+        hasBudgetMatch: hasBudgetContext,
+        hasRedTeamMatch: likelyRedTeamTurn,
+        hasPhysicsMatch: hasPhysicsContext,
+        hasPlotMatch: hasPhysicsPlotContext,
+        hasChemistryCalcMatch: hasChemistryContext,
+        hasMoleculeViewMatch: hasMoleculeViewContext,
+      });
+
+      if (bioRouteMatch) {
+        if (bioRouteMatch.mode === 'dna' || bioRouteMatch.mode === 'hardy_weinberg') {
+          resolvedBioRagMeta = bioRouteMatch.initialMeta;
+          bioContextTag = buildBiologyRagContextTag({
+            mode: bioRouteMatch.mode,
+            dnaResult: bioRouteMatch.dnaResult,
+            hwResult: bioRouteMatch.hwResult,
+            isClinicalSafetyNote: bioRouteMatch.isClinicalSafetyNote,
+          });
+          hasBioRagContext = true;
+
+          // Fast-path 0-token cho lệnh cục bộ (/dna, /rna, Hardy-Weinberg có tham số rõ)
+          if (bioRouteMatch.pureLocalExec && bioRouteMatch.directReply) {
+            const directBioSources: RawSourceInput[] = [
+              {
+                engineTag: 'local:biology-engine',
+                title: 'Động cơ Sinh học Phân tử & Di truyền (Cục bộ)',
+              },
+            ];
+            const directVerification = verifyAssistantResponse({
+              scope: 'SCIENCE',
+              userMessage: userText,
+              assistantText: bioRouteMatch.directReply,
+              evidenceText: bioContextTag,
+              sources: directBioSources,
+              basisHint: 'LOCAL_COMPUTE',
+              now: customNow,
+            });
+
+            return {
+              replies: [bioRouteMatch.directReply],
+              reply: bioRouteMatch.directReply,
+              session_title:
+                bioRouteMatch.mode === 'dna'
+                  ? 'Phân tích DNA / RNA'
+                  : 'Cân bằng Hardy–Weinberg',
+              should_update_title: recentChats.length === 0,
+              conversation_state: 'expert_guidance',
+              memory_note: '',
+              jarvis_intent: 'system_command',
+              bioRagMeta: resolvedBioRagMeta,
+              factVerification: directVerification,
+            };
+          }
+        } else {
+          // PubMed / NCBI Gene / Hybrid Wikipedia Science RAG qua /api/proxy (SCIENCE_STATIC)
+          try {
+            onStatusTextChange?.('🧬 PubMed / NCBI • Đang tra cứu nguồn sinh học...');
+            bioRagBundle = await runBiologyRagQuery(bioRouteMatch.query, {
+              mode: bioRouteMatch.mode,
+              maxResults: bioRouteMatch.mode === 'pubmed' ? 4 : 3,
+              pmidOverride: bioRouteMatch.pmidOverride,
+              geneSymbol: bioRouteMatch.geneSymbol,
+              timeoutMs: 4500,
+            });
+          } catch (bioErr: any) {
+            console.warn('[BiologyRAG] Lỗi tra cứu PubMed/NCBI:', bioErr?.message || bioErr);
+          } finally {
+            onStatusTextChange?.(undefined);
+          }
+
+          if (bioRagBundle && bioRagBundle.ok) {
+            resolvedBioRagMeta = buildBioRagCompactMetaFromBundle(
+              bioRouteMatch.mode,
+              bioRagBundle,
+              bioRouteMatch.isClinicalSafetyNote
+            );
+            bioContextTag = buildBiologyRagContextTag({
+              mode: bioRouteMatch.mode,
+              bundle: bioRagBundle,
+              isClinicalSafetyNote: bioRouteMatch.isClinicalSafetyNote,
+            });
+            hasBioRagContext = true;
+
+            const webSrcList: WebSource[] = [];
+            if (bioRagBundle.gene) {
+              webSrcList.push({
+                title: `NCBI Gene — ${bioRagBundle.gene.symbol} (${bioRagBundle.gene.organism})`,
+                url: bioRagBundle.gene.url,
+                domain: 'ncbi.nlm.nih.gov',
+                source: 'NCBI Gene',
+                snippet: bioRagBundle.gene.description,
+              });
+            }
+            for (const art of bioRagBundle.articles.slice(0, 4)) {
+              webSrcList.push({
+                title: `PubMed PMID:${art.pmid} — ${art.title}`,
+                url: art.url,
+                domain: 'pubmed.ncbi.nlm.nih.gov',
+                source: art.journal || 'PubMed',
+                snippet: art.abstractSections?.[0]?.text?.slice(0, 220) || art.citationShort,
+              });
+            }
+            if (bioRagBundle.wiki) {
+              webSrcList.push({
+                title: `Wikipedia (${bioRagBundle.wiki.lang.toUpperCase()}) — ${bioRagBundle.wiki.title}`,
+                url: bioRagBundle.wiki.url,
+                domain: `${bioRagBundle.wiki.lang}.wikipedia.org`,
+                source: 'Wikipedia',
+                snippet: bioRagBundle.wiki.extract.slice(0, 220),
+              });
+            }
+            bioWebSources = webSrcList;
+          } else if (bioRouteMatch.isClinicalSafetyNote) {
+            // Preserve clinical safety note even when offline
+            resolvedBioRagMeta = bioRouteMatch.initialMeta;
+            bioContextTag = buildBiologyRagContextTag({
+              mode: bioRouteMatch.mode,
+              isClinicalSafetyNote: true,
+            });
+            hasBioRagContext = true;
+          }
+        }
+      }
+    }
+
     // 0E-STEM. CẦU NỐI PHÒNG LAB STEM PYODIDE WASM (Ngày 31 — v4.27, nạp lười 0 MB RAM khi chưa dùng)
     let stemComputeOutput: StemComputeRunOutput | null = null;
     let hasPyodideContext = false;
@@ -4790,6 +4967,7 @@ async function doSendMessageToTomorrow(
       !hasPhysicsPlotContext &&
       !hasChemistryContext &&
       !hasMoleculeViewContext &&
+      !hasBioRagContext &&
       !isEarlyFastPsychBypass &&
       !hasQuantContext &&
       !hasFinancialAnalysis &&
@@ -4874,6 +5052,7 @@ async function doSendMessageToTomorrow(
       (hasPhysicsPlotContext && !forceWebSearch) ||
       (hasChemistryContext && !forceWebSearch) ||
       (hasMoleculeViewContext && !forceWebSearch) ||
+      (hasBioRagContext && !forceWebSearch) ||
       (hasPyodideContext && !forceWebSearch) ||
       (isDeepReaderTurn && !deepRoute.alsoNeedsExternalWeb && !forceWebSearch) ||
       (hasQuantContext && !forceWebSearch) ||
@@ -5263,8 +5442,8 @@ async function doSendMessageToTomorrow(
           hasLiveMarketData: isLiveMarketData || Boolean(redTeamEvidence && redTeamEvidence.marketSnapshots.length > 0),
           hasPdfContext: isDeepReaderTurn,
           hasWebResearch: Boolean(webSearchContext.searched) || Boolean(redTeamEvidence && redTeamEvidence.sources.length > 0),
-          hasScienceContext: hasPyodideContext || hasPhysicsContext || hasPhysicsPlotContext || hasChemistryContext || hasMoleculeViewContext,
-          hasLocalStemEngine: hasPyodideContext || hasPhysicsContext || hasPhysicsPlotContext || hasChemistryContext || hasMoleculeViewContext,
+          hasScienceContext: hasPyodideContext || hasPhysicsContext || hasPhysicsPlotContext || hasChemistryContext || hasMoleculeViewContext || hasBioRagContext,
+          hasLocalStemEngine: hasPyodideContext || hasPhysicsContext || hasPhysicsPlotContext || hasChemistryContext || hasMoleculeViewContext || Boolean(hasBioRagContext && (bioRouteMatch?.mode === 'dna' || bioRouteMatch?.mode === 'hardy_weinberg')),
         });
 
     let scienceRefBundle: ScienceReferenceBundle = {
@@ -5282,6 +5461,7 @@ async function doSendMessageToTomorrow(
       !hasPhysicsPlotContext &&
       !hasChemistryContext &&
       !hasMoleculeViewContext &&
+      !hasBioRagContext &&
       !hasPyodideContext &&
       (!webSearchContext.searched || forceWebSearch);
 
@@ -5422,19 +5602,35 @@ async function doSendMessageToTomorrow(
       });
     }
 
+    if (hasBioRagContext && bioContextTag) {
+      verificationEvidenceParts.push(bioContextTag);
+      if (bioRouteMatch?.mode === 'dna' || bioRouteMatch?.mode === 'hardy_weinberg') {
+        verificationRawSources.push({
+          engineTag: 'local:biology-engine',
+          title: 'Động cơ Sinh học Phân tử & Di truyền (Cục bộ)',
+        });
+      }
+      if (bioRagBundle && bioRagBundle.sources.length > 0) {
+        verificationRawSources.push(...bioRagBundle.sources);
+      }
+      if (bioRagBundle?.evidenceText) {
+        verificationEvidenceParts.push(bioRagBundle.evidenceText);
+      }
+    }
+
     if (hasPyodideContext && stemComputeOutput) {
       verificationEvidenceParts.push(stemComputeOutput.contextTag);
       verificationRawSources.push(stemComputeOutput.evidenceSource);
     }
 
     const preBasisHint: VerificationBasis =
-      hasLocalFinanceEngine || hasPyodideContext || hasPhysicsContext || hasPhysicsPlotContext || hasChemistryContext || hasMoleculeViewContext
+      hasLocalFinanceEngine || hasPyodideContext || hasPhysicsContext || hasPhysicsPlotContext || hasChemistryContext || hasMoleculeViewContext || (hasBioRagContext && (bioRouteMatch?.mode === 'dna' || bioRouteMatch?.mode === 'hardy_weinberg'))
         ? resolvedChemistryMeta?.source === 'PUBCHEM_API'
           ? 'SCIENCE_REFERENCE'
           : 'LOCAL_COMPUTE'
         : isDeepReaderTurn && (attachedPdf || getSessionDocuments(effectiveSessionId).some((d) => d.kind === 'pdf'))
           ? 'PDF_DOCUMENT'
-          : scienceRefBundle.ok
+          : scienceRefBundle.ok || (hasBioRagContext && Boolean(bioRagBundle?.ok))
             ? 'SCIENCE_REFERENCE'
             : verificationRawSources.length > 0
               ? 'LIVE_SOURCE'
@@ -5519,12 +5715,16 @@ async function doSendMessageToTomorrow(
       hasMoleculeViewContext && moleculeContextTag
         ? `${moleculeContextTag}\n[MOLECULE_PTABLE_RULE: Trả lời trọn vẹn trong ĐÚNG 1 bong bóng sạch sẽ (mảng "replies" có đúng 1 phần tử). Thẻ tương tác nguyên tố/phân tử 2D-3D đã gắn ngay bên dưới; bám chính xác 100% số hiệu Z, cấu hình electron, Δχ hoặc cấu trúc phân tử trong [MOLECULE_PTABLE_CONTEXT] bằng LaTeX gọn sắc.]\n\n`
         : '';
+    const bioRagPrefix =
+      hasBioRagContext && bioContextTag
+        ? `${bioContextTag}\n[BIO_RAG_RULE: Trả lời trọn vẹn trong ĐÚNG 1 bong bóng sạch sẽ (mảng "replies" có đúng 1 phần tử). Thẻ dẫn chứng sinh học/DNA đã gắn ngay bên dưới; chỉ trích dẫn đúng các PMID, DOI, NCBI Gene hoặc Wikipedia thật có trong [BIOLOGY_RAG_CONTEXT], TUYỆT ĐỐI không tự bịa PMID hay DOI.]\n\n`
+        : '';
     const pyodidePrefix =
       hasPyodideContext && stemComputeOutput?.contextTag
         ? `${stemComputeOutput.contextTag}\n[PYODIDE_RULE: Trả lời trọn vẹn trong ĐÚNG 1 bong bóng sạch sẽ (mảng "replies" có đúng 1 phần tử). Trình bày lời giải từng bước mạch lạc khớp 100% với kết quả đã kiểm chứng trong [PYODIDE_STEM_RESULT].]\n\n`
         : '';
 
-    let finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${redTeamPrefix}${physicsPrefix}${physicsPlotPrefix}${chemistryPrefix}${moleculePrefix}${pyodidePrefix}${briefingPrefix}${quantPrefix}${financialPrefix}${chartPrefix}${budgetPrefix}${sciencePrefix}${quotePrefix}${safeUserText}\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
+    let finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${redTeamPrefix}${physicsPrefix}${physicsPlotPrefix}${chemistryPrefix}${moleculePrefix}${bioRagPrefix}${pyodidePrefix}${briefingPrefix}${quantPrefix}${financialPrefix}${chartPrefix}${budgetPrefix}${sciencePrefix}${quotePrefix}${safeUserText}\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
     if (isDeepReaderTurn && deepReaderSlice.formattedContext) {
       const extraWebBlock =
         webSearchContext.searched && webSearchContext.formattedContext
@@ -5693,6 +5893,7 @@ async function doSendMessageToTomorrow(
       (hasPhysicsPlotContext ? 1 : 0) +
       (hasChemistryContext ? 1 : 0) +
       (hasMoleculeViewContext ? 1 : 0) +
+      (hasBioRagContext ? 1 : 0) +
       (hasPyodideContext ? 1 : 0) +
       (isDeepReaderTurn ? 1 : 0) +
       (webSearchContext.searched ? 1 : 0) +
@@ -5707,6 +5908,17 @@ async function doSendMessageToTomorrow(
           ...(physicsPlotPrefix ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: physicsPlotPrefix }] : []),
           ...(chemistryPrefix ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: chemistryPrefix }] : []),
           ...(moleculePrefix ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: moleculePrefix }] : []),
+          ...(bioRagPrefix
+            ? [
+                {
+                  priority:
+                    bioRouteMatch?.mode === 'dna' || bioRouteMatch?.mode === 'hardy_weinberg'
+                      ? ('CRITICAL_LOCAL_COMPUTE' as const)
+                      : ('PRIMARY_EVIDENCE' as const),
+                  content: bioRagPrefix,
+                },
+              ]
+            : []),
           ...(pyodidePrefix ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: pyodidePrefix }] : []),
           ...(quantPrefix ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: quantPrefix }] : []),
           ...(financialPrefix ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: financialPrefix }] : []),
@@ -5997,10 +6209,15 @@ async function doSendMessageToTomorrow(
           if (resolvedMoleculeViewMeta) {
             parsed.moleculeViewMeta = resolvedMoleculeViewMeta;
           }
+          if (resolvedBioRagMeta) {
+            parsed.bioRagMeta = resolvedBioRagMeta;
+          }
           if (webSearchContext.searched) {
             parsed.sources = webSearchContext.sources;
             parsed.searchQuery = webSearchContext.query;
             parsed.isWebSearched = true;
+          } else if (bioWebSources.length > 0) {
+            parsed.sources = bioWebSources;
           } else if (chemistryPubChemSources.length > 0) {
             parsed.sources = chemistryPubChemSources;
           } else if (quantPipelineResult?.sources && quantPipelineResult.sources.length > 0) {
@@ -6128,6 +6345,9 @@ async function doSendMessageToTomorrow(
           if (resolvedMoleculeViewMeta) {
             parsed.moleculeViewMeta = resolvedMoleculeViewMeta;
           }
+          if (resolvedBioRagMeta) {
+            parsed.bioRagMeta = resolvedBioRagMeta;
+          }
           if (webSearchContext.searched) {
             const allSources = [...(webSearchContext.sources || [])];
             if (rawRes.groundingSources && rawRes.groundingSources.length > 0) {
@@ -6136,6 +6356,8 @@ async function doSendMessageToTomorrow(
             parsed.sources = allSources.slice(0, isLiveMarketData ? 6 : 4);
             parsed.searchQuery = webSearchContext.query;
             parsed.isWebSearched = true;
+          } else if (bioWebSources.length > 0) {
+            parsed.sources = bioWebSources;
           } else if (chemistryPubChemSources.length > 0) {
             parsed.sources = chemistryPubChemSources;
           } else if (quantPipelineResult?.sources && quantPipelineResult.sources.length > 0) {
@@ -6215,6 +6437,12 @@ async function doSendMessageToTomorrow(
     }
     if (resolvedMoleculeViewMeta) {
       fallbackRes.moleculeViewMeta = resolvedMoleculeViewMeta;
+    }
+    if (resolvedBioRagMeta) {
+      fallbackRes.bioRagMeta = resolvedBioRagMeta;
+    }
+    if (bioWebSources.length > 0 && (!fallbackRes.sources || fallbackRes.sources.length === 0)) {
+      fallbackRes.sources = bioWebSources;
     }
     attachRedTeamMetadata(fallbackRes);
     attachFactVerificationReport(fallbackRes);

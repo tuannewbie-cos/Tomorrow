@@ -2,9 +2,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ChatMessage, UserMemoryProfile, ChatSession, UserMemoryVault, StructuredMemoryVault } from '../types/chat';
 import type { RedTeamMessageMeta } from '../services/redTeamStrategyService';
 import type { MoleculeViewCompactMeta } from '../services/moleculeViewRouter';
+import type { BioRagCompactMeta } from '../services/biologyRouter';
 import { migrateAndNormalizeVault, DEFAULT_STRUCTURED_VAULT } from '../services/memoryVaultService';
 
-export type { ChatMessage, RedTeamMessageMeta, MoleculeViewCompactMeta };
+export type { ChatMessage, RedTeamMessageMeta, MoleculeViewCompactMeta, BioRagCompactMeta };
 
 export const STORAGE_KEYS = {
   CHAT_SESSIONS: 'CHAT_SESSIONS_V2',

@@ -79,6 +79,7 @@ import {
   PeriodicMoleculeModal,
   type PeriodicModalTab,
 } from './components/PeriodicMoleculeModal';
+import { BiologyLabModal } from './components/BiologyLabModal';
 import type { PhysicsPlotSpec } from './services/physicsPlotterService';
 import type { MoleculeViewCompactMeta } from './services/moleculeViewRouter';
 import type { PiiPrivacySettings } from './services/piiMaskerService';
@@ -957,6 +958,7 @@ export default function App() {
   const [isPhysicsPlotStudioOpen, setIsPhysicsPlotStudioOpen] = useState<boolean>(false);
   const [isChemistryLabOpen, setIsChemistryLabOpen] = useState<boolean>(false);
   const [isPeriodicMoleculeOpen, setIsPeriodicMoleculeOpen] = useState<boolean>(false);
+  const [isBiologyLabOpen, setIsBiologyLabOpen] = useState<boolean>(false);
   const [periodicModalTab, setPeriodicModalTab] = useState<PeriodicModalTab>('ptable');
   const [periodicModalSeed, setPeriodicModalSeed] = useState<
     MoleculeViewCompactMeta['moleculeSeed'] | undefined
@@ -2390,6 +2392,7 @@ export default function App() {
           physicsPlotMeta: index === 0 ? aiResponse.physicsPlotMeta : undefined,
           chemistryResult: index === 0 ? aiResponse.chemistryResult : undefined,
           moleculeViewMeta: index === 0 ? aiResponse.moleculeViewMeta : undefined,
+          bioRagMeta: index === 0 ? aiResponse.bioRagMeta : undefined,
           factVerification: isLastReply ? aiResponse.factVerification : undefined,
           piiShield: isLastReply ? aiResponse.piiShield : undefined,
         };
@@ -3368,7 +3371,7 @@ export default function App() {
               <Text style={[styles.headerTitle, { color: themeMode === 'dark' ? '#FFFFFF' : '#09090B' }]}>Tomorrow</Text>
               <View style={[styles.liveBadge, { backgroundColor: theme.liveBadgeBg }]}>
                 <Dot size={18} color={theme.liveBadgeText} />
-                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.32</Text>
+                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.33</Text>
               </View>
             </View>
           </View>
@@ -3713,6 +3716,7 @@ export default function App() {
             setPeriodicModalTab('ptable');
             setIsPeriodicMoleculeOpen(true);
           }}
+          onOpenBiologyLab={() => setIsBiologyLabOpen(true)}
           onTriggerFactCheck={() => {
             setIsCommandPaletteOpen(false);
             const targetId = activePaneIdRef.current || panesRef.current[0]?.id || 'pane-1';
@@ -4010,6 +4014,23 @@ export default function App() {
           themeMode={themeMode}
           initialTab={periodicModalTab}
           initialMoleculeSeed={periodicModalSeed}
+          onSendToChat={(promptText) => {
+            handleSendMessageInPane(
+              activePaneIdRef.current,
+              promptText,
+              undefined,
+              undefined,
+              false
+            );
+          }}
+        />
+
+        {/* Modal Sinh học, PubMed / NCBI & Phân tích DNA (Ngày 37) */}
+        <BiologyLabModal
+          visible={isBiologyLabOpen}
+          onClose={() => setIsBiologyLabOpen(false)}
+          theme={theme}
+          themeMode={themeMode}
           onSendToChat={(promptText) => {
             handleSendMessageInPane(
               activePaneIdRef.current,
