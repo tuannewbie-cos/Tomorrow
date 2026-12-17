@@ -19,6 +19,7 @@ import {
   scoreNewsRelevanceAgainstGraph,
   type KnowledgeGraphState,
 } from './knowledgeGraphService';
+import { isCasualEmotionalChitChat } from './personaRouter';
 
 export interface BriefingWeather {
   city: string;
@@ -947,6 +948,7 @@ const BRIEFING_INTENT_REGEX =
 export function isMorningBriefingIntent(text: string): boolean {
   const raw = (text || '').trim();
   if (!raw || raw.length > 90) return false;
+  if (isCasualEmotionalChitChat(raw)) return false;
   const norm = normalizeVi(raw);
   if (!norm) return false;
   if (CODE_OR_BUILD_EXCLUSION_REGEX.test(norm)) return false;
@@ -957,6 +959,7 @@ export function isMorningBriefingIntent(text: string): boolean {
  * Detects whether a follow-up question refers to a recently shown Morning Briefing HUD card.
  */
 export function isBriefingFollowUpQuestion(text: string): boolean {
+  if (isCasualEmotionalChitChat(text)) return false;
   const norm = normalizeVi(text);
   if (!norm) return false;
   return /\b(tin so [1-3]|tin [1-3]|bai [1-3]|muc [1-3]|ban tin tren|bao cao tren|bao cao sang|the tren|binh luan nhanh|nhan dinh|phan tich nhanh|thoi tiet|ao mua|mang o|troi mua|nhiet do|thi truong tren|viec dang do)\b/i.test(

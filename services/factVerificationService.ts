@@ -1,6 +1,8 @@
 // services/factVerificationService.ts — Tomorrow v4.22 (Day 26)
 // Deterministic, 0-token (< 3ms) Finance & Science Fact Verification & Numeric Cross-Check Engine
 
+import { isCasualEmotionalChitChat } from './personaRouter';
+
 export type VerificationScope = 'SKIP' | 'FINANCE' | 'SCIENCE' | 'HYBRID';
 export type SourceTrustTier =
   | 'LOCAL_ENGINE'
@@ -323,6 +325,9 @@ export function classifyVerificationScope(
   const intent = (input.intentMode || '').toUpperCase();
 
   if (intent === 'STOP_SIGNAL' || intent === 'PING') {
+    return 'SKIP';
+  }
+  if (rawMessage && isCasualEmotionalChitChat(rawMessage)) {
     return 'SKIP';
   }
 

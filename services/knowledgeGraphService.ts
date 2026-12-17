@@ -10,6 +10,8 @@
  * 5. Bộ cắt lát ngữ cảnh [KNOWLEDGE_GRAPH_FOCUS: ...] <= 320 ký tự & chấm điểm độ liên quan tin tức.
  */
 
+import { isCasualEmotionalChitChat } from './personaRouter';
+
 export type KnowledgeNodeType =
   | 'TICKER'
   | 'MACRO_ECONOMY'
@@ -174,6 +176,7 @@ const CASUAL_NOISE_PATTERNS = [
 export function isNoiseOrCasualShortText(rawText: string): boolean {
   const trimmed = (rawText || '').trim();
   if (!trimmed || trimmed.length < 2) return true;
+  if (isCasualEmotionalChitChat(trimmed)) return true;
   if (STOP_OR_PING_REGEX.test(trimmed)) return true;
 
   const norm = normalizeVietnameseText(trimmed);
@@ -1560,7 +1563,7 @@ export function buildKnowledgeGraphSlice(
 
   if (!graph || !Array.isArray(graph.nodes)) return '';
   if (intentMode === 'STOP_SIGNAL' || intentMode === 'PING') return '';
-  if (userText && isNoiseOrCasualShortText(userText)) return '';
+  if (userText && (isCasualEmotionalChitChat(userText) || isNoiseOrCasualShortText(userText))) return '';
 
   const activeNodes = graph.nodes.filter((n) => !n.muted);
   if (activeNodes.length === 0) return '';

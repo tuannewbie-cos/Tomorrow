@@ -83,6 +83,7 @@ import {
   OutputFormatIntent,
   detectOutputFormatIntent,
   getWebFormatDirective,
+  isCasualEmotionalChitChat,
 } from './personaRouter';
 import {
   buildMorningBriefingContextTag,
@@ -442,7 +443,8 @@ export function resolvePhase2PrimaryRoute(userText: string): Phase2RouteAuditRes
   const fastPsychBypass =
     directive.intentMode === 'STOP_SIGNAL' ||
     directive.intentMode === 'PING' ||
-    psychState === 'MASKED_SADNESS';
+    psychState === 'MASKED_SADNESS' ||
+    isCasualEmotionalChitChat(cleanText);
 
   if (fastPsychBypass) {
     const verificationScope = classifyVerificationScope({
@@ -577,6 +579,7 @@ export {
   DryWitLevel,
   DOMAIN_PLAYBOOKS,
   ExpertDomain,
+  isCasualEmotionalChitChat,
   WebIntelTopic,
   ReferenceResolution,
   MatchedQuoteContext,
@@ -1303,6 +1306,34 @@ export function buildLocalReflexDirective(
       dynamicMaxTokens: 250,
       dynamicTimeout: 8000,
       temperature: 0.75,
+      domain: 'GENERAL',
+      chrono,
+      psych,
+      dualPersona,
+    };
+  }
+
+  // B2. TƯỜNG LỬA TÂM SỰ / CẢM XÚC ĐỜI THƯỜNG (Hotfix):
+  // Bắt buộc ngắt 100% Follow-up Domain Inheritance từ các lượt Tài chính / Thị trường / Tin tức / STEM trước đó,
+  // chuyển sạch về COMPANION_MIRROR / CASUAL_FRIEND để đồng hành nhẹ nhàng, tuyệt đối không xả tin hay số liệu.
+  if (isCasualEmotionalChitChat(userText)) {
+    const directivePrompt = `[DIRECTIVE: MODE=CASUAL_FRIEND | ${pronounRule} | ${chronoRule} | ${psych.directiveTag} | Người dùng đang tâm sự / chia sẻ trạng thái cảm xúc đời thường (${psych.psychState}). Đáp ấm áp, tự nhiên, lắng nghe và hỏi thăm nhẹ nhàng đúng tâm trạng. TUYỆT ĐỐI KHÔNG nhắc tin tức, thị trường, cổ phiếu, số liệu chuyên môn hay tự bịa nguồn trích dẫn. Trả lời 1-2 bong bóng văn bản thuần gần gũi, KHÔNG dùng bảng biểu hay tiêu đề Markdown.]`;
+    const dualPersona = resolveDualPersona({
+      intentMode: 'CASUAL_FRIEND',
+      expertDomain: 'GENERAL',
+      psychProfile: psych,
+      chrono,
+      hasImage: false,
+      userText,
+    });
+
+    return {
+      intentMode: 'CASUAL_FRIEND',
+      pronounRule,
+      directivePrompt,
+      dynamicMaxTokens: 250,
+      dynamicTimeout: 12000,
+      temperature: 0.72,
       domain: 'GENERAL',
       chrono,
       psych,
@@ -4377,8 +4408,19 @@ async function doSendMessageToTomorrow(
     const effectiveBudgetTag = (budgetContextTag || '').trim().slice(0, 900);
     const hasBudgetContext = Boolean(effectiveBudgetTag);
 
-    // 0-FAST-PSYCH. RÀO CHẮN TỐC ĐỘ & ĐỒNG CẢM (Ngày 30): STOP_SIGNAL / PING / MASKED_SADNESS
-    // Đi thẳng luồng tâm lý nhanh, bỏ qua 100% Quant, BCTC, Chart, Red-Team & Fact Verification (0ms thừa)
+    // 0-FAST-PSYCH. RÀO CHẮN TỐC ĐỘ & ĐỒNG CẢM (Ngày 30 + Hotfix Emotional Chit-Chat):
+    // STOP_SIGNAL / PING / MASKED_SADNESS / isCasualEmotionalChitChat
+    // Đi thẳng luồng tâm lý nhanh, bỏ qua 100% Web Search, News Radar, Market Ticker, Morning Briefing,
+    // Knowledge Graph Focus, Quant, BCTC, Chart, Red-Team, STEM/Bio RAG & Fact Verification (0ms thừa)
+    const isEmotionalChitChatTurn = Boolean(
+      !redTeamOptions?.forceRedTeam &&
+        !attachedPdf &&
+        !precomputedFinancialResult &&
+        !forceWebSearch &&
+        !quotedSelection?.text &&
+        !imageBase64 &&
+        isCasualEmotionalChitChat(userText)
+    );
     const earlyLocalCheck =
       !redTeamOptions?.forceRedTeam &&
       !attachedPdf &&
@@ -4389,10 +4431,11 @@ async function doSendMessageToTomorrow(
         ? buildLocalReflexDirective(userText, recentChats, false, chrono, telemetry, false)
         : null;
     const isEarlyFastPsychBypass = Boolean(
-      earlyLocalCheck &&
-        (earlyLocalCheck.intentMode === 'STOP_SIGNAL' ||
-          earlyLocalCheck.intentMode === 'PING' ||
-          earlyLocalCheck.psych?.psychState === 'MASKED_SADNESS')
+      isEmotionalChitChatTurn ||
+        (earlyLocalCheck &&
+          (earlyLocalCheck.intentMode === 'STOP_SIGNAL' ||
+            earlyLocalCheck.intentMode === 'PING' ||
+            earlyLocalCheck.psych?.psychState === 'MASKED_SADNESS'))
     );
 
     // 0D. ĐỘNG CƠ TÀI CHÍNH ĐỊNH LƯỢNG CỤC BỘ (Ngày 22 — Quant Calculator Engine 0-Hallucination)
@@ -5748,8 +5791,10 @@ async function doSendMessageToTomorrow(
     // 0G. TỰ ĐỘNG HỌC NGẦM ĐỒ THỊ TRI THỨC & BƠM LÁT CẮT [KNOWLEDGE_GRAPH_FOCUS] <= 320 KÝ TỰ (Ngày 27)
     let knowledgeGraphChanged = false;
     const shouldLearnIntoGraph =
+      !isEmotionalChitChatTurn &&
       directive.intentMode !== 'STOP_SIGNAL' &&
       directive.intentMode !== 'PING' &&
+      dualPersona.persona !== 'COMPANION_MIRROR' &&
       (dualPersona.persona === 'JARVIS_LAB' ||
         directive.domain === 'FINANCE_QUANT' ||
         directive.domain === 'CODE_CS' ||
@@ -5799,17 +5844,20 @@ async function doSendMessageToTomorrow(
       }
     }
 
-    const knowledgeGraphSlice = buildKnowledgeGraphSlice(currentVault.knowledgeGraph, {
-      userText,
-      personaMode: dualPersona.persona,
-      expertDomain: webSearchContext.topic === 'NEWS_RADAR'
-        ? 'NEWS_RADAR'
-        : isDeepResearchDossier
-        ? 'RESEARCH'
-        : directive.domain,
-      intentMode: directive.intentMode,
-      maxChars: 320,
-    });
+    const knowledgeGraphSlice =
+      isEmotionalChitChatTurn || isEarlyFastPsychBypass || dualPersona.persona === 'COMPANION_MIRROR'
+        ? ''
+        : buildKnowledgeGraphSlice(currentVault.knowledgeGraph, {
+            userText,
+            personaMode: dualPersona.persona,
+            expertDomain: webSearchContext.topic === 'NEWS_RADAR'
+              ? 'NEWS_RADAR'
+              : isDeepResearchDossier
+              ? 'RESEARCH'
+              : directive.domain,
+            intentMode: directive.intentMode,
+            maxChars: 320,
+          });
 
     const memorySlice = buildMemoryContextSlice(currentVault, {
       persona: dualPersona.persona,
@@ -6212,7 +6260,9 @@ async function doSendMessageToTomorrow(
           if (resolvedBioRagMeta) {
             parsed.bioRagMeta = resolvedBioRagMeta;
           }
-          if (webSearchContext.searched) {
+          if (isEmotionalChitChatTurn) {
+            parsed.sources = [];
+          } else if (webSearchContext.searched) {
             parsed.sources = webSearchContext.sources;
             parsed.searchQuery = webSearchContext.query;
             parsed.isWebSearched = true;
@@ -6348,7 +6398,9 @@ async function doSendMessageToTomorrow(
           if (resolvedBioRagMeta) {
             parsed.bioRagMeta = resolvedBioRagMeta;
           }
-          if (webSearchContext.searched) {
+          if (isEmotionalChitChatTurn) {
+            parsed.sources = [];
+          } else if (webSearchContext.searched) {
             const allSources = [...(webSearchContext.sources || [])];
             if (rawRes.groundingSources && rawRes.groundingSources.length > 0) {
               allSources.push(...rawRes.groundingSources);

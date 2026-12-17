@@ -12015,8 +12015,116 @@ async function runAllTests() {
     });
   }
 
+  // ==================== HOTFIX v4.33.1: EMOTIONAL CHIT-CHAT GUARD & TEMPORAL/KG ISOLATION ====================
+  // TEST 192: Test_Hotfix_EmotionalChitChat_NoNews_NoWeb_NoKGBleed
+  {
+    const marketHistory = [
+      { role: 'user', text: 'Giá VN-Index, cổ phiếu FPT và S&P 500 hôm nay thế nào?' },
+      { role: 'model', text: 'VN-Index đang quanh 1,280 điểm; FPT tăng +1.2%, S&P 500 đi ngang.' },
+    ];
+    const nowIso = new Date().toISOString();
+    const mockMarketGraph = {
+      schemaVersion: 1,
+      updatedAt: nowIso,
+      nodes: [
+        { id: 'macro:fed-rates', label: 'Lãi suất Fed', type: 'MACRO_ECONOMY', mentions: 5, weight: 90, pinned: true, firstSeenAt: nowIso, lastSeenAt: nowIso },
+        { id: 'ticker:NVDA', label: 'NVDA', type: 'TICKER', symbol: 'NVDA', mentions: 4, weight: 85, pinned: true, firstSeenAt: nowIso, lastSeenAt: nowIso },
+        { id: 'macro:oil', label: 'Giá dầu', type: 'MACRO_ECONOMY', mentions: 3, weight: 78, pinned: false, firstSeenAt: nowIso, lastSeenAt: nowIso },
+      ],
+      edges: [],
+    };
+
+    const emotionalInputs = [
+      'hôm nay đang hơi chán',
+      'hôm nay mệt quá chẳng muốn làm gì',
+      'tối nay hơi buồn',
+      'dạo này áp lực quá',
+    ];
+
+    const emotionalChecks = [];
+    for (const msg of emotionalInputs) {
+      const isEmot = aiService.isCasualEmotionalChitChat(msg) === true;
+      const webTrig = webSearchService.shouldTriggerWebSearch(msg, false) === false;
+      const newsTrig = newsRadarService.detectNewsRadarIntent(msg).isNewsIntent === false;
+      const briefTrig = morningBriefingService.isMorningBriefingIntent(msg) === false;
+      const dir = aiService.buildLocalReflexDirective(msg, marketHistory, false);
+      const noInherit =
+        dir.intentMode === 'CASUAL_FRIEND' &&
+        dir.domain === 'GENERAL' &&
+        dir.dualPersona.persona === 'COMPANION_MIRROR';
+      const kgSlice = aiService.buildKnowledgeGraphSlice(mockMarketGraph, {
+        userText: msg,
+        personaMode: dir.dualPersona.persona,
+        expertDomain: dir.domain,
+        intentMode: dir.intentMode,
+      });
+      const noKgBleed = kgSlice === '';
+      const searchRes = await webSearchService.performSmartWebSearch(
+        msg,
+        marketHistory,
+        false,
+        undefined,
+        undefined,
+        false,
+        mockMarketGraph
+      );
+      const noSources = searchRes.searched === false && searchRes.sources.length === 0;
+      const verScope = factVerifyDay37.classifyVerificationScope({
+        userMessage: msg,
+        personaMode: dir.dualPersona.persona,
+        expertDomain: dir.domain,
+        intentMode: dir.intentMode,
+      });
+      const skipVerify = verScope === 'SKIP';
+
+      emotionalChecks.push({
+        msg,
+        ok: isEmot && webTrig && newsTrig && briefTrig && noInherit && noKgBleed && noSources && skipVerify,
+      });
+    }
+    const allEmotionalSafe = emotionalChecks.every((c) => c.ok);
+
+    // Reverse check: real news / market queries MUST still trigger accurately
+    const realNewsMsg = 'tin tức hôm nay có gì mới';
+    const realMarketMsg = 'giá cổ phiếu FPT hôm nay';
+    const realNvdaNewsMsg = 'hôm nay có biến gì về nvda không';
+
+    const realNewsOk =
+      aiService.isCasualEmotionalChitChat(realNewsMsg) === false &&
+      webSearchService.shouldTriggerWebSearch(realNewsMsg, false) === true &&
+      newsRadarService.detectNewsRadarIntent(realNewsMsg).isNewsIntent === true;
+
+    const realMarketOk =
+      aiService.isCasualEmotionalChitChat(realMarketMsg) === false &&
+      webSearchService.shouldTriggerWebSearch(realMarketMsg, false) === true &&
+      marketTickerService.detectMarketQuery(realMarketMsg) !== null;
+
+    const realNvdaOk =
+      aiService.isCasualEmotionalChitChat(realNvdaNewsMsg) === false &&
+      webSearchService.shouldTriggerWebSearch(realNvdaNewsMsg, false) === true &&
+      newsRadarService.detectNewsRadarIntent(realNvdaNewsMsg).isNewsIntent === true;
+
+    const passed = allEmotionalSafe && realNewsOk && realMarketOk && realNvdaOk;
+    results.push({
+      name: 'Test_Hotfix_EmotionalChitChat_NoNews_NoWeb_NoKGBleed',
+      input: '4 emotional/temporal prompts after VN-Index/FPT + Fed/NVDA/Oil KG vs 3 real news/market prompts',
+      mode: 'HOTFIX_EMOTIONAL_CHITCHAT_GUARD',
+      output: [
+        `emotional4of4=${allEmotionalSafe}`,
+        `realNewsOk=${realNewsOk}`,
+        `realMarketOk=${realMarketOk}`,
+        `realNvdaOk=${realNvdaOk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Chặn 100% Web Search/News Radar/Briefing/KG bleed & ngắt kế thừa domain thị trường trên 4/4 câu tâm sự có "hôm nay"/"tối nay"/"dạo này", đồng thời bảo toàn 3/3 truy vấn tin tức & thị trường thật'
+        : `Thất bại: emotionalChecks=${JSON.stringify(emotionalChecks)}, realNewsOk=${realNewsOk}, realMarketOk=${realMarketOk}, realNvdaOk=${realNvdaOk}`,
+    });
+  }
+
 // ==================== BÁO CÁO BẢNG TỔNG KẾT VÀ GHI FILE JSON ====================
-console.log(`\n📊 BẢNG ĐIỂM KIỂM THỬ ${results.length} SCENARIOS (TOMORROW V4.33 — ONLINE • V4.33 — PHASE 3 STEM LAB: BIOLOGY PUBMED / NCBI RAG & DNA LAB):`);
+console.log(`\n📊 BẢNG ĐIỂM KIỂM THỬ ${results.length} SCENARIOS (TOMORROW V4.33.1 — ONLINE • V4.33.1 — HOTFIX EMOTIONAL GUARD + PHASE 3 STEM LAB):`);
 console.log('-'.repeat(75));
 results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
@@ -12279,10 +12387,20 @@ console.log('='.repeat(75));
 
 console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 37 (PHASE 3 STEM LAB: BIOLOGY PUBMED / NCBI RAG & DNA LAB — V4.33):');
 console.log('='.repeat(75));
-const day37Results = results.slice(186);
+const day37Results = results.slice(186, 191);
 day37Results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
   console.log(`${icon} [DAY37  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
+  console.log(`   Chi tiết: ${r.details}`);
+});
+console.log('='.repeat(75));
+
+console.log('\n📊 BẢNG ĐIỂM HOTFIX V4.33.1 (EMOTIONAL CHIT-CHAT GUARD & TEMPORAL/KG ISOLATION):');
+console.log('='.repeat(75));
+const hotfixV4331Results = results.slice(191);
+hotfixV4331Results.forEach((r, idx) => {
+  const icon = r.passed ? '✅' : '❌';
+  console.log(`${icon} [HOTFIX ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
   console.log(`   Chi tiết: ${r.details}`);
 });
 console.log('='.repeat(75));
@@ -12296,7 +12414,7 @@ console.log('='.repeat(75));
 
 // Ghi file training_results.json
 const reportData = {
-  version: 'v4.33',
+  version: 'v4.33.1',
   timestamp: new Date().toISOString(),
   architecture: 'Tomorrow v4.33 — Day 37 Phase 3 STEM Lab (PubMed/NCBI E-utilities XML+JSON & NCBI Gene + Wikipedia Science vi->en Fallback via /api/proxy, 60-Term VI-EN Bio Dictionary, Offline 0ms DNA/RNA/Protein & Hardy-Weinberg Tools, Zero-Collision BiologyRouter with Clinical Safety Flag, BioEvidenceCard, BioDnaCard & Cmd+K BiologyLabModal)',
   totalScore,

@@ -7,6 +7,7 @@ import {
   scoreNewsRelevanceAgainstGraph,
   type KnowledgeGraphState,
 } from './knowledgeGraphService';
+import { isCasualEmotionalChitChat } from './personaRouter';
 
 export type NewsCategory = 'all' | 'world' | 'vietnam' | 'tech' | 'finance';
 
@@ -75,7 +76,7 @@ function normalizeVi(input: string): string {
 }
 
 const TECH_REGEX =
-  /\b(cong nghe|ai|hackernews|hacker news|hn|startup|chip|nvidia|apple|google|openai|lap trinh|tech)\b/i;
+  /\b(cong nghe|ai|hackernews|hacker news|hn|startup|chip|nvidia|nvda|apple|google|openai|lap trinh|tech)\b/i;
 const FINANCE_REGEX =
   /\b(kinh te|tai chinh|chung khoan|thi truong|cafef|lai suat|fed|lam phat|vang|bat dong san|vn-index|vnindex)\b/i;
 const VIETNAM_REGEX =
@@ -194,6 +195,9 @@ function extractKeywordFilter(rawQuery: string): string | undefined {
  * Classifies user news intent into one of 5 categories in < 1ms.
  */
 export function detectNewsRadarIntent(query: string): NewsRadarIntent {
+  if (isCasualEmotionalChitChat(query)) {
+    return { isNewsIntent: false, category: 'all' };
+  }
   const norm = normalizeVi(query);
   if (!norm) {
     return { isNewsIntent: false, category: 'all' };

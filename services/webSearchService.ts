@@ -18,6 +18,7 @@ import {
 } from './webResearcherService';
 import { isMorningBriefingIntent } from './morningBriefingService';
 import { maskOutboundQuery } from './piiMaskerService';
+import { isCasualEmotionalChitChat } from './personaRouter';
 
 export interface MatchedQuoteContext {
   quotedText: string;
@@ -152,6 +153,11 @@ export function shouldTriggerWebSearch(
   const text = (userText || '').trim();
   const lower = text.toLowerCase();
 
+  // Tường lửa cảm xúc / tâm sự đời thường: CẤM tuyệt đối kích hoạt Web Search / News Radar khi user đang tâm sự
+  if (isCasualEmotionalChitChat(text)) {
+    return false;
+  }
+
   // Morning Briefing HUD (Ngày 21) tự gom dữ liệu song song 0-token, không gọi nhầm web search / Autonomous Researcher
   if (isMorningBriefingIntent(text)) {
     return false;
@@ -178,13 +184,13 @@ export function shouldTriggerWebSearch(
     return false;
   }
 
-  // CÁC TỪ KHÓA ÉP BUỘC TRA CỨU WEB / KIỂM CHỨNG TIN TỨC RÕ RÀNG
+  // CÁC TỪ KHÓA ÉP BUỘC TRA CỨU WEB / KIỂM CHỨNG TIN TỨC RÕ RÀNG (đã gỡ bỏ từ thời gian đơn lẻ 'hôm nay')
   const explicitSearchKeywords = [
     'check web', 'kiểm tra web', 'kiem tra web', 'đưa đường dẫn', 'dua duong dan',
     'đưa link', 'dua link', 'xin link', 'cho xin link', 'đưa link đi', 'dua link di',
     'tìm lại đi', 'tim lai di', 'check lại xem', 'check lai xem',
     'nguồn đâu', 'nguon dau', 'dẫn chứng', 'dan chung',
-    'tìm trên mạng', 'tim tren mang', 'search web', 'tin tức mới nhất', 'hôm nay'
+    'tìm trên mạng', 'tim tren mang', 'search web', 'tin tức mới nhất'
   ];
   const hasExplicitSearch = explicitSearchKeywords.some((kw) => lower.includes(kw));
 
@@ -204,17 +210,25 @@ export function shouldTriggerWebSearch(
     return false;
   }
 
-  // 2. Từ khóa thời gian thực & tin tức nóng (Đã làm sạch, tránh từ đơn lẻ gây trigger nhầm)
+  // 2. Từ khóa tin tức & sự kiện trực tiếp tường minh (CẤM kích hoạt bằng từ thời gian đơn lẻ như "hôm nay", "tối nay", "mới nhất", "hiện tại")
   const realTimeKeywords = [
-    'hôm nay', 'hom nay', 'mới nhất', 'moi nhat',
-    'vừa mới', 'vua moi', 'tin tức', 'tin tuc', 'tình hình', 'tinh hinh',
-    'điểm tin', 'diem tin', 'bản tin', 'ban tin', 'tin nóng', 'tin nong',
-    'có biến gì', 'co bien gi', 'tin mới', 'tin moi', 'radar',
-    'năm nay', 'nam nay', '2025', '2026', 'bây giờ', 'bay gio',
+    'tin tức', 'tin tuc', 'điểm tin', 'diem tin', 'bản tin', 'ban tin',
+    'tin nóng', 'tin nong', 'có biến gì', 'co bien gi', 'tin mới', 'tin moi',
+    'radar', 'tin gì mới', 'tin gi moi',
     'lịch thi đấu', 'lich thi dau', 'kết quả bóng đá', 'kết quả trận đấu', 'tỷ số', 'ty so',
     'bảng xếp hạng', 'bang xep hang', 'vòng bảng', 'chung kết', 'bán kết'
   ];
   if (realTimeKeywords.some((kw) => lower.includes(kw))) {
+    return true;
+  }
+
+  // 2B. Từ chỉ thời gian ("hôm nay", "sáng nay", "chiều nay", "tối nay", "hiện tại", "bây giờ", "mới nhất", "tuần này")
+  // CHỈ kích hoạt tra cứu khi đi kèm ít nhất 1 ý định/chủ thể thông tin cụ thể (tin, thị trường, thời tiết, cổ phiếu, tỷ số...)
+  const temporalCueRegex =
+    /\b(hôm nay|hom nay|sáng nay|sang nay|chiều nay|chieu nay|tối nay|toi nay|bây giờ|bay gio|hiện tại|hien tai|mới nhất|moi nhat|tuần này|tuan nay|năm nay|nam nay)\b/i;
+  const concreteInfoSubjectRegex =
+    /\b(tin|biến|bien|gì mới|gi moi|nổi bật|noi bat|giá|gia|thời tiết|thoi tiet|nhiệt độ|nhiet do|mưa|mua|thị trường|thi truong|cổ phiếu|co phieu|chứng khoán|chung khoan|tỷ giá|ty gia|vàng|vang|dầu|dau|lãi suất|lai suat|fed|fomc|vn-?index|vnindex|s&p|sp500|nasdaq|fpt|nvda|nvidia|aapl|apple|msft|tsla|tesla|btc|bitcoin|eth|usd|sjc|tỷ số|ty so|lịch thi đấu|lich thi dau|bóng đá|bong da|kết quả|ket qua|diễn biến|dien bien|cập nhật|cap nhat|sao rồi|sao roi|bao nhiêu|bao nhieu|chip|openai|google)\b/i;
+  if (temporalCueRegex.test(lower) && concreteInfoSubjectRegex.test(lower)) {
     return true;
   }
 
@@ -900,6 +914,10 @@ export async function performSmartWebSearch(
   };
 
   try {
+    if (!forceSearch && !forceDeepResearch && isCasualEmotionalChitChat(userText)) {
+      return fallbackEmpty;
+    }
+
     const maskedInputText = maskOutboundQuery(userText);
     const isAskLinkIntent =
       /\b(link|đường dẫn|duong dan|nguồn|nguon|trích dẫn|trich dan|bài gốc|bai goc|url|ở đâu|o dau|báo nào|bao nao)\b/i.test(
@@ -1101,31 +1119,33 @@ export async function performSmartWebSearch(
       }
     }
 
-    // 0. NEWS RADAR LIVE (/api/news): Ưu tiên nguồn tin RSS + Hacker News đa nguồn cho nhánh NEWS_RADAR
+    // 0. NEWS RADAR LIVE (/api/news): CHỈ gọi News Radar & xếp hạng Knowledge Graph khi user THỰC SỰ có ý định xem tin (isNewsIntent === true) hoặc forceSearch
     if (topic === 'NEWS_RADAR' && !url) {
       try {
         const radarIntent = detectNewsRadarIntent(userText);
-        const radarRes = await fetchNewsRadar({
-          category: radarIntent.category,
-          q: radarIntent.keywordFilter || '',
-          limit: 12,
-        });
-        if (radarRes.ok && radarRes.items.length >= 2) {
-          const rankedItems = rankNewsItemsWithKnowledgeGraph(radarRes.items, knowledgeGraph);
-          const { formattedContext, sources } = formatNewsContextForAI(
-            rankedItems,
-            1400,
-            radarRes.updatedAt
-          );
-          if (formattedContext && sources.length >= 2) {
-            return {
-              searched: true,
-              query,
-              formattedContext,
-              sources,
-              topic: 'NEWS_RADAR',
-              refResolution,
-            };
+        if (radarIntent.isNewsIntent || forceSearch) {
+          const radarRes = await fetchNewsRadar({
+            category: radarIntent.category,
+            q: radarIntent.keywordFilter || '',
+            limit: 12,
+          });
+          if (radarRes.ok && radarRes.items.length >= 2) {
+            const rankedItems = rankNewsItemsWithKnowledgeGraph(radarRes.items, knowledgeGraph);
+            const { formattedContext, sources } = formatNewsContextForAI(
+              rankedItems,
+              1400,
+              radarRes.updatedAt
+            );
+            if (formattedContext && sources.length >= 2) {
+              return {
+                searched: true,
+                query,
+                formattedContext,
+                sources,
+                topic: 'NEWS_RADAR',
+                refResolution,
+              };
+            }
           }
         }
       } catch (radarErr) {

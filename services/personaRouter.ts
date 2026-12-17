@@ -11,6 +11,56 @@
 
 import { MicroPsychProfile } from './microPsychProfiler';
 
+function foldVietnameseForGuard(text: string): string {
+  return (text || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const SLASH_COMMAND_REGEX = /^\s*\/[a-z]/i;
+const URL_PRESENCE_REGEX = /https?:\/\/\S+/i;
+
+// Explicit lookup / tool / finance / news / STEM signals that override emotional chit-chat classification
+const EXPLICIT_TOOL_OR_INFO_DIACRITIC_REGEX =
+  /(?:^|[^\p{L}\p{N}])(tin tức|báo cáo sáng|báo mới|đọc báo|bài báo|điểm tin|bản tin|tin nóng|tin mới|thời tiết|giá vàng|giá dầu|cổ phiếu|chứng khoán|tỷ giá|bitcoin|lãi suất|thị trường|tìm kiếm|tìm trên mạng|tìm giúp|tìm bài|tra cứu|check web|tính toán|tính thử|vẽ đồ thị|vẽ biểu đồ|vẽ cấu trúc|viết code|giải bài|giải phương trình|so sánh|phân tích|tỷ số|lịch thi đấu|có biến gì)(?=$|[^\p{L}\p{N}])/iu;
+
+const EXPLICIT_TOOL_OR_INFO_FOLDED_REGEX =
+  /(?:^|[^a-z0-9])(tin tuc|diem tin|bao cao sang|ban tin|tin nong|tin moi|thoi tiet|gia vang|gia dau|co phieu|chung khoan|ty gia|bitcoin|btc|eth|lai suat|thi truong|tra cuu|check web|search web|tim tren mang|tim kiem|code|debug|so sanh|phan tich|ty so|lich thi dau|co bien gi|vn-?index|vnindex|sp500|s&p\s*500|nvda|nvidia|fpt|fed|fomc|sjc|usd\/vnd|pubmed|ncbi|pubchem|smiles|hardy[\s-]*weinberg|sao roi|the nao roi)(?=$|[^a-z0-9])/i;
+
+// Single-word explicit imperative tool verbs matched with diacritics (so "về", "tình", "bao giờ", "tim đập" aren't false positives)
+const EXPLICIT_SINGLE_VERB_DIACRITIC_REGEX =
+  /(?:^|[^\p{L}\p{N}])(tìm|tính|vẽ|giải|báo)(?=\s+[^\p{L}\p{N}]*(?:đồ thị|biểu đồ|phương trình|bài|pH|mol|lãi|giá|tin|web|link|nguồn|cổ phiếu|cấu trúc|tần số|cân bằng|cáo|mới|hôm nay))/iu;
+
+// Casual emotional / personal state / chit-chat cues (accent-folded so both with & without diacritics match)
+const EMOTIONAL_CHITCHAT_FOLDED_REGEX =
+  /(?:^|[^a-z0-9])(hoi chan|chan qua|chan doi|chan ghe|chan vl|chan that|dang chan|dang hoi chan|chan nan|buon qua|hoi buon|dang buon|buon ghe|buon vl|buon ngu|met qua|met moi|hoi met|dang met|met vl|oai qua|hoi oai|nan qua|hoi nan|stress|ap luc|co don|tut mood|mat dong luc|khong vui|ko vui|k vui|kho ngu|luoi qua|hoi luoi|dang luoi|ranh qua|doi qua|chang muon lam gi|khong muon lam gi|ko muon lam gi|ngoi khong|mot ngay dai|tam su|noi chuyen xiu|noi chuyen chut|cang thang|qua tai|duoi qua|tui than|overthinking|trong rong|chan)(?=$|[^a-z0-9])/i;
+
+/**
+ * Highest-priority guard (< 1ms, 0 tokens):
+ * Detects casual emotional / personal chit-chat messages (including those containing "hôm nay", "tối nay", "dạo này")
+ * so they NEVER hijack News Radar, Web Search, Market Ticker, Morning Briefing, Knowledge Graph, or STEM/Finance tools.
+ */
+export function isCasualEmotionalChitChat(text: string): boolean {
+  const raw = (text || '').trim();
+  if (!raw || raw.length > 260) return false;
+  if (SLASH_COMMAND_REGEX.test(raw)) return false;
+  if (URL_PRESENCE_REGEX.test(raw)) return false;
+
+  const lower = raw.toLowerCase();
+  const folded = foldVietnameseForGuard(raw);
+  if (!folded) return false;
+
+  if (EXPLICIT_TOOL_OR_INFO_DIACRITIC_REGEX.test(lower)) return false;
+  if (EXPLICIT_TOOL_OR_INFO_FOLDED_REGEX.test(folded)) return false;
+  if (EXPLICIT_SINGLE_VERB_DIACRITIC_REGEX.test(lower)) return false;
+
+  return EMOTIONAL_CHITCHAT_FOLDED_REGEX.test(folded);
+}
+
 export type ExpertDomain =
   | 'VISION_LAB'
   | 'STEM_PHYSICS_MECH'
@@ -191,25 +241,31 @@ export function resolveDualPersona(input: PersonaResolutionInput): DualPersonaRe
 
   const domain = (expertDomain as ExpertDomain) || 'GENERAL';
   const cleanDomain = String(domain);
-  let resolvedFormat = outputFormat || detectOutputFormatIntent(userText, webTopic);
-  if (webTopic === 'DEEP_RESEARCH' && resolvedFormat === 'STANDARD') {
+  const isEmotionalTurn = !hasImage && isCasualEmotionalChitChat(userText);
+  let resolvedFormat = isEmotionalTurn
+    ? 'STANDARD'
+    : outputFormat || detectOutputFormatIntent(userText, webTopic);
+  if (!isEmotionalTurn && webTopic === 'DEEP_RESEARCH' && resolvedFormat === 'STANDARD') {
     resolvedFormat = 'DEEP_CITE';
   }
 
   // 1. KIỂM TRA NHÁNH CHUYÊN MÔN STEM / TÀI CHÍNH / VISION
   const isStemOrFinanceOrVision =
-    hasImage ||
-    cleanDomain === 'VISION_LAB' ||
-    cleanDomain.startsWith('STEM_') ||
-    cleanDomain === 'CODE_CS' ||
-    cleanDomain === 'FINANCE_QUANT';
+    !isEmotionalTurn &&
+    (hasImage ||
+      cleanDomain === 'VISION_LAB' ||
+      cleanDomain.startsWith('STEM_') ||
+      cleanDomain === 'CODE_CS' ||
+      cleanDomain === 'FINANCE_QUANT');
 
   // 2. QUYẾT ĐỊNH NHÂN CÁCH (PersonaMode):
   // - JARVIS_LAB: Khi có ảnh, khi intent là EXPERT_JARVIS/WEB_INTEL, hoặc khi thuộc bất kỳ nhánh STEM / Tài chính / Định dạng cấu trúc nào.
-  // - COMPANION_MIRROR: Khi là CASUAL_FRIEND, PING, STOP_SIGNAL, hoặc người dùng đang chia sẻ cảm xúc ngầm.
+  // - COMPANION_MIRROR: Khi là CASUAL_FRIEND, PING, STOP_SIGNAL, hoặc người dùng đang chia sẻ cảm xúc ngầm / tâm sự đời thường.
   let persona: PersonaMode = 'COMPANION_MIRROR';
 
-  if (
+  if (isEmotionalTurn) {
+    persona = 'COMPANION_MIRROR';
+  } else if (
     isStemOrFinanceOrVision ||
     intentMode === 'EXPERT_JARVIS' ||
     intentMode === 'WEB_INTEL' ||
@@ -221,10 +277,11 @@ export function resolveDualPersona(input: PersonaResolutionInput): DualPersonaRe
   }
 
   // 3. BỘ ĐIỀU TIẾT ĐỘ HÓM HỈNH NGẦM (Dry-Wit Regulator):
-  // - Bắt buộc OFF: khi STOP_SIGNAL hoặc hồ sơ tâm lý có MASKED_SADNESS, STRESSED_OVERWHELMED, hesitation === 'HIGH', LOW_DOWN_DEFLATED, VULNERABLE.
+  // - Bắt buộc OFF: khi STOP_SIGNAL, tâm sự đời thường, hoặc hồ sơ tâm lý có MASKED_SADNESS, STRESSED_OVERWHELMED, hesitation === 'HIGH', LOW_DOWN_DEFLATED, VULNERABLE.
   // - SUBTLE: ở chế độ JARVIS_LAB (tối đa 1 câu nhận xét tinh tế kiểu Jarvis).
   // - SHARP: khi CASUAL_FRIEND có năng lượng hào hứng (EXCITED_HYPED) hoặc người dùng dùng teencode trêu đùa (:3, =))), haha).
   const isVulnerableOrStressed =
+    isEmotionalTurn ||
     psychProfile?.psychState === 'MASKED_SADNESS' ||
     psychProfile?.psychState === 'STRESSED_OVERWHELMED' ||
     psychProfile?.psychState === 'LOW_DOWN_DEFLATED' ||
