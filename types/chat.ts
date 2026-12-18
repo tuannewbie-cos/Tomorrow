@@ -17,6 +17,7 @@ import type { PhysicsPlotSpec } from '../services/physicsPlotterService';
 import type { ChemistryMessageMeta } from '../services/chemistryEngineService';
 import type { MoleculeViewCompactMeta } from '../services/moleculeViewRouter';
 import type { BioRagCompactMeta } from '../services/biologyRouter';
+import type { ElectronicsCalcResult } from '../services/electronicsCalculatorService';
 
 export interface EmotionData {
   emoji: string;
@@ -93,6 +94,7 @@ export interface ChatMessage {
   chemistryResult?: ChemistryMessageMeta;
   moleculeViewMeta?: MoleculeViewCompactMeta;
   bioRagMeta?: BioRagCompactMeta;
+  electronicsResult?: ElectronicsCalcResult;
 }
 
 export interface StudySubject {

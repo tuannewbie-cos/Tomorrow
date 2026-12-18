@@ -198,6 +198,16 @@ const LOCAL_ENGINE_TAGS: Record<string, { title: string; domain: string; score: 
     domain: 'local:biology-engine',
     score: 98,
   },
+  'local:electronics-calculator': {
+    title: 'Electronics Circuit Engine (Local)',
+    domain: 'local:electronics-calculator',
+    score: 98,
+  },
+  'local_electronics_calc': {
+    title: 'Electronics Circuit Engine (Local)',
+    domain: 'local:electronics-calculator',
+    score: 98,
+  },
 };
 
 const TIER_1_DOMAIN_SCORES: Record<string, number> = {

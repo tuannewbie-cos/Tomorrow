@@ -43,6 +43,7 @@ import {
   Sigma,
   Atom,
   Dna,
+  Zap,
 } from 'lucide-react-native';
 import { ChatSession, UserMemoryProfile } from '../types/chat';
 import { ThemeColors, ThemeMode } from '../constants/theme';
@@ -94,6 +95,7 @@ export interface CommandPaletteProps {
   onOpenChemistryLab?: () => void;
   onOpenPeriodicMolecule?: () => void;
   onOpenBiologyLab?: () => void;
+  onOpenElectronicsLab?: () => void;
   isSplitPanes?: boolean;
   theme: ThemeColors;
   themeMode: ThemeMode;
@@ -142,6 +144,7 @@ export interface PaletteItem {
     | 'chemistry_lab'
     | 'periodic_molecule'
     | 'biology_lab'
+    | 'electronics_lab'
     | 'recall_turn';
   sessionId?: string;
   notebookId?: string;
@@ -239,6 +242,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onOpenChemistryLab,
   onOpenPeriodicMolecule,
   onOpenBiologyLab,
+  onOpenElectronicsLab,
   isSplitPanes = false,
   theme,
   themeMode,
@@ -689,8 +693,21 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           onOpenBiologyLab?.();
         },
       },
+      {
+        id: 'act-electronics-lab',
+        type: 'action',
+        title: '⚡ Phòng Lab Điện tử & Tính Mạch (Ohm • LED • RC/RLC • Mã màu)',
+        subtitle: 'Tính cục bộ 0-token: Định luật Ohm, Phân áp có tải, Lọc RC/RLC, LED chuẩn E24, Vạch màu điện trở & Mã tụ EIA',
+        badge: 'Circuit Lab',
+        iconType: 'electronics_lab',
+        group: 'stem_lab',
+        action: () => {
+          onClose();
+          onOpenElectronicsLab?.();
+        },
+      },
     ],
-    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onOpenKnowledgeGraph, onOpenRedTeam, onOpenPrivacyCache, onOpenPhase2Audit, onOpenPyodideLab, onOpenMathLatexStudio, onOpenPhysicsLab, onOpenPhysicsPlotStudio, onOpenChemistryLab, onOpenPeriodicMolecule, onOpenBiologyLab, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
+    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onOpenKnowledgeGraph, onOpenRedTeam, onOpenPrivacyCache, onOpenPhase2Audit, onOpenPyodideLab, onOpenMathLatexStudio, onOpenPhysicsLab, onOpenPhysicsPlotStudio, onOpenChemistryLab, onOpenPeriodicMolecule, onOpenBiologyLab, onOpenElectronicsLab, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
   );
 
   // Nhóm Các Phiên Gần Đây (hiển thị khi chưa tìm kiếm)
@@ -1185,6 +1202,33 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         matchedActions.push(bioAction);
       }
     }
+    if (
+      'dien tu'.includes(q) ||
+      'điện tử'.includes(q) ||
+      'electronics'.includes(q) ||
+      'circuit'.includes(q) ||
+      'mach'.includes(q) ||
+      'mạch'.includes(q) ||
+      q === 'ohm' ||
+      q === 'led' ||
+      'phan ap'.includes(q) ||
+      'phân áp'.includes(q) ||
+      q === 'rc' ||
+      q === 'rlc' ||
+      'vach mau'.includes(q) ||
+      'vạch màu'.includes(q) ||
+      'dien tro'.includes(q) ||
+      'điện trở'.includes(q) ||
+      'tu dien'.includes(q) ||
+      'tụ điện'.includes(q) ||
+      q === '104' ||
+      'stem'.includes(q)
+    ) {
+      const elecAction = quickActions.find((a) => a.id === 'act-electronics-lab');
+      if (elecAction && !matchedActions.includes(elecAction)) {
+        matchedActions.push(elecAction);
+      }
+    }
 
     const matchedSessions: PaletteItem[] = [];
 
@@ -1403,6 +1447,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         return <Atom size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'biology_lab':
         return <Dna size={16} color={isSelected ? activeColor : theme.textPrimary} />;
+      case 'electronics_lab':
+        return <Zap size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'recall_turn':
         return <Clock size={15} color={isSelected ? activeColor : theme.textSecondary} />;
       case 'session':

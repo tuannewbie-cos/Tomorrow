@@ -12123,8 +12123,309 @@ async function runAllTests() {
     });
   }
 
+  // ==================== DAY 38 (v4.34): PHASE 3 STEM LAB — ELECTRONICS CIRCUIT CALCULATOR ====================
+  const elecCalc = loadTsModule(path.join(__dirname, 'services/electronicsCalculatorService.ts'));
+  const elecRouter = loadTsModule(path.join(__dirname, 'services/electronicsRouter.ts'));
+  const factVerifyDay38 = loadTsModule(path.join(__dirname, 'services/factVerificationService.ts'));
+
+  // TEST 193: Test_Day38_EngUnits_Ohm_And_Led_E24
+  {
+    const u4k7 = elecCalc.parseEngValue('4k7');
+    const u2R2 = elecCalc.parseEngValue('2R2');
+    const u100n = elecCalc.parseEngValue('100n');
+    const u4u7 = elecCalc.parseEngValue('4u7');
+    const u3V3 = elecCalc.parseEngValue('3V3');
+    const uInvalid = elecCalc.parseEngValue('NaN') === null && elecCalc.parseEngValue('1'.repeat(70)) === null;
+
+    const unitsOk =
+      u4k7 === 4700 &&
+      Math.abs(u2R2 - 2.2) < 1e-9 &&
+      Math.abs(u100n - 1e-7) < 1e-13 &&
+      Math.abs(u4u7 - 4.7e-6) < 1e-12 &&
+      Math.abs(u3V3 - 3.3) < 1e-9 &&
+      uInvalid;
+
+    const ohmRes = elecCalc.solveOhmLaw({ V: 12, I: 0.5 });
+    const ohmOk =
+      ohmRes.ok === true &&
+      Math.abs(ohmRes.raw.R - 24) < 1e-6 &&
+      Math.abs(ohmRes.raw.P - 6) < 1e-6;
+
+    const ledRes = elecCalc.solveLedResistor({ Vs: 5, Vf: 2, If: 0.02 });
+    const ledOk =
+      ledRes.ok === true &&
+      Math.abs(ledRes.raw.rExact - 150) < 1e-6 &&
+      ledRes.raw.e24Safe === 150;
+
+    const ledUndervolt = elecCalc.solveLedResistor({ Vs: 1.5, Vf: 2.0, If: 0.02 });
+    const ledGuardOk = ledUndervolt.ok === false && Boolean(ledUndervolt.error);
+
+    const passed = unitsOk && ohmOk && ledOk && ledGuardOk;
+    results.push({
+      name: 'Test_Day38_EngUnits_Ohm_And_Led_E24',
+      input: 'parseEngValue(4k7/2R2/100n/4u7/3V3), Ohm(12V,0.5A), LED(5V,2V,20mA) & undervolt(1.5V<2V)',
+      mode: 'DAY38_ENG_UNITS_OHM_LED',
+      output: [
+        `unitsOk=${unitsOk}`,
+        `ohm=${ohmRes.raw?.R}ohm/${ohmRes.raw?.P}W`,
+        `led=${ledRes.raw?.rExact}ohm/E24=${ledRes.raw?.e24Safe}`,
+        `undervoltGuard=${ledGuardOk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'parseEngValue chuẩn 5/5 ký hiệu kỹ thuật (4k7=4700, 2R2=2.2, 100n=1e-7, 4u7=4.7e-6, 3V3=3.3), Ohm(12V,0.5A)→R=24Ω/P=6W, LED(5V,2V,20mA)→R=150Ω (E24=150Ω) và chặn an toàn khi Vs=1.5V < Vf=2V'
+        : `Thất bại: unitsOk=${unitsOk}, ohmOk=${ohmOk}, ledOk=${ledOk}, ledGuardOk=${ledGuardOk}`,
+    });
+  }
+
+  // TEST 194: Test_Day38_VoltageDivider_And_Filter_RLC
+  {
+    const divNoLoad = elecCalc.solveVoltageDivider({ Vin: 12, R1: '10k', R2: '10k' });
+    const divLoaded = elecCalc.solveVoltageDivider({ Vin: 12, R1: '10k', R2: '10k', Rload: '10k' });
+    const divOk =
+      divNoLoad.ok === true &&
+      Math.abs(divNoLoad.raw.Vout - 6) < 1e-6 &&
+      divLoaded.ok === true &&
+      Math.abs(divLoaded.raw.VoutLoaded - 4) < 1e-6;
+
+    const rcRes = elecCalc.solveFilterAndResonance({ mode: 'RC_LPF', R: '1k', C: '100nF' });
+    const rcOk =
+      rcRes.ok === true &&
+      Math.abs(rcRes.raw.fc - 1591.55) < 0.5 &&
+      Math.abs(rcRes.raw.tau - 0.0001) < 1e-9;
+
+    const rlcRes = elecCalc.solveFilterAndResonance({ mode: 'RLC_SERIES', L: '10mH', C: '100nF', R: 10 });
+    const rlcOk =
+      rlcRes.ok === true &&
+      Math.abs(rlcRes.raw.f0 - 5032.92) < 1.0 &&
+      rlcRes.raw.Q > 0;
+
+    const passed = divOk && rcOk && rlcOk;
+    results.push({
+      name: 'Test_Day38_VoltageDivider_And_Filter_RLC',
+      input: 'Divider(12V,10k,10k ± Rload=10k), RC(1k,100nF), RLC(10mH,100nF)',
+      mode: 'DAY38_DIVIDER_FILTER_RLC',
+      output: [
+        `Vout=${divNoLoad.raw?.Vout}V/loaded=${divLoaded.raw?.VoutLoaded}V`,
+        `RC_fc=${rcRes.raw?.fc}Hz/tau=${rcRes.raw?.tau}s`,
+        `RLC_f0=${rlcRes.raw?.f0}Hz`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Phân áp 12V(10k/10k)=6V & có tải 10k=4V; Lọc RC(1k,100nF) fc=${rcRes.raw.fc.toFixed(2)}Hz, τ=0.0001s; Cộng hưởng RLC(10mH,100nF) f0=${rlcRes.raw.f0.toFixed(2)}Hz`
+        : `Thất bại: divOk=${divOk}, rcOk=${rcOk}, rlcOk=${rlcOk}`,
+    });
+  }
+
+  // TEST 195: Test_Day38_ResistorColorCode_And_CapacitorCode
+  {
+    const r4 = elecCalc.decodeResistorColorCode(['nâu', 'đen', 'đỏ', 'vàng kim']);
+    const r4Ok = r4.ok === true && r4.raw.ohms === 1000 && r4.raw.tolerancePct === 5;
+
+    const r5 = elecCalc.decodeResistorColorCode(['đỏ', 'đỏ', 'đen', 'nâu', 'nâu']);
+    const r5Ok = r5.ok === true && r5.raw.ohms === 2200 && r5.raw.tolerancePct === 1;
+
+    const enc4k7 = elecCalc.encodeResistorColorCode(4700, 5, 4);
+    const encOk =
+      enc4k7.ok === true &&
+      JSON.stringify(enc4k7.raw.bands) === JSON.stringify(['yellow', 'violet', 'red', 'gold']);
+
+    const c104k = elecCalc.decodeCapacitorCode('104K');
+    const c104Ok =
+      c104k.ok === true &&
+      Math.abs(c104k.raw.nF - 100) < 1e-6 &&
+      c104k.raw.tolerance === '±10%';
+
+    const c2a473j = elecCalc.decodeCapacitorCode('2A473J');
+    const c2aOk =
+      c2a473j.ok === true &&
+      Math.abs(c2a473j.raw.nF - 47) < 1e-6 &&
+      c2a473j.raw.tolerance === '±5%' &&
+      c2a473j.raw.voltage === '100V';
+
+    const c4r7 = elecCalc.decodeCapacitorCode('4R7');
+    const c4r7Ok = c4r7.ok === true && Math.abs(c4r7.raw.pF - 4.7) < 1e-6;
+
+    const passed = r4Ok && r5Ok && encOk && c104Ok && c2aOk && c4r7Ok;
+    results.push({
+      name: 'Test_Day38_ResistorColorCode_And_CapacitorCode',
+      input: '4-band(nâu-đen-đỏ-vàng kim), 5-band(đỏ-đỏ-đen-nâu-nâu), encode(4700), cap(104K, 2A473J, 4R7)',
+      mode: 'DAY38_COLOR_AND_CAP_CODE',
+      output: [
+        `r4=${r4.raw?.ohms}±${r4.raw?.tolerancePct}%`,
+        `r5=${r5.raw?.ohms}±${r5.raw?.tolerancePct}%`,
+        `enc4k7=${JSON.stringify(enc4k7.raw?.bands)}`,
+        `cap=${c104k.raw?.nF}nF/${c2a473j.raw?.nF}nF@${c2a473j.raw?.voltage}/${c4r7.raw?.pF}pF`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Giải mã 4 vạch (1kΩ ±5%) & 5 vạch (2.2kΩ ±1%), mã hóa ngược 4.7kΩ→[yellow,violet,red,gold], giải mã tụ 104K=100nF ±10%, 2A473J=47nF ±5% 100V, 4R7=4.7pF chuẩn 100%'
+        : `Thất bại: r4Ok=${r4Ok}, r5Ok=${r5Ok}, encOk=${encOk}, c104Ok=${c104Ok}, c2aOk=${c2aOk}, c4r7Ok=${c4r7Ok}`,
+    });
+  }
+
+  // TEST 196: Test_Day38_ElectronicsRouter_And_ConflictGuard
+  {
+    const positiveCases = [
+      '/led Vs=5V Vf=2V If=20mA',
+      '/ohm V=12V I=0.5A',
+      '/resistor nâu đen đỏ vàng kim',
+      '/cap 104K',
+      '/filter R=1k C=100nF',
+      'tính trở hạn dòng cho LED đỏ 2V 20mA nguồn 5V',
+      'mạch phân áp 12V R1=10k R2=4.7k',
+      'vạch màu điện trở 4.7k ohm là gì',
+      'tụ gốm 2A104J là bao nhiêu uF',
+    ];
+    let maxMetaBytes = 0;
+    let allPosOk = true;
+    for (const q of positiveCases) {
+      const dec = elecRouter.routeElectronicsQuery(q, { personaMode: 'JARVIS_LAB' });
+      if (!dec.shouldRun || !dec.compactMeta || !dec.contextTag || dec.contextTag.length > 1100) {
+        allPosOk = false;
+      } else {
+        const bytes = Buffer.byteLength(JSON.stringify(dec.compactMeta), 'utf8');
+        if (bytes > maxMetaBytes) maxMetaBytes = bytes;
+        if (bytes > 1200) allPosOk = false;
+      }
+    }
+
+    const negativeCases = [
+      { q: 'đầu óc căng như đoản mạch, hết pin quá :(', ctx: { personaMode: 'COMPANION_MIRROR' } },
+      { q: 'đầu óc căng như đoản mạch, hết pin quá :(', ctx: {} },
+      { q: 'phân tích chuỗi DNA ATGGCCATTGTAATGGGCCGCTGAAAGGGTGCCCGATAG', ctx: {} },
+      { q: 'cân bằng phương trình Fe + HCl -> FeCl2 + H2', ctx: {} },
+      { q: 'giá FPT 100k hôm nay thế nào', ctx: {} },
+      { q: 'chi 50k tiền điện tháng này', ctx: {} },
+    ];
+    const allNegBlocked = negativeCases.every(
+      (c) => elecRouter.routeElectronicsQuery(c.q, c.ctx).shouldRun === false
+    );
+
+    const passed = allPosOk && allNegBlocked && maxMetaBytes <= 1200;
+    results.push({
+      name: 'Test_Day38_ElectronicsRouter_And_ConflictGuard',
+      input: '9 electronics cmds/NL vs 6 emotional/Bio/Chem/Finance conflict guards + meta <= 1200B',
+      mode: 'DAY38_ROUTER_CONFLICT_GUARD',
+      output: [
+        `pos9of9=${allPosOk}`,
+        `neg6of6Blocked=${allNegBlocked}`,
+        `maxMetaBytes=${maxMetaBytes}B(<=1200)`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Định tuyến chuẩn 9/9 lệnh & NL Điện tử (meta lớn nhất ${maxMetaBytes}B <= 1200B, context <= 1100c) và chặn sạch 6/6 câu ẩn dụ tâm lý, Sinh học/DNA, Hóa học và Tài chính`
+        : `Thất bại: allPosOk=${allPosOk}, allNegBlocked=${allNegBlocked}, maxMetaBytes=${maxMetaBytes}`,
+    });
+  }
+
+  // TEST 197: Test_Day38_Tier1Verification_PromptBudget_And_Regression
+  {
+    const prevCount = results.length;
+    const prevAllPassed = results.every((r) => r.passed);
+
+    const ranked = factVerifyDay38.sanitizeVerifiedSources([
+      {
+        source: 'Electronics Circuit Engine (Local)',
+        tier: 1,
+        category: 'LOCAL_ELECTRONICS_CALC',
+        engineTag: 'local:electronics-calculator',
+        title: 'Electronics Circuit Engine (Local)',
+      },
+    ]);
+    const tier1Ok =
+      ranked.length === 1 &&
+      ranked[0].tier === 'LOCAL_ENGINE' &&
+      ranked[0].score >= 95;
+
+    const verifyReport = factVerifyDay38.verifyAssistantResponse({
+      scope: 'SCIENCE',
+      userMessage: '/ohm V=12V I=0.5A',
+      assistantText: 'R = 24 Ω, P = 6 W',
+      evidenceText: 'R: 24 Ω | P: 6 W',
+      sources: [
+        {
+          category: 'LOCAL_ELECTRONICS_CALC',
+          title: 'Electronics Circuit Engine (Local)',
+        },
+      ],
+      basisHint: 'LOCAL_COMPUTE',
+    });
+    const verifyHighOk = verifyReport.level === 'VERIFIED_HIGH' && verifyReport.score >= 90;
+
+    const words = (aiService.SYSTEM_INSTRUCTION || '').trim().split(/\s+/).filter(Boolean);
+    const promptUnder450 = words.length > 0 && words.length < 450;
+
+    const immutableKeys = backupService.IMMUTABLE_STORAGE_KEYS || [];
+    const exact5Keys =
+      immutableKeys.length === 5 &&
+      ['CHAT_SESSIONS_V2', 'USER_MEMORY_PROFILE_V1', 'TOMORROW_THEME_MODE', 'TOMORROW_QUOTA_STATS_V1', 'TOMORROW_NOTEBOOKS_V1'].every(
+        (k) => immutableKeys.includes(k)
+      );
+
+    const apiFiles = fs
+      .readdirSync(path.join(__dirname, 'api'))
+      .filter((f) => f.endsWith('.js') && !f.startsWith('_'))
+      .sort();
+    const zeroNewApiSlots =
+      apiFiles.length === 5 &&
+      apiFiles.includes('proxy.js') &&
+      apiFiles.includes('search.js') &&
+      apiFiles.includes('news.js') &&
+      apiFiles.includes('market.js') &&
+      apiFiles.includes('research.js');
+
+    const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
+    const chatBubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
+    const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
+
+    const day38UiWired =
+      /Online • v4\.(?:3[4-9]|[4-9]\d)/.test(appSource) &&
+      appSource.includes('ElectronicsLabModal') &&
+      chatBubbleSource.includes('ElectronicsCalcCard') &&
+      paletteSource.includes('act-electronics-lab') &&
+      !paletteSource.includes('API hôm nay:') &&
+      fs.existsSync(path.join(__dirname, 'services/electronicsCalculatorService.ts')) &&
+      fs.existsSync(path.join(__dirname, 'services/electronicsRouter.ts')) &&
+      fs.existsSync(path.join(__dirname, 'components/ElectronicsCalcCard.tsx')) &&
+      fs.existsSync(path.join(__dirname, 'components/ElectronicsLabModal.tsx'));
+
+    const passed =
+      prevAllPassed &&
+      tier1Ok &&
+      verifyHighOk &&
+      promptUnder450 &&
+      exact5Keys &&
+      zeroNewApiSlots &&
+      day38UiWired;
+
+    results.push({
+      name: 'Test_Day38_Tier1Verification_PromptBudget_And_Regression',
+      input: `Tier1 LOCAL_ELECTRONICS_CALC + SYSTEM_INSTRUCTION < 450w + 5 AsyncStorage keys + 0 new ./api/ endpoints + regression ${prevCount}/${prevCount}`,
+      mode: 'DAY38_ARCHITECTURE_LOCKS',
+      output: [
+        `prevPassed=${prevAllPassed}(${prevCount})`,
+        `tier1Ok=${tier1Ok}(score=${ranked[0]?.score})`,
+        `verifyHigh=${verifyHighOk}`,
+        `SYSTEM_INSTRUCTION=${words.length}w(<450)`,
+        `exact5Keys=${exact5Keys}`,
+        `apiSlots=${apiFiles.length}/12`,
+        `day38UiWired=${day38UiWired}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `LOCAL_ELECTRONICS_CALC đạt Tier-1 (${ranked[0].score}đ, VERIFIED_HIGH), hồi quy ${prevCount}/${prevCount} PASS, SYSTEM_INSTRUCTION=${words.length} từ (< 450), đúng 5 khóa AsyncStorage bất biến, 0 endpoint mới trong ./api/ (${apiFiles.length}/12), Online • v4.34 & Phòng Lab Điện tử sạch chuẩn DESIGN.md`
+        : `Thất bại: prevAllPassed=${prevAllPassed}, tier1Ok=${tier1Ok}, verifyHighOk=${verifyHighOk}, promptUnder450=${promptUnder450}, exact5Keys=${exact5Keys}, zeroNewApiSlots=${zeroNewApiSlots}, day38UiWired=${day38UiWired}`,
+    });
+  }
+
 // ==================== BÁO CÁO BẢNG TỔNG KẾT VÀ GHI FILE JSON ====================
-console.log(`\n📊 BẢNG ĐIỂM KIỂM THỬ ${results.length} SCENARIOS (TOMORROW V4.33.1 — ONLINE • V4.33.1 — HOTFIX EMOTIONAL GUARD + PHASE 3 STEM LAB):`);
+console.log(`\n📊 BẢNG ĐIỂM KIỂM THỬ ${results.length} SCENARIOS (TOMORROW V4.34 — ONLINE • V4.34 — DAY 38 ELECTRONICS CIRCUIT CALCULATOR):`);
 console.log('-'.repeat(75));
 results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
@@ -12397,10 +12698,20 @@ console.log('='.repeat(75));
 
 console.log('\n📊 BẢNG ĐIỂM HOTFIX V4.33.1 (EMOTIONAL CHIT-CHAT GUARD & TEMPORAL/KG ISOLATION):');
 console.log('='.repeat(75));
-const hotfixV4331Results = results.slice(191);
+const hotfixV4331Results = results.slice(191, 192);
 hotfixV4331Results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
   console.log(`${icon} [HOTFIX ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
+  console.log(`   Chi tiết: ${r.details}`);
+});
+console.log('='.repeat(75));
+
+console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 38 (PHASE 3 STEM LAB: ELECTRONICS CIRCUIT CALCULATOR — V4.34):');
+console.log('='.repeat(75));
+const day38Results = results.slice(192);
+day38Results.forEach((r, idx) => {
+  const icon = r.passed ? '✅' : '❌';
+  console.log(`${icon} [DAY38  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
   console.log(`   Chi tiết: ${r.details}`);
 });
 console.log('='.repeat(75));
@@ -12414,9 +12725,9 @@ console.log('='.repeat(75));
 
 // Ghi file training_results.json
 const reportData = {
-  version: 'v4.33.1',
+  version: 'v4.34',
   timestamp: new Date().toISOString(),
-  architecture: 'Tomorrow v4.33 — Day 37 Phase 3 STEM Lab (PubMed/NCBI E-utilities XML+JSON & NCBI Gene + Wikipedia Science vi->en Fallback via /api/proxy, 60-Term VI-EN Bio Dictionary, Offline 0ms DNA/RNA/Protein & Hardy-Weinberg Tools, Zero-Collision BiologyRouter with Clinical Safety Flag, BioEvidenceCard, BioDnaCard & Cmd+K BiologyLabModal)',
+  architecture: 'Tomorrow v4.34 — Day 38 Phase 3 STEM Lab (Local <2ms Electronics Circuit Calculator: SI/RKM Parser, E24 & 2x Wattage Derating, Ohm, Voltage Divider Forward/Loaded/Design, RC/RLC Filter & Resonance, LED Resistor, 4/5-Band IEC 60062 Color Code, EIA Capacitor Code, Zero-Collision ElectronicsRouter, Tier-1 LOCAL_ELECTRONICS_CALC, SVG ElectronicsCalcCard & 6-Tab Cmd+K ElectronicsLabModal)',
   totalScore,
   maxScore,
   allPassed,
@@ -12447,6 +12758,7 @@ const reportData = {
   day35Scenarios: day35Results,
   day36Scenarios: day36Results,
   day37Scenarios: day37Results,
+  day38Scenarios: day38Results,
   liveEvaluations: liveEvaluations.length > 0 ? liveEvaluations : undefined,
 };
 
