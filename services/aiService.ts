@@ -243,6 +243,12 @@ import {
   routeElectronicsQuery,
   type ElectronicsRouteDecision,
 } from './electronicsRouter';
+import type { McuSchematicResult } from './mcuPinoutService';
+import {
+  isExplicitMcuCommand,
+  routeMcuQuery,
+  type McuRouteDecision,
+} from './mcuRouter';
 
 export type Phase2ContextPriority =
   | 'CRITICAL_LOCAL_COMPUTE'
@@ -965,6 +971,7 @@ export interface AIResponsePayload {
   moleculeViewMeta?: MoleculeViewCompactMeta;
   bioRagMeta?: BioRagCompactMeta;
   electronicsResult?: ElectronicsCalcResult;
+  mcuSchematicResult?: McuSchematicResult;
   // Các trường tương thích ngược nếu module cũ có tham chiếu
   reply?: string;
   emotion?: EmotionData;
@@ -4560,12 +4567,14 @@ async function doSendMessageToTomorrow(
     const isExplicitMoleculeCommand = /^\s*\/(?:ptable|element|mol|molecule|smiles)\b/i.test(userText);
     const isExplicitBioCommand = isExplicitBiologyCommand(userText);
     const isExplicitElecCommand = isExplicitElectronicsCommand(userText);
+    const isExplicitMcuCmd = isExplicitMcuCommand(userText);
     if (
       !isExplicitStemCommand &&
       !isExplicitChemCommand &&
       !isExplicitMoleculeCommand &&
       !isExplicitBioCommand &&
       !isExplicitElecCommand &&
+      !isExplicitMcuCmd &&
       !isEarlyFastPsychBypass &&
       !hasQuantContext &&
       !hasFinancialAnalysis &&
@@ -4629,6 +4638,7 @@ async function doSendMessageToTomorrow(
       !isExplicitMoleculeCommand &&
       !isExplicitBioCommand &&
       !isExplicitElecCommand &&
+      !isExplicitMcuCmd &&
       !isEarlyFastPsychBypass &&
       !hasQuantContext &&
       !hasFinancialAnalysis &&
@@ -4669,6 +4679,7 @@ async function doSendMessageToTomorrow(
       !isExplicitMoleculeCommand &&
       !isExplicitBioCommand &&
       !isExplicitElecCommand &&
+      !isExplicitMcuCmd &&
       !isEarlyFastPsychBypass &&
       !hasQuantContext &&
       !hasFinancialAnalysis &&
@@ -4784,6 +4795,7 @@ async function doSendMessageToTomorrow(
       !isExplicitChemCommand &&
       !isExplicitBioCommand &&
       !isExplicitElecCommand &&
+      !isExplicitMcuCmd &&
       !isEarlyFastPsychBypass &&
       !hasQuantContext &&
       !hasFinancialAnalysis &&
@@ -4870,6 +4882,7 @@ async function doSendMessageToTomorrow(
       !isExplicitMoleculeCommand &&
       !isExplicitBioCommand &&
       !isExplicitElecCommand &&
+      !isExplicitMcuCmd &&
       !isEarlyFastPsychBypass &&
       !hasQuantContext &&
       !hasFinancialAnalysis &&
@@ -5027,6 +5040,7 @@ async function doSendMessageToTomorrow(
       !isExplicitChemCommand &&
       !isExplicitMoleculeCommand &&
       !isExplicitBioCommand &&
+      !isExplicitMcuCmd &&
       (!isEarlyFastPsychBypass || isExplicitElecCommand) &&
       !hasQuantContext &&
       !hasFinancialAnalysis &&
@@ -5095,6 +5109,93 @@ async function doSendMessageToTomorrow(
       }
     }
 
+    // 0E-MCU. KHO PINOUT VI ĐIỀU KHIỂN, NỐI DÂY CẢM BIẾN & SƠ ĐỒ SVG/MERMAID CỤC BỘ (Ngày 39 — v4.35, < 2ms, 0-token cho lệnh tường minh thuần)
+    let mcuDecision: McuRouteDecision | null = null;
+    let resolvedMcuResult: McuSchematicResult | undefined = undefined;
+    let mcuContextTag = '';
+    let hasMcuContext = false;
+
+    if (
+      !hasPhysicsContext &&
+      !hasPhysicsPlotContext &&
+      !hasChemistryContext &&
+      !hasMoleculeViewContext &&
+      !hasBioRagContext &&
+      !hasElectronicsContext &&
+      !isExplicitStemCommand &&
+      !isExplicitChemCommand &&
+      !isExplicitMoleculeCommand &&
+      !isExplicitBioCommand &&
+      !isExplicitElecCommand &&
+      (!isEarlyFastPsychBypass || isExplicitMcuCmd) &&
+      !hasQuantContext &&
+      !hasFinancialAnalysis &&
+      !hasBudgetContext &&
+      !hasChartContext &&
+      !hasBriefingContext &&
+      !isDeepReaderTurn &&
+      !likelyRedTeamTurn &&
+      !attachedPdf &&
+      !imageBase64
+    ) {
+      mcuDecision = routeMcuQuery(userText, {
+        personaMode: isExplicitMcuCmd ? 'JARVIS_LAB' : earlyLocalCheck?.dualPersona?.persona,
+        psychState: earlyLocalCheck?.psych?.psychState,
+        intentMode: earlyLocalCheck?.intentMode,
+        hasQuantMatch: hasQuantContext,
+        hasFinancialMatch: hasFinancialAnalysis,
+        hasBudgetMatch: hasBudgetContext,
+        hasRedTeamMatch: likelyRedTeamTurn,
+        hasPhysicsMatch: hasPhysicsContext,
+        hasPlotMatch: hasPhysicsPlotContext,
+        hasChemistryCalcMatch: hasChemistryContext,
+        hasMoleculeViewMatch: hasMoleculeViewContext,
+        hasBioMatch: hasBioRagContext,
+        hasElectronicsMatch: hasElectronicsContext,
+      });
+
+      if (mcuDecision.shouldRun && mcuDecision.compactMeta && mcuDecision.contextTag) {
+        onStatusTextChange?.('🔌 Hardware Lab • Đang dựng sơ đồ chân & nối dây...');
+        resolvedMcuResult = mcuDecision.compactMeta;
+        mcuContextTag = mcuDecision.contextTag;
+        hasMcuContext = true;
+        onStatusTextChange?.(undefined);
+
+        // Chế độ 0-token tức thì cho lệnh tường minh thuần (/pinout, /wire, /wiring, /noiday, /schematic, /block)
+        if (mcuDecision.pureLocalExec && mcuDecision.directReply) {
+          const directMcuSources: RawSourceInput[] = [
+            {
+              engineTag: 'local:mcu-pinout',
+              category: 'LOCAL_MCU_PINOUT',
+              title: 'MCU Pinout & Schematic Atlas (Local)',
+              tier: 1,
+            },
+          ];
+          const directVerification = verifyAssistantResponse({
+            scope: 'SCIENCE',
+            userMessage: userText,
+            assistantText: mcuDecision.directReply,
+            evidenceText: mcuContextTag,
+            sources: directMcuSources,
+            basisHint: 'LOCAL_COMPUTE',
+            now: customNow,
+          });
+
+          return {
+            replies: [mcuDecision.directReply],
+            reply: mcuDecision.directReply,
+            session_title: resolvedMcuResult.title.slice(0, 42) || 'Hardware Lab MCU',
+            should_update_title: recentChats.length === 0,
+            conversation_state: 'expert_guidance',
+            memory_note: '',
+            jarvis_intent: 'system_command',
+            mcuSchematicResult: resolvedMcuResult,
+            factVerification: directVerification,
+          };
+        }
+      }
+    }
+
     // 0E-STEM. CẦU NỐI PHÒNG LAB STEM PYODIDE WASM (Ngày 31 — v4.27, nạp lười 0 MB RAM khi chưa dùng)
     let stemComputeOutput: StemComputeRunOutput | null = null;
     let hasPyodideContext = false;
@@ -5109,6 +5210,7 @@ async function doSendMessageToTomorrow(
       !hasMoleculeViewContext &&
       !hasBioRagContext &&
       !hasElectronicsContext &&
+      !hasMcuContext &&
       !isEarlyFastPsychBypass &&
       !hasQuantContext &&
       !hasFinancialAnalysis &&
@@ -5195,6 +5297,7 @@ async function doSendMessageToTomorrow(
       (hasMoleculeViewContext && !forceWebSearch) ||
       (hasBioRagContext && !forceWebSearch) ||
       (hasElectronicsContext && !forceWebSearch) ||
+      (hasMcuContext && !forceWebSearch) ||
       (hasPyodideContext && !forceWebSearch) ||
       (isDeepReaderTurn && !deepRoute.alsoNeedsExternalWeb && !forceWebSearch) ||
       (hasQuantContext && !forceWebSearch) ||
@@ -5406,7 +5509,7 @@ async function doSendMessageToTomorrow(
       directive.temperature = Math.min(directive.temperature ?? 0.25, 0.25);
       directive.intentMode = 'EXPERT_JARVIS';
       directive.domain = 'STEM_CHEM_BIO';
-    } else if (hasElectronicsContext) {
+    } else if (hasElectronicsContext || hasMcuContext) {
       directive.dynamicMaxTokens = Math.max(directive.dynamicMaxTokens, 1700);
       directive.temperature = Math.min(directive.temperature ?? 0.3, 0.3);
       directive.intentMode = 'EXPERT_JARVIS';
@@ -5589,8 +5692,8 @@ async function doSendMessageToTomorrow(
           hasLiveMarketData: isLiveMarketData || Boolean(redTeamEvidence && redTeamEvidence.marketSnapshots.length > 0),
           hasPdfContext: isDeepReaderTurn,
           hasWebResearch: Boolean(webSearchContext.searched) || Boolean(redTeamEvidence && redTeamEvidence.sources.length > 0),
-          hasScienceContext: hasPyodideContext || hasPhysicsContext || hasPhysicsPlotContext || hasChemistryContext || hasMoleculeViewContext || hasBioRagContext || hasElectronicsContext,
-          hasLocalStemEngine: hasPyodideContext || hasPhysicsContext || hasPhysicsPlotContext || hasChemistryContext || hasMoleculeViewContext || hasElectronicsContext || Boolean(hasBioRagContext && (bioRouteMatch?.mode === 'dna' || bioRouteMatch?.mode === 'hardy_weinberg')),
+          hasScienceContext: hasPyodideContext || hasPhysicsContext || hasPhysicsPlotContext || hasChemistryContext || hasMoleculeViewContext || hasBioRagContext || hasElectronicsContext || hasMcuContext,
+          hasLocalStemEngine: hasPyodideContext || hasPhysicsContext || hasPhysicsPlotContext || hasChemistryContext || hasMoleculeViewContext || hasElectronicsContext || hasMcuContext || Boolean(hasBioRagContext && (bioRouteMatch?.mode === 'dna' || bioRouteMatch?.mode === 'hardy_weinberg')),
         });
 
     let scienceRefBundle: ScienceReferenceBundle = {
@@ -5610,6 +5713,7 @@ async function doSendMessageToTomorrow(
       !hasMoleculeViewContext &&
       !hasBioRagContext &&
       !hasElectronicsContext &&
+      !hasMcuContext &&
       !hasPyodideContext &&
       (!webSearchContext.searched || forceWebSearch);
 
@@ -5776,13 +5880,23 @@ async function doSendMessageToTomorrow(
       });
     }
 
+    if (hasMcuContext && mcuContextTag) {
+      verificationEvidenceParts.push(mcuContextTag);
+      verificationRawSources.push({
+        engineTag: 'local:mcu-pinout',
+        category: 'LOCAL_MCU_PINOUT',
+        title: 'MCU Pinout & Schematic Atlas (Local)',
+        tier: 1,
+      });
+    }
+
     if (hasPyodideContext && stemComputeOutput) {
       verificationEvidenceParts.push(stemComputeOutput.contextTag);
       verificationRawSources.push(stemComputeOutput.evidenceSource);
     }
 
     const preBasisHint: VerificationBasis =
-      hasLocalFinanceEngine || hasPyodideContext || hasPhysicsContext || hasPhysicsPlotContext || hasChemistryContext || hasMoleculeViewContext || hasElectronicsContext || (hasBioRagContext && (bioRouteMatch?.mode === 'dna' || bioRouteMatch?.mode === 'hardy_weinberg'))
+      hasLocalFinanceEngine || hasPyodideContext || hasPhysicsContext || hasPhysicsPlotContext || hasChemistryContext || hasMoleculeViewContext || hasElectronicsContext || hasMcuContext || (hasBioRagContext && (bioRouteMatch?.mode === 'dna' || bioRouteMatch?.mode === 'hardy_weinberg'))
         ? resolvedChemistryMeta?.source === 'PUBCHEM_API'
           ? 'SCIENCE_REFERENCE'
           : 'LOCAL_COMPUTE'
@@ -5881,12 +5995,16 @@ async function doSendMessageToTomorrow(
       hasElectronicsContext && electronicsContextTag
         ? `${electronicsContextTag}\n[ELECTRONICS_RULE: Trả lời trọn vẹn trong ĐÚNG 1 bong bóng sạch sẽ (mảng "replies" có đúng 1 phần tử). Giữ nguyên chính xác 100% mọi thông số điện tử đã tính cục bộ trong [ELECTRONICS_CIRCUIT_RESULT], trình bày công thức KaTeX ngắn gọn và lưu ý chọn giá trị chuẩn E24 / mức công suất an toàn.]\n\n`
         : '';
+    const mcuPrefix =
+      hasMcuContext && mcuContextTag
+        ? `${mcuContextTag}\n[MCU_HARDWARE_RULE: Trả lời trọn vẹn trong ĐÚNG 1 bong bóng sạch sẽ (mảng "replies" có đúng 1 phần tử). Thẻ sơ đồ chân/nối dây SVG & Mermaid đã gắn sẵn bên dưới; giữ nguyên chính xác 100% mọi số chân GPIO/I2C/SPI/UART và cảnh báo mức điện áp logic 3.3V/5V từ [MCU_SCHEMATIC_RESULT], tuyệt đối không bịa số chân.]\n\n`
+        : '';
     const pyodidePrefix =
       hasPyodideContext && stemComputeOutput?.contextTag
         ? `${stemComputeOutput.contextTag}\n[PYODIDE_RULE: Trả lời trọn vẹn trong ĐÚNG 1 bong bóng sạch sẽ (mảng "replies" có đúng 1 phần tử). Trình bày lời giải từng bước mạch lạc khớp 100% với kết quả đã kiểm chứng trong [PYODIDE_STEM_RESULT].]\n\n`
         : '';
 
-    let finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${redTeamPrefix}${physicsPrefix}${physicsPlotPrefix}${chemistryPrefix}${moleculePrefix}${bioRagPrefix}${electronicsPrefix}${pyodidePrefix}${briefingPrefix}${quantPrefix}${financialPrefix}${chartPrefix}${budgetPrefix}${sciencePrefix}${quotePrefix}${safeUserText}\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
+    let finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${redTeamPrefix}${physicsPrefix}${physicsPlotPrefix}${chemistryPrefix}${moleculePrefix}${bioRagPrefix}${electronicsPrefix}${mcuPrefix}${pyodidePrefix}${briefingPrefix}${quantPrefix}${financialPrefix}${chartPrefix}${budgetPrefix}${sciencePrefix}${quotePrefix}${safeUserText}\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
     if (isDeepReaderTurn && deepReaderSlice.formattedContext) {
       const extraWebBlock =
         webSearchContext.searched && webSearchContext.formattedContext
@@ -6062,6 +6180,7 @@ async function doSendMessageToTomorrow(
       (hasMoleculeViewContext ? 1 : 0) +
       (hasBioRagContext ? 1 : 0) +
       (hasElectronicsContext ? 1 : 0) +
+      (hasMcuContext ? 1 : 0) +
       (hasPyodideContext ? 1 : 0) +
       (isDeepReaderTurn ? 1 : 0) +
       (webSearchContext.searched ? 1 : 0) +
@@ -6089,6 +6208,9 @@ async function doSendMessageToTomorrow(
             : []),
           ...(electronicsPrefix
             ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: electronicsPrefix }]
+            : []),
+          ...(mcuPrefix
+            ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: mcuPrefix }]
             : []),
           ...(pyodidePrefix ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: pyodidePrefix }] : []),
           ...(quantPrefix ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: quantPrefix }] : []),
@@ -6386,6 +6508,9 @@ async function doSendMessageToTomorrow(
           if (resolvedElectronicsResult) {
             parsed.electronicsResult = resolvedElectronicsResult;
           }
+          if (resolvedMcuResult) {
+            parsed.mcuSchematicResult = resolvedMcuResult;
+          }
           if (isEmotionalChitChatTurn) {
             parsed.sources = [];
           } else if (webSearchContext.searched) {
@@ -6527,6 +6652,9 @@ async function doSendMessageToTomorrow(
           if (resolvedElectronicsResult) {
             parsed.electronicsResult = resolvedElectronicsResult;
           }
+          if (resolvedMcuResult) {
+            parsed.mcuSchematicResult = resolvedMcuResult;
+          }
           if (isEmotionalChitChatTurn) {
             parsed.sources = [];
           } else if (webSearchContext.searched) {
@@ -6624,6 +6752,9 @@ async function doSendMessageToTomorrow(
     }
     if (resolvedElectronicsResult) {
       fallbackRes.electronicsResult = resolvedElectronicsResult;
+    }
+    if (resolvedMcuResult) {
+      fallbackRes.mcuSchematicResult = resolvedMcuResult;
     }
     if (bioWebSources.length > 0 && (!fallbackRes.sources || fallbackRes.sources.length === 0)) {
       fallbackRes.sources = bioWebSources;

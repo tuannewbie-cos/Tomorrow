@@ -98,7 +98,7 @@ export function isExplicitElectronicsCommand(text: string): boolean {
 }
 
 const OTHER_EXPLICIT_COMMAND_PATTERN =
-  /^\s*\/(?:py|sympy|solve|unit|physics|phys|mech|plot|graph|balance|canbang|pubchem|chem|ptable|element|mol|molecule|smiles|pubmed|ncbi|gene|bio|dna|rna|briefing|chart|budget|redteam)\b/i;
+  /^\s*\/(?:py|sympy|solve|unit|physics|phys|mech|plot|graph|balance|canbang|pubchem|chem|ptable|element|mol|molecule|smiles|pubmed|ncbi|gene|bio|dna|rna|briefing|chart|budget|redteam|pinout|wire|wiring|noiday|schematic|block)\b/i;
 
 const FINANCE_OR_OTHER_STEM_PATTERN =
   /(?:\b(?:co phieu|chung khoan|vn-?index|vnindex|gia\s+fpt|gia\s+vang|sjc|bitcoin|btc|eth|crypto|tien dien|hoa don dien|lai suat|dau tu|mua\s+co\s+phieu|chi\s+\d+\s*k|tiet kiem|ngan sach|bctc|pe|pb|roe|dcf|npv|irr|pubmed|pmid|ncbi|hardy[\s-]*weinberg|bang tuan hoan|pubchem|smiles|can bang phuong trinh|khoi luong mol|tinh\s+ph\b|nem xien|suvat|con lac|mat phang nghieng)\b|\b[atgc]{8,}\b)/i;

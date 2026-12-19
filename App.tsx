@@ -81,6 +81,7 @@ import {
 } from './components/PeriodicMoleculeModal';
 import { BiologyLabModal } from './components/BiologyLabModal';
 import { ElectronicsLabModal } from './components/ElectronicsLabModal';
+import { McuLabModal } from './components/McuLabModal';
 import type { PhysicsPlotSpec } from './services/physicsPlotterService';
 import type { MoleculeViewCompactMeta } from './services/moleculeViewRouter';
 import type { PiiPrivacySettings } from './services/piiMaskerService';
@@ -961,6 +962,7 @@ export default function App() {
   const [isPeriodicMoleculeOpen, setIsPeriodicMoleculeOpen] = useState<boolean>(false);
   const [isBiologyLabOpen, setIsBiologyLabOpen] = useState<boolean>(false);
   const [isElectronicsLabOpen, setIsElectronicsLabOpen] = useState<boolean>(false);
+  const [isMcuLabOpen, setIsMcuLabOpen] = useState<boolean>(false);
   const [periodicModalTab, setPeriodicModalTab] = useState<PeriodicModalTab>('ptable');
   const [periodicModalSeed, setPeriodicModalSeed] = useState<
     MoleculeViewCompactMeta['moleculeSeed'] | undefined
@@ -2396,6 +2398,7 @@ export default function App() {
           moleculeViewMeta: index === 0 ? aiResponse.moleculeViewMeta : undefined,
           bioRagMeta: index === 0 ? aiResponse.bioRagMeta : undefined,
           electronicsResult: index === 0 ? aiResponse.electronicsResult : undefined,
+          mcuSchematicResult: index === 0 ? aiResponse.mcuSchematicResult : undefined,
           factVerification: isLastReply ? aiResponse.factVerification : undefined,
           piiShield: isLastReply ? aiResponse.piiShield : undefined,
         };
@@ -3374,7 +3377,7 @@ export default function App() {
               <Text style={[styles.headerTitle, { color: themeMode === 'dark' ? '#FFFFFF' : '#09090B' }]}>Tomorrow</Text>
               <View style={[styles.liveBadge, { backgroundColor: theme.liveBadgeBg }]}>
                 <Dot size={18} color={theme.liveBadgeText} />
-                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.34</Text>
+                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.35</Text>
               </View>
             </View>
           </View>
@@ -3721,6 +3724,7 @@ export default function App() {
           }}
           onOpenBiologyLab={() => setIsBiologyLabOpen(true)}
           onOpenElectronicsLab={() => setIsElectronicsLabOpen(true)}
+          onOpenMcuLab={() => setIsMcuLabOpen(true)}
           onTriggerFactCheck={() => {
             setIsCommandPaletteOpen(false);
             const targetId = activePaneIdRef.current || panesRef.current[0]?.id || 'pane-1';
@@ -4050,6 +4054,23 @@ export default function App() {
         <ElectronicsLabModal
           visible={isElectronicsLabOpen}
           onClose={() => setIsElectronicsLabOpen(false)}
+          theme={theme}
+          themeMode={themeMode}
+          onSendToChat={(promptText) => {
+            handleSendMessageInPane(
+              activePaneIdRef.current,
+              promptText,
+              undefined,
+              undefined,
+              false
+            );
+          }}
+        />
+
+        {/* Modal Kho Pinout MCU & Sơ đồ Nối dây SVG/Mermaid (Ngày 39) */}
+        <McuLabModal
+          visible={isMcuLabOpen}
+          onClose={() => setIsMcuLabOpen(false)}
           theme={theme}
           themeMode={themeMode}
           onSendToChat={(promptText) => {

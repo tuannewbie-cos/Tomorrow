@@ -44,6 +44,7 @@ import {
   Atom,
   Dna,
   Zap,
+  Cpu,
 } from 'lucide-react-native';
 import { ChatSession, UserMemoryProfile } from '../types/chat';
 import { ThemeColors, ThemeMode } from '../constants/theme';
@@ -96,6 +97,7 @@ export interface CommandPaletteProps {
   onOpenPeriodicMolecule?: () => void;
   onOpenBiologyLab?: () => void;
   onOpenElectronicsLab?: () => void;
+  onOpenMcuLab?: () => void;
   isSplitPanes?: boolean;
   theme: ThemeColors;
   themeMode: ThemeMode;
@@ -145,6 +147,7 @@ export interface PaletteItem {
     | 'periodic_molecule'
     | 'biology_lab'
     | 'electronics_lab'
+    | 'mcu_lab'
     | 'recall_turn';
   sessionId?: string;
   notebookId?: string;
@@ -243,6 +246,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onOpenPeriodicMolecule,
   onOpenBiologyLab,
   onOpenElectronicsLab,
+  onOpenMcuLab,
   isSplitPanes = false,
   theme,
   themeMode,
@@ -706,8 +710,21 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           onOpenElectronicsLab?.();
         },
       },
+      {
+        id: 'act-mcu-lab',
+        type: 'action',
+        title: '🔌 Kho Pinout MCU & Sơ đồ Nối dây (Uno • ESP32 • STM32 • Mermaid)',
+        subtitle: 'Tra cứu chân 5 bo mạch, ghép nối 8 cảm biến kèm cảnh báo 3.3V/5V & xuất SVG/Mermaid (0-token)',
+        badge: 'MCU Lab',
+        iconType: 'mcu_lab',
+        group: 'stem_lab',
+        action: () => {
+          onClose();
+          onOpenMcuLab?.();
+        },
+      },
     ],
-    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onOpenKnowledgeGraph, onOpenRedTeam, onOpenPrivacyCache, onOpenPhase2Audit, onOpenPyodideLab, onOpenMathLatexStudio, onOpenPhysicsLab, onOpenPhysicsPlotStudio, onOpenChemistryLab, onOpenPeriodicMolecule, onOpenBiologyLab, onOpenElectronicsLab, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
+    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onOpenKnowledgeGraph, onOpenRedTeam, onOpenPrivacyCache, onOpenPhase2Audit, onOpenPyodideLab, onOpenMathLatexStudio, onOpenPhysicsLab, onOpenPhysicsPlotStudio, onOpenChemistryLab, onOpenPeriodicMolecule, onOpenBiologyLab, onOpenElectronicsLab, onOpenMcuLab, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
   );
 
   // Nhóm Các Phiên Gần Đây (hiển thị khi chưa tìm kiếm)
@@ -1230,6 +1247,43 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       }
     }
 
+    if (
+      'pinout'.includes(q) ||
+      'mcu'.includes(q) ||
+      'vi dieu khien'.includes(q) ||
+      'vi điều khiển'.includes(q) ||
+      'arduino'.includes(q) ||
+      'uno'.includes(q) ||
+      'nano'.includes(q) ||
+      'esp32'.includes(q) ||
+      'esp8266'.includes(q) ||
+      'nodemcu'.includes(q) ||
+      'stm32'.includes(q) ||
+      'blue pill'.includes(q) ||
+      'so do'.includes(q) ||
+      'sơ đồ'.includes(q) ||
+      'noi day'.includes(q) ||
+      'nối dây'.includes(q) ||
+      'wiring'.includes(q) ||
+      'schematic'.includes(q) ||
+      'mermaid'.includes(q) ||
+      'cam bien'.includes(q) ||
+      'cảm biến'.includes(q) ||
+      'oled'.includes(q) ||
+      'dht'.includes(q) ||
+      'hcsr04'.includes(q) ||
+      'mpu6050'.includes(q) ||
+      'rc522'.includes(q) ||
+      'l298n'.includes(q) ||
+      'servo'.includes(q) ||
+      'stem'.includes(q)
+    ) {
+      const mcuAction = quickActions.find((a) => a.id === 'act-mcu-lab');
+      if (mcuAction && !matchedActions.includes(mcuAction)) {
+        matchedActions.push(mcuAction);
+      }
+    }
+
     const matchedSessions: PaletteItem[] = [];
 
     for (const sess of sessions) {
@@ -1449,6 +1503,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         return <Dna size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'electronics_lab':
         return <Zap size={16} color={isSelected ? activeColor : theme.textPrimary} />;
+      case 'mcu_lab':
+        return <Cpu size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'recall_turn':
         return <Clock size={15} color={isSelected ? activeColor : theme.textSecondary} />;
       case 'session':

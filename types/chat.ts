@@ -18,6 +18,7 @@ import type { ChemistryMessageMeta } from '../services/chemistryEngineService';
 import type { MoleculeViewCompactMeta } from '../services/moleculeViewRouter';
 import type { BioRagCompactMeta } from '../services/biologyRouter';
 import type { ElectronicsCalcResult } from '../services/electronicsCalculatorService';
+import type { McuSchematicResult } from '../services/mcuPinoutService';
 
 export interface EmotionData {
   emoji: string;
@@ -95,6 +96,7 @@ export interface ChatMessage {
   moleculeViewMeta?: MoleculeViewCompactMeta;
   bioRagMeta?: BioRagCompactMeta;
   electronicsResult?: ElectronicsCalcResult;
+  mcuSchematicResult?: McuSchematicResult;
 }
 
 export interface StudySubject {

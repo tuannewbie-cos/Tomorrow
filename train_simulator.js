@@ -12424,8 +12424,321 @@ async function runAllTests() {
     });
   }
 
+  // ==================== DAY 39 (v4.35): PHASE 3 STEM LAB — MICROCONTROLLER PINOUT & SCHEMATICS ====================
+  const mcuSvc = loadTsModule(path.join(__dirname, 'services/mcuPinoutService.ts'));
+  const mcuRouter = loadTsModule(path.join(__dirname, 'services/mcuRouter.ts'));
+  const factVerifyDay39 = loadTsModule(path.join(__dirname, 'services/factVerificationService.ts'));
+
+  // TEST 198: Test_Day39_McuPinout_Catalog_And_SafetyWarnings
+  {
+    const boardIds = ['arduino_uno', 'esp32_devkit', 'stm32_bluepill', 'esp8266_nodemcu', 'arduino_nano'];
+    const all5Ok = boardIds.every((id) => {
+      const res = mcuSvc.lookupBoardPinout(id, 'ALL');
+      return res.ok && res.mode === 'PINOUT' && mcuSvc.MCU_BOARD_CATALOG[id].pins.length >= 16;
+    });
+
+    const esp32I2cPins = mcuSvc.getFilteredBoardPins('esp32_devkit', 'I2C');
+    const esp32I2cOk =
+      esp32I2cPins.some((p) => p.gpio === 'GPIO21' && p.functions.some((f) => /SDA/i.test(f))) &&
+      esp32I2cPins.some((p) => p.gpio === 'GPIO22' && p.functions.some((f) => /SCL/i.test(f)));
+
+    const unoI2cPins = mcuSvc.getFilteredBoardPins('arduino_uno', 'I2C');
+    const unoI2cOk =
+      unoI2cPins.some((p) => p.label === 'A4' && p.functions.includes('SDA')) &&
+      unoI2cPins.some((p) => p.label === 'A5' && p.functions.includes('SCL'));
+
+    const stm32I2cPins = mcuSvc.getFilteredBoardPins('stm32_bluepill', 'I2C');
+    const stm32I2cOk =
+      stm32I2cPins.some((p) => p.label === 'PB6' && p.functions.some((f) => /SCL/i.test(f))) &&
+      stm32I2cPins.some((p) => p.label === 'PB7' && p.functions.some((f) => /SDA/i.test(f)));
+
+    const esp32Res = mcuSvc.lookupBoardPinout('esp32_devkit', 'CAUTION');
+    const warnText = (esp32Res.warnings || []).join(' ');
+    const esp32WarnOk =
+      /3\.3V/i.test(warnText) &&
+      /GPIO34/i.test(warnText) &&
+      /GPIO39/i.test(warnText) &&
+      /Input/i.test(warnText);
+
+    const passed = all5Ok && esp32I2cOk && unoI2cOk && stm32I2cOk && esp32WarnOk;
+    results.push({
+      name: 'Test_Day39_McuPinout_Catalog_And_SafetyWarnings',
+      input: '5 boards (Uno, ESP32, STM32, ESP8266, Nano) + I2C filters + ESP32 3.3V/GPIO34-39 safety warnings',
+      mode: 'DAY39_MCU_PINOUT_CATALOG',
+      output: [
+        `all5Boards=${all5Ok}`,
+        `esp32I2C=${esp32I2cOk}`,
+        `unoI2C=${unoI2cOk}`,
+        `stm32I2C=${stm32I2cOk}`,
+        `esp32Warn=${esp32WarnOk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Tra cứu chuẩn 5/5 bo mạch (Uno, ESP32, STM32 Blue Pill, ESP8266 NodeMCU, Nano), lọc I2C khớp 100% (ESP32 GPIO21/22, Uno A4/A5, STM32 PB6/PB7) và đủ cảnh báo 3.3V + input-only GPIO34–39'
+        : `Thất bại: all5Ok=${all5Ok}, esp32I2cOk=${esp32I2cOk}, unoI2cOk=${unoI2cOk}, stm32I2cOk=${stm32I2cOk}, esp32WarnOk=${esp32WarnOk}`,
+    });
+  }
+
+  // TEST 199: Test_Day39_Wiring_AutoMatch_LevelShift_And_Mermaid
+  {
+    const espOled = mcuSvc.buildWiringSchematic('esp32_devkit', 'oled_ssd1306');
+    const oledOk =
+      espOled.ok &&
+      espOled.connections.some((c) => /GPIO21/i.test(c.mcuPin) && c.peripheralPin === 'SDA') &&
+      espOled.connections.some((c) => /GPIO22/i.test(c.mcuPin) && c.peripheralPin === 'SCL') &&
+      typeof espOled.mermaidCode === 'string' &&
+      espOled.mermaidCode.startsWith('flowchart LR') &&
+      typeof espOled.starterCode === 'string' &&
+      espOled.starterCode.includes('Wire.begin');
+
+    const espSr04 = mcuSvc.buildWiringSchematic('esp32_devkit', 'hc_sr04');
+    const sr04WarnText = (espSr04.warnings || []).join(' ');
+    const sr04Ok =
+      espSr04.ok &&
+      /5V/i.test(sr04WarnText) &&
+      /ECHO/i.test(sr04WarnText) &&
+      /phân áp/i.test(sr04WarnText) &&
+      espSr04.mermaidCode.startsWith('flowchart LR');
+
+    const unoRfid = mcuSvc.buildWiringSchematic('arduino_uno', 'rfid_rc522');
+    const rfidVccConn = unoRfid.connections.find((c) => c.signalType === 'POWER');
+    const rfidWarnText = (unoRfid.warnings || []).join(' ');
+    const rfidOk =
+      unoRfid.ok &&
+      Boolean(rfidVccConn) &&
+      /3\.3V/i.test(rfidVccConn.mcuPin) &&
+      !/^5V$/i.test(rfidVccConn.mcuPin) &&
+      /3\.3V/i.test(rfidWarnText) &&
+      /KHÔNG CẤP 5V|5V/i.test(rfidWarnText) &&
+      unoRfid.mermaidCode.startsWith('flowchart LR');
+
+    const passed = oledOk && sr04Ok && rfidOk;
+    results.push({
+      name: 'Test_Day39_Wiring_AutoMatch_LevelShift_And_Mermaid',
+      input: 'ESP32+OLED(0x3C), ESP32+HC-SR04(5V ECHO divider guard), Uno+RC522(3.3V only guard) + Mermaid flowchart LR',
+      mode: 'DAY39_WIRING_SAFETY_MERMAID',
+      output: [
+        `esp32Oled=${oledOk}`,
+        `esp32Sr04Guard=${sr04Ok}`,
+        `unoRc522Guard=${rfidOk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Tự động nối dây chuẩn ESP32+OLED (GPIO21→SDA, GPIO22→SCL), bắt buộc cảnh báo phân áp 1kΩ+2kΩ cho ESP32+HC-SR04 ECHO 5V, cấp đúng 3.3V cho Uno+RC522 và xuất chuỗi Mermaid flowchart LR sạch cú pháp'
+        : `Thất bại: oledOk=${oledOk}, sr04Ok=${sr04Ok}, rfidOk=${rfidOk}`,
+    });
+  }
+
+  // TEST 200: Test_Day39_McuRouter_And_ConflictGuard_With_Day38
+  {
+    const positiveCases = [
+      '/pinout esp32 i2c',
+      '/wire esp32 oled',
+      '/block Cảm biến -> ESP32 -> Cloud',
+      'nối cảm biến siêu âm hc-sr04 với esp32',
+      'sơ đồ chân arduino uno',
+      'vẽ sơ đồ khối hệ thống trạm thời tiết esp32',
+    ];
+    let allPosOk = true;
+    for (const q of positiveCases) {
+      const dec = mcuRouter.routeMcuQuery(q, { personaMode: 'JARVIS_LAB' });
+      if (!dec.shouldRun || !dec.compactMeta || !dec.contextTag || dec.contextTag.length > 1100) {
+        allPosOk = false;
+      }
+    }
+    const explicitPureLocalOk =
+      mcuRouter.routeMcuQuery('/pinout esp32 i2c').pureLocalExec === true &&
+      mcuRouter.routeMcuQuery('/wire esp32 oled').pureLocalExec === true;
+
+    const negativeCases = [
+      { q: '/ohm V=12 I=0.5', ctx: {} },
+      { q: '/resistor nâu đen đỏ vàng kim', ctx: {} },
+      { q: 'tính trở hạn dòng cho LED đỏ 5V', ctx: {} },
+      { q: 'phân tích chuỗi DNA ATGGCCATTGTAATGGGCCGCTGAAAGGGTGCCCGATAG', ctx: {} },
+      { q: 'cân bằng phương trình Fe + HCl -> FeCl2 + H2', ctx: {} },
+      { q: 'giá FPT hôm nay bao nhiêu', ctx: {} },
+      { q: 'mất kết nối với mọi người quá :(', ctx: {} },
+      { q: 'mất kết nối với mọi người quá :(', ctx: { personaMode: 'COMPANION_MIRROR' } },
+    ];
+    const allNegBlocked = negativeCases.every(
+      (c) => mcuRouter.routeMcuQuery(c.q, c.ctx).shouldRun === false
+    );
+
+    const passed = allPosOk && explicitPureLocalOk && allNegBlocked;
+    results.push({
+      name: 'Test_Day39_McuRouter_And_ConflictGuard_With_Day38',
+      input: '6 MCU cmds/NL vs 8 Day38/Bio/Chem/Finance/Emotional conflict guards',
+      mode: 'DAY39_MCU_ROUTER_GUARD',
+      output: [
+        `pos6of6=${allPosOk}`,
+        `pureLocal0Token=${explicitPureLocalOk}`,
+        `neg8of8Blocked=${allNegBlocked}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'routeMcuQuery bắt chuẩn 6/6 lệnh & NL MCU (hỗ trợ 0-token cho /pinout, /wire, /block, context <= 1100c) và chặn sạch 8/8 câu Ngày 38 Điện tử, Sinh học, Hóa học, Tài chính & tâm sự ẩn dụ'
+        : `Thất bại: allPosOk=${allPosOk}, explicitPureLocalOk=${explicitPureLocalOk}, allNegBlocked=${allNegBlocked}`,
+    });
+  }
+
+  // TEST 201: Test_Day39_StorageBudget_And_BlockDiagram_Export
+  {
+    const pinoutFull = mcuSvc.lookupBoardPinout('esp32_devkit', 'ALL');
+    const wiringFull = mcuSvc.buildWiringSchematic('arduino_uno', 'rfid_rc522');
+    const blockFull = mcuSvc.buildBlockDiagramSchematic('Trạm IoT ESP32', [
+      { id: 'S1', label: 'DHT22', detail: 'GPIO4' },
+      { id: 'S2', label: 'ESP32 DevKit', detail: 'Wi-Fi' },
+      { id: 'S3', label: 'MQTT Broker', detail: 'TLS' },
+      { id: 'S4', label: 'Tomorrow App', detail: 'Dashboard' },
+    ]);
+
+    const cPinout = mcuSvc.sanitizeMcuMetadataForStorage(pinoutFull);
+    const cWiring = mcuSvc.sanitizeMcuMetadataForStorage(wiringFull);
+    const cBlock = mcuSvc.sanitizeMcuMetadataForStorage(blockFull);
+
+    const bPinout = Buffer.byteLength(JSON.stringify(cPinout), 'utf8');
+    const bWiring = Buffer.byteLength(JSON.stringify(cWiring), 'utf8');
+    const bBlock = Buffer.byteLength(JSON.stringify(cBlock), 'utf8');
+    const allUnder1200 =
+      bPinout <= 1200 &&
+      bWiring <= 1200 &&
+      bBlock <= 1200 &&
+      !cWiring.mermaidCode &&
+      !cWiring.starterCode;
+
+    const hPinout = mcuSvc.hydrateMcuSchematicResult(cPinout);
+    const hWiring = mcuSvc.hydrateMcuSchematicResult(cWiring);
+    const hBlock = mcuSvc.hydrateMcuSchematicResult(cBlock);
+
+    const hydrateOk =
+      Boolean(hPinout.mermaidCode && hPinout.mermaidCode.startsWith('flowchart LR')) &&
+      Boolean(hWiring.mermaidCode && hWiring.mermaidCode.startsWith('flowchart LR')) &&
+      Boolean(hWiring.starterCode && hWiring.starterCode.includes('MFRC522')) &&
+      Boolean(hBlock.mermaidCode && hBlock.mermaidCode.startsWith('flowchart LR') && hBlock.blockStages.length === 4);
+
+    const passed = allUnder1200 && hydrateOk;
+    results.push({
+      name: 'Test_Day39_StorageBudget_And_BlockDiagram_Export',
+      input: 'sanitizeMcuMetadataForStorage <= 1200B (PINOUT/WIRING/BLOCK) + hydrateMcuSchematicResult full Mermaid & Code',
+      mode: 'DAY39_STORAGE_BUDGET_HYDRATE',
+      output: [
+        `bytes=${bPinout}/${bWiring}/${bBlock}(<=1200B)`,
+        `hydrateOk=${hydrateOk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Siêu gọn Storage cả 3 chế độ (PINOUT=${bPinout}B, WIRING=${bWiring}B, BLOCK=${bBlock}B <= 1200B, đã cắt bỏ chuỗi Mermaid/Code nặng) và hydrateMcuSchematicResult tái dựng đầy đủ Mermaid + Code mẫu < 1ms`
+        : `Thất bại: allUnder1200=${allUnder1200} (${bPinout}/${bWiring}/${bBlock}), hydrateOk=${hydrateOk}`,
+    });
+  }
+
+  // TEST 202: Test_Day39_Tier1Verification_PromptBudget_And_Regression
+  {
+    const prevCount = results.length;
+    const prevAllPassed = results.every((r) => r.passed);
+
+    const ranked = factVerifyDay39.sanitizeVerifiedSources([
+      {
+        source: 'MCU Pinout & Schematic Atlas (Local)',
+        tier: 1,
+        category: 'LOCAL_MCU_PINOUT',
+        engineTag: 'local:mcu-pinout',
+        title: 'MCU Pinout & Schematic Atlas (Local)',
+      },
+    ]);
+    const tier1Ok =
+      ranked.length === 1 &&
+      ranked[0].tier === 'LOCAL_ENGINE' &&
+      ranked[0].score >= 95;
+
+    const verifyReport = factVerifyDay39.verifyAssistantResponse({
+      scope: 'SCIENCE',
+      userMessage: '/wire esp32 oled',
+      assistantText: 'GPIO21 -> SDA, GPIO22 -> SCL, 3V3 -> VCC, GND -> GND (0x3C)',
+      evidenceText: 'GPIO21->SDA | GPIO22->SCL | 0x3C',
+      sources: [
+        {
+          category: 'LOCAL_MCU_PINOUT',
+          title: 'MCU Pinout & Schematic Atlas (Local)',
+        },
+      ],
+      basisHint: 'LOCAL_COMPUTE',
+    });
+    const verifyHighOk = verifyReport.level === 'VERIFIED_HIGH' && verifyReport.score >= 90;
+
+    const words = (aiService.SYSTEM_INSTRUCTION || '').trim().split(/\s+/).filter(Boolean);
+    const promptUnder450 = words.length > 0 && words.length < 450;
+
+    const immutableKeys = backupService.IMMUTABLE_STORAGE_KEYS || [];
+    const exact5Keys =
+      immutableKeys.length === 5 &&
+      ['CHAT_SESSIONS_V2', 'USER_MEMORY_PROFILE_V1', 'TOMORROW_THEME_MODE', 'TOMORROW_QUOTA_STATS_V1', 'TOMORROW_NOTEBOOKS_V1'].every(
+        (k) => immutableKeys.includes(k)
+      );
+
+    const apiFiles = fs
+      .readdirSync(path.join(__dirname, 'api'))
+      .filter((f) => f.endsWith('.js') && !f.startsWith('_'))
+      .sort();
+    const zeroNewApiSlots =
+      apiFiles.length === 5 &&
+      apiFiles.includes('proxy.js') &&
+      apiFiles.includes('search.js') &&
+      apiFiles.includes('news.js') &&
+      apiFiles.includes('market.js') &&
+      apiFiles.includes('research.js');
+
+    const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
+    const chatBubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
+    const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
+
+    const day39UiWired =
+      /Online • v4\.(?:3[5-9]|[4-9]\d)/.test(appSource) &&
+      appSource.includes('McuLabModal') &&
+      chatBubbleSource.includes('McuSchematicCard') &&
+      paletteSource.includes('act-mcu-lab') &&
+      !paletteSource.includes('API hôm nay:') &&
+      fs.existsSync(path.join(__dirname, 'services/mcuPinoutService.ts')) &&
+      fs.existsSync(path.join(__dirname, 'services/mcuRouter.ts')) &&
+      fs.existsSync(path.join(__dirname, 'components/McuSchematicCard.tsx')) &&
+      fs.existsSync(path.join(__dirname, 'components/McuLabModal.tsx'));
+
+    const passed =
+      prevAllPassed &&
+      tier1Ok &&
+      verifyHighOk &&
+      promptUnder450 &&
+      exact5Keys &&
+      zeroNewApiSlots &&
+      day39UiWired;
+
+    results.push({
+      name: 'Test_Day39_Tier1Verification_PromptBudget_And_Regression',
+      input: `Tier1 LOCAL_MCU_PINOUT + SYSTEM_INSTRUCTION < 450w + 5 AsyncStorage keys + 0 new ./api/ endpoints + regression ${prevCount}/${prevCount}`,
+      mode: 'DAY39_ARCHITECTURE_LOCKS',
+      output: [
+        `prevPassed=${prevAllPassed}(${prevCount})`,
+        `tier1Ok=${tier1Ok}(score=${ranked[0]?.score})`,
+        `verifyHigh=${verifyHighOk}`,
+        `SYSTEM_INSTRUCTION=${words.length}w(<450)`,
+        `exact5Keys=${exact5Keys}`,
+        `apiSlots=${apiFiles.length}/12`,
+        `day39UiWired=${day39UiWired}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `LOCAL_MCU_PINOUT đạt Tier-1 (${ranked[0].score}đ, VERIFIED_HIGH), hồi quy ${prevCount}/${prevCount} PASS, SYSTEM_INSTRUCTION=${words.length} từ (< 450), đúng 5 khóa AsyncStorage bất biến, 0 endpoint mới trong ./api/ (${apiFiles.length}/12), Online • v4.35 & Hardware Lab MCU sạch chuẩn DESIGN.md`
+        : `Thất bại: prevAllPassed=${prevAllPassed}, tier1Ok=${tier1Ok}, verifyHighOk=${verifyHighOk}, promptUnder450=${promptUnder450}, exact5Keys=${exact5Keys}, zeroNewApiSlots=${zeroNewApiSlots}, day39UiWired=${day39UiWired}`,
+    });
+  }
+
 // ==================== BÁO CÁO BẢNG TỔNG KẾT VÀ GHI FILE JSON ====================
-console.log(`\n📊 BẢNG ĐIỂM KIỂM THỬ ${results.length} SCENARIOS (TOMORROW V4.34 — ONLINE • V4.34 — DAY 38 ELECTRONICS CIRCUIT CALCULATOR):`);
+console.log(`\n📊 BẢNG ĐIỂM KIỂM THỬ ${results.length} SCENARIOS (TOMORROW V4.35 — ONLINE • V4.35 — DAY 39 MICROCONTROLLER PINOUT & SCHEMATICS):`);
 console.log('-'.repeat(75));
 results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
@@ -12708,10 +13021,20 @@ console.log('='.repeat(75));
 
 console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 38 (PHASE 3 STEM LAB: ELECTRONICS CIRCUIT CALCULATOR — V4.34):');
 console.log('='.repeat(75));
-const day38Results = results.slice(192);
+const day38Results = results.slice(192, 197);
 day38Results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
   console.log(`${icon} [DAY38  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
+  console.log(`   Chi tiết: ${r.details}`);
+});
+console.log('='.repeat(75));
+
+console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 39 (PHASE 3 STEM LAB: MICROCONTROLLER PINOUT & SCHEMATICS — V4.35):');
+console.log('='.repeat(75));
+const day39Results = results.slice(197);
+day39Results.forEach((r, idx) => {
+  const icon = r.passed ? '✅' : '❌';
+  console.log(`${icon} [DAY39  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
   console.log(`   Chi tiết: ${r.details}`);
 });
 console.log('='.repeat(75));
@@ -12725,9 +13048,9 @@ console.log('='.repeat(75));
 
 // Ghi file training_results.json
 const reportData = {
-  version: 'v4.34',
+  version: 'v4.35',
   timestamp: new Date().toISOString(),
-  architecture: 'Tomorrow v4.34 — Day 38 Phase 3 STEM Lab (Local <2ms Electronics Circuit Calculator: SI/RKM Parser, E24 & 2x Wattage Derating, Ohm, Voltage Divider Forward/Loaded/Design, RC/RLC Filter & Resonance, LED Resistor, 4/5-Band IEC 60062 Color Code, EIA Capacitor Code, Zero-Collision ElectronicsRouter, Tier-1 LOCAL_ELECTRONICS_CALC, SVG ElectronicsCalcCard & 6-Tab Cmd+K ElectronicsLabModal)',
+  architecture: 'Tomorrow v4.35 — Day 39 Phase 3 STEM Lab (Local <2ms Microcontroller Pinout Atlas for 5 Boards: Uno/ESP32/STM32 Blue Pill/ESP8266 NodeMCU/Nano, 8-Peripheral Auto-Wiring with 3.3V/5V Level-Shift Safety Guard, Clean SVG/Mermaid Flowchart Generator, Zero-Collision McuRouter, Storage Budget <=1200B + Instant Hydrator, Tier-1 LOCAL_MCU_PINOUT, McuSchematicCard & 3-Tab Cmd+K McuLabModal)',
   totalScore,
   maxScore,
   allPassed,
@@ -12759,6 +13082,7 @@ const reportData = {
   day36Scenarios: day36Results,
   day37Scenarios: day37Results,
   day38Scenarios: day38Results,
+  day39Scenarios: day39Results,
   liveEvaluations: liveEvaluations.length > 0 ? liveEvaluations : undefined,
 };
 

@@ -27,6 +27,7 @@ import { ElementDetailCard } from './ElementDetailCard';
 import { BioEvidenceCard } from './BioEvidenceCard';
 import { BioDnaCard } from './BioDnaCard';
 import { ElectronicsCalcCard } from './ElectronicsCalcCard';
+import { McuSchematicCard } from './McuSchematicCard';
 import type { MorningBriefingPayload } from '../services/morningBriefingService';
 import type { ChartRange, MarketChartHudPayload } from '../services/technicalIndicatorService';
 import type { RedTeamMessageMeta } from '../services/redTeamStrategyService';
@@ -510,6 +511,16 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
         />
       ) : null}
 
+      {/* Thẻ Kho Pinout MCU & Sơ đồ Nối dây SVG/Mermaid (Ngày 39 — chỉ hiện khi có mcuSchematicResult) */}
+      {isAI && message.mcuSchematicResult ? (
+        <McuSchematicCard
+          result={message.mcuSchematicResult}
+          theme={theme}
+          compact={compact}
+          isDesktop={isDesktop}
+        />
+      ) : null}
+
       {/* Thanh thông báo ẩn danh PII siêu mảnh đơn sắc Ember (Ngày 29 — chỉ hiện khi lượt chat có ẩn danh PII) */}
       {message.piiShield && message.piiShield.totalMasked > 0 ? (
         <PiiShieldNotice
@@ -604,6 +615,7 @@ export const ChatBubble = React.memo(ChatBubbleBase, (prevProps, nextProps) => {
     prevProps.message.moleculeViewMeta === nextProps.message.moleculeViewMeta &&
     prevProps.message.bioRagMeta === nextProps.message.bioRagMeta &&
     prevProps.message.electronicsResult === nextProps.message.electronicsResult &&
+    prevProps.message.mcuSchematicResult === nextProps.message.mcuSchematicResult &&
     prevProps.forceExpandFactCheck === nextProps.forceExpandFactCheck &&
     prevProps.isRefreshingBriefing === nextProps.isRefreshingBriefing &&
     prevProps.isUpdatingChart === nextProps.isUpdatingChart &&

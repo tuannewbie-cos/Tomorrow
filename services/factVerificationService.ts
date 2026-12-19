@@ -208,6 +208,16 @@ const LOCAL_ENGINE_TAGS: Record<string, { title: string; domain: string; score: 
     domain: 'local:electronics-calculator',
     score: 98,
   },
+  'local:mcu-pinout': {
+    title: 'MCU Pinout & Schematic Atlas (Local)',
+    domain: 'local:mcu-pinout',
+    score: 98,
+  },
+  'local_mcu_pinout': {
+    title: 'MCU Pinout & Schematic Atlas (Local)',
+    domain: 'local:mcu-pinout',
+    score: 98,
+  },
 };
 
 const TIER_1_DOMAIN_SCORES: Record<string, number> = {
