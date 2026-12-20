@@ -45,6 +45,7 @@ import {
   Dna,
   Zap,
   Cpu,
+  Code2,
 } from 'lucide-react-native';
 import { ChatSession, UserMemoryProfile } from '../types/chat';
 import { ThemeColors, ThemeMode } from '../constants/theme';
@@ -98,6 +99,7 @@ export interface CommandPaletteProps {
   onOpenBiologyLab?: () => void;
   onOpenElectronicsLab?: () => void;
   onOpenMcuLab?: () => void;
+  onOpenLiveCodeSandbox?: () => void;
   isSplitPanes?: boolean;
   theme: ThemeColors;
   themeMode: ThemeMode;
@@ -148,6 +150,7 @@ export interface PaletteItem {
     | 'biology_lab'
     | 'electronics_lab'
     | 'mcu_lab'
+    | 'live_code_sandbox'
     | 'recall_turn';
   sessionId?: string;
   notebookId?: string;
@@ -247,6 +250,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onOpenBiologyLab,
   onOpenElectronicsLab,
   onOpenMcuLab,
+  onOpenLiveCodeSandbox,
   isSplitPanes = false,
   theme,
   themeMode,
@@ -723,8 +727,21 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           onOpenMcuLab?.();
         },
       },
+      {
+        id: 'act-live-code-sandbox',
+        type: 'action',
+        title: '▶ Live Code Sandbox (Python / JS / HTML)',
+        subtitle: 'Chạy thử 0-token cục bộ: Python Pyodide WASM, JavaScript Sandbox & Web Preview HTML/CSS/JS cách ly CSP',
+        badge: 'Sandbox',
+        iconType: 'live_code_sandbox',
+        group: 'stem_lab',
+        action: () => {
+          onClose();
+          onOpenLiveCodeSandbox?.();
+        },
+      },
     ],
-    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onOpenKnowledgeGraph, onOpenRedTeam, onOpenPrivacyCache, onOpenPhase2Audit, onOpenPyodideLab, onOpenMathLatexStudio, onOpenPhysicsLab, onOpenPhysicsPlotStudio, onOpenChemistryLab, onOpenPeriodicMolecule, onOpenBiologyLab, onOpenElectronicsLab, onOpenMcuLab, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
+    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onOpenKnowledgeGraph, onOpenRedTeam, onOpenPrivacyCache, onOpenPhase2Audit, onOpenPyodideLab, onOpenMathLatexStudio, onOpenPhysicsLab, onOpenPhysicsPlotStudio, onOpenChemistryLab, onOpenPeriodicMolecule, onOpenBiologyLab, onOpenElectronicsLab, onOpenMcuLab, onOpenLiveCodeSandbox, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
   );
 
   // Nhóm Các Phiên Gần Đây (hiển thị khi chưa tìm kiếm)
@@ -1284,6 +1301,27 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       }
     }
 
+    if (
+      'code'.includes(q) ||
+      'sandbox'.includes(q) ||
+      'run'.includes(q) ||
+      'python'.includes(q) ||
+      'javascript'.includes(q) ||
+      q === 'js' ||
+      'html'.includes(q) ||
+      'css'.includes(q) ||
+      'svg'.includes(q) ||
+      'chay thu'.includes(q) ||
+      'chạy thử'.includes(q) ||
+      'live code'.includes(q) ||
+      'stem'.includes(q)
+    ) {
+      const sbAction = quickActions.find((a) => a.id === 'act-live-code-sandbox');
+      if (sbAction && !matchedActions.includes(sbAction)) {
+        matchedActions.push(sbAction);
+      }
+    }
+
     const matchedSessions: PaletteItem[] = [];
 
     for (const sess of sessions) {
@@ -1505,6 +1543,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         return <Zap size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'mcu_lab':
         return <Cpu size={16} color={isSelected ? activeColor : theme.textPrimary} />;
+      case 'live_code_sandbox':
+        return <Code2 size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'recall_turn':
         return <Clock size={15} color={isSelected ? activeColor : theme.textSecondary} />;
       case 'session':

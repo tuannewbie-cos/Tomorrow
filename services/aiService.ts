@@ -249,6 +249,12 @@ import {
   routeMcuQuery,
   type McuRouteDecision,
 } from './mcuRouter';
+import {
+  isExplicitLiveCodeCommand,
+  routeLiveCodeQuery,
+  executeLiveCodeRoute,
+  type LiveCodeExecutionOutput,
+} from './liveCodeRouter';
 
 export type Phase2ContextPriority =
   | 'CRITICAL_LOCAL_COMPUTE'
@@ -4568,6 +4574,7 @@ async function doSendMessageToTomorrow(
     const isExplicitBioCommand = isExplicitBiologyCommand(userText);
     const isExplicitElecCommand = isExplicitElectronicsCommand(userText);
     const isExplicitMcuCmd = isExplicitMcuCommand(userText);
+    const isExplicitLiveCodeCmd = isExplicitLiveCodeCommand(userText);
     if (
       !isExplicitStemCommand &&
       !isExplicitChemCommand &&
@@ -4575,6 +4582,7 @@ async function doSendMessageToTomorrow(
       !isExplicitBioCommand &&
       !isExplicitElecCommand &&
       !isExplicitMcuCmd &&
+      !isExplicitLiveCodeCmd &&
       !isEarlyFastPsychBypass &&
       !hasQuantContext &&
       !hasFinancialAnalysis &&
@@ -4639,6 +4647,7 @@ async function doSendMessageToTomorrow(
       !isExplicitBioCommand &&
       !isExplicitElecCommand &&
       !isExplicitMcuCmd &&
+      !isExplicitLiveCodeCmd &&
       !isEarlyFastPsychBypass &&
       !hasQuantContext &&
       !hasFinancialAnalysis &&
@@ -4680,6 +4689,7 @@ async function doSendMessageToTomorrow(
       !isExplicitBioCommand &&
       !isExplicitElecCommand &&
       !isExplicitMcuCmd &&
+      !isExplicitLiveCodeCmd &&
       !isEarlyFastPsychBypass &&
       !hasQuantContext &&
       !hasFinancialAnalysis &&
@@ -4796,6 +4806,7 @@ async function doSendMessageToTomorrow(
       !isExplicitBioCommand &&
       !isExplicitElecCommand &&
       !isExplicitMcuCmd &&
+      !isExplicitLiveCodeCmd &&
       !isEarlyFastPsychBypass &&
       !hasQuantContext &&
       !hasFinancialAnalysis &&
@@ -4883,6 +4894,7 @@ async function doSendMessageToTomorrow(
       !isExplicitBioCommand &&
       !isExplicitElecCommand &&
       !isExplicitMcuCmd &&
+      !isExplicitLiveCodeCmd &&
       !isEarlyFastPsychBypass &&
       !hasQuantContext &&
       !hasFinancialAnalysis &&
@@ -5041,6 +5053,7 @@ async function doSendMessageToTomorrow(
       !isExplicitMoleculeCommand &&
       !isExplicitBioCommand &&
       !isExplicitMcuCmd &&
+      !isExplicitLiveCodeCmd &&
       (!isEarlyFastPsychBypass || isExplicitElecCommand) &&
       !hasQuantContext &&
       !hasFinancialAnalysis &&
@@ -5127,6 +5140,7 @@ async function doSendMessageToTomorrow(
       !isExplicitMoleculeCommand &&
       !isExplicitBioCommand &&
       !isExplicitElecCommand &&
+      !isExplicitLiveCodeCmd &&
       (!isEarlyFastPsychBypass || isExplicitMcuCmd) &&
       !hasQuantContext &&
       !hasFinancialAnalysis &&
@@ -5196,6 +5210,54 @@ async function doSendMessageToTomorrow(
       }
     }
 
+    // 0E-SANDBOX. ĐỘNG CƠ LIVE CODE SANDBOX KÉP (/js, /run, /sandbox — Ngày 40 — v4.36, RAM-only, 0 AsyncStorage bloat)
+    let liveCodeOutput: LiveCodeExecutionOutput | null = null;
+    let liveSandboxContextTag = '';
+    let hasLiveSandboxContext = false;
+    if (
+      isExplicitLiveCodeCmd &&
+      !hasPhysicsContext &&
+      !hasPhysicsPlotContext &&
+      !hasChemistryContext &&
+      !hasMoleculeViewContext &&
+      !hasBioRagContext &&
+      !hasElectronicsContext &&
+      !hasMcuContext &&
+      !attachedPdf &&
+      !imageBase64
+    ) {
+      const liveDecision = routeLiveCodeQuery(userText, {
+        personaMode: 'JARVIS_LAB',
+        psychState: earlyLocalCheck?.psych?.psychState,
+        intentMode: earlyLocalCheck?.intentMode,
+        hasQuantMatch: hasQuantContext,
+        hasFinancialMatch: hasFinancialAnalysis,
+        hasBudgetMatch: hasBudgetContext,
+        hasRedTeamMatch: likelyRedTeamTurn,
+        hasPhysicsMatch: hasPhysicsContext,
+        hasPlotMatch: hasPhysicsPlotContext,
+        hasChemistryCalcMatch: hasChemistryContext,
+        hasMoleculeViewMatch: hasMoleculeViewContext,
+        hasBioMatch: hasBioRagContext,
+        hasElectronicsMatch: hasElectronicsContext,
+        hasMcuMatch: hasMcuContext,
+      });
+      if (liveDecision.shouldRun && !liveDecision.openModal) {
+        try {
+          onStatusTextChange?.('▶ Live Code Sandbox • Đang thực thi cục bộ...');
+          liveCodeOutput = await executeLiveCodeRoute(liveDecision);
+          if (liveCodeOutput?.contextTag) {
+            liveSandboxContextTag = liveCodeOutput.contextTag;
+            hasLiveSandboxContext = true;
+          }
+        } catch (sbErr: any) {
+          console.warn('[LiveCodeSandbox] Lỗi thực thi cục bộ:', sbErr?.message || sbErr);
+        } finally {
+          onStatusTextChange?.(undefined);
+        }
+      }
+    }
+
     // 0E-STEM. CẦU NỐI PHÒNG LAB STEM PYODIDE WASM (Ngày 31 — v4.27, nạp lười 0 MB RAM khi chưa dùng)
     let stemComputeOutput: StemComputeRunOutput | null = null;
     let hasPyodideContext = false;
@@ -5211,6 +5273,8 @@ async function doSendMessageToTomorrow(
       !hasBioRagContext &&
       !hasElectronicsContext &&
       !hasMcuContext &&
+      !hasLiveSandboxContext &&
+      !isExplicitLiveCodeCmd &&
       !isEarlyFastPsychBypass &&
       !hasQuantContext &&
       !hasFinancialAnalysis &&
@@ -5298,6 +5362,7 @@ async function doSendMessageToTomorrow(
       (hasBioRagContext && !forceWebSearch) ||
       (hasElectronicsContext && !forceWebSearch) ||
       (hasMcuContext && !forceWebSearch) ||
+      (hasLiveSandboxContext && !forceWebSearch) ||
       (hasPyodideContext && !forceWebSearch) ||
       (isDeepReaderTurn && !deepRoute.alsoNeedsExternalWeb && !forceWebSearch) ||
       (hasQuantContext && !forceWebSearch) ||
@@ -5514,6 +5579,11 @@ async function doSendMessageToTomorrow(
       directive.temperature = Math.min(directive.temperature ?? 0.3, 0.3);
       directive.intentMode = 'EXPERT_JARVIS';
       directive.domain = 'STEM_ELECTRONICS';
+    } else if (hasLiveSandboxContext) {
+      directive.dynamicMaxTokens = Math.max(directive.dynamicMaxTokens, 1600);
+      directive.temperature = Math.min(directive.temperature ?? 0.25, 0.25);
+      directive.intentMode = 'EXPERT_JARVIS';
+      directive.domain = 'CODE_CS';
     } else if (hasPyodideContext) {
       directive.dynamicMaxTokens = Math.max(directive.dynamicMaxTokens, 1800);
       directive.temperature = Math.min(directive.temperature ?? 0.25, 0.25);
@@ -5692,8 +5762,8 @@ async function doSendMessageToTomorrow(
           hasLiveMarketData: isLiveMarketData || Boolean(redTeamEvidence && redTeamEvidence.marketSnapshots.length > 0),
           hasPdfContext: isDeepReaderTurn,
           hasWebResearch: Boolean(webSearchContext.searched) || Boolean(redTeamEvidence && redTeamEvidence.sources.length > 0),
-          hasScienceContext: hasPyodideContext || hasPhysicsContext || hasPhysicsPlotContext || hasChemistryContext || hasMoleculeViewContext || hasBioRagContext || hasElectronicsContext || hasMcuContext,
-          hasLocalStemEngine: hasPyodideContext || hasPhysicsContext || hasPhysicsPlotContext || hasChemistryContext || hasMoleculeViewContext || hasElectronicsContext || hasMcuContext || Boolean(hasBioRagContext && (bioRouteMatch?.mode === 'dna' || bioRouteMatch?.mode === 'hardy_weinberg')),
+          hasScienceContext: hasPyodideContext || hasPhysicsContext || hasPhysicsPlotContext || hasChemistryContext || hasMoleculeViewContext || hasBioRagContext || hasElectronicsContext || hasMcuContext || hasLiveSandboxContext,
+          hasLocalStemEngine: hasPyodideContext || hasPhysicsContext || hasPhysicsPlotContext || hasChemistryContext || hasMoleculeViewContext || hasElectronicsContext || hasMcuContext || hasLiveSandboxContext || Boolean(hasBioRagContext && (bioRouteMatch?.mode === 'dna' || bioRouteMatch?.mode === 'hardy_weinberg')),
         });
 
     let scienceRefBundle: ScienceReferenceBundle = {
@@ -5714,6 +5784,7 @@ async function doSendMessageToTomorrow(
       !hasBioRagContext &&
       !hasElectronicsContext &&
       !hasMcuContext &&
+      !hasLiveSandboxContext &&
       !hasPyodideContext &&
       (!webSearchContext.searched || forceWebSearch);
 
@@ -5890,13 +5961,18 @@ async function doSendMessageToTomorrow(
       });
     }
 
+    if (hasLiveSandboxContext && liveSandboxContextTag && liveCodeOutput) {
+      verificationEvidenceParts.push(liveSandboxContextTag);
+      verificationRawSources.push(liveCodeOutput.evidenceSource);
+    }
+
     if (hasPyodideContext && stemComputeOutput) {
       verificationEvidenceParts.push(stemComputeOutput.contextTag);
       verificationRawSources.push(stemComputeOutput.evidenceSource);
     }
 
     const preBasisHint: VerificationBasis =
-      hasLocalFinanceEngine || hasPyodideContext || hasPhysicsContext || hasPhysicsPlotContext || hasChemistryContext || hasMoleculeViewContext || hasElectronicsContext || hasMcuContext || (hasBioRagContext && (bioRouteMatch?.mode === 'dna' || bioRouteMatch?.mode === 'hardy_weinberg'))
+      hasLocalFinanceEngine || hasPyodideContext || hasLiveSandboxContext || hasPhysicsContext || hasPhysicsPlotContext || hasChemistryContext || hasMoleculeViewContext || hasElectronicsContext || hasMcuContext || (hasBioRagContext && (bioRouteMatch?.mode === 'dna' || bioRouteMatch?.mode === 'hardy_weinberg'))
         ? resolvedChemistryMeta?.source === 'PUBCHEM_API'
           ? 'SCIENCE_REFERENCE'
           : 'LOCAL_COMPUTE'
@@ -5999,12 +6075,16 @@ async function doSendMessageToTomorrow(
       hasMcuContext && mcuContextTag
         ? `${mcuContextTag}\n[MCU_HARDWARE_RULE: Trả lời trọn vẹn trong ĐÚNG 1 bong bóng sạch sẽ (mảng "replies" có đúng 1 phần tử). Thẻ sơ đồ chân/nối dây SVG & Mermaid đã gắn sẵn bên dưới; giữ nguyên chính xác 100% mọi số chân GPIO/I2C/SPI/UART và cảnh báo mức điện áp logic 3.3V/5V từ [MCU_SCHEMATIC_RESULT], tuyệt đối không bịa số chân.]\n\n`
         : '';
+    const liveSandboxPrefix =
+      hasLiveSandboxContext && liveSandboxContextTag
+        ? `${liveSandboxContextTag}\n[LIVE_SANDBOX_RULE: Trả lời trọn vẹn trong ĐÚNG 1 bong bóng sạch sẽ (mảng "replies" có đúng 1 phần tử). Giữ nguyên chính xác 100% kết quả thực thi thật (stdout/returnValue/lỗi) trong [LIVE_SANDBOX_RESULT], giải thích ngắn gọn hoặc chỉ nguyên nhân lỗi nếu ok=false.]\n\n`
+        : '';
     const pyodidePrefix =
       hasPyodideContext && stemComputeOutput?.contextTag
         ? `${stemComputeOutput.contextTag}\n[PYODIDE_RULE: Trả lời trọn vẹn trong ĐÚNG 1 bong bóng sạch sẽ (mảng "replies" có đúng 1 phần tử). Trình bày lời giải từng bước mạch lạc khớp 100% với kết quả đã kiểm chứng trong [PYODIDE_STEM_RESULT].]\n\n`
         : '';
 
-    let finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${redTeamPrefix}${physicsPrefix}${physicsPlotPrefix}${chemistryPrefix}${moleculePrefix}${bioRagPrefix}${electronicsPrefix}${mcuPrefix}${pyodidePrefix}${briefingPrefix}${quantPrefix}${financialPrefix}${chartPrefix}${budgetPrefix}${sciencePrefix}${quotePrefix}${safeUserText}\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
+    let finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${redTeamPrefix}${physicsPrefix}${physicsPlotPrefix}${chemistryPrefix}${moleculePrefix}${bioRagPrefix}${electronicsPrefix}${mcuPrefix}${liveSandboxPrefix}${pyodidePrefix}${briefingPrefix}${quantPrefix}${financialPrefix}${chartPrefix}${budgetPrefix}${sciencePrefix}${quotePrefix}${safeUserText}\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
     if (isDeepReaderTurn && deepReaderSlice.formattedContext) {
       const extraWebBlock =
         webSearchContext.searched && webSearchContext.formattedContext
@@ -6181,6 +6261,7 @@ async function doSendMessageToTomorrow(
       (hasBioRagContext ? 1 : 0) +
       (hasElectronicsContext ? 1 : 0) +
       (hasMcuContext ? 1 : 0) +
+      (hasLiveSandboxContext ? 1 : 0) +
       (hasPyodideContext ? 1 : 0) +
       (isDeepReaderTurn ? 1 : 0) +
       (webSearchContext.searched ? 1 : 0) +
@@ -6211,6 +6292,9 @@ async function doSendMessageToTomorrow(
             : []),
           ...(mcuPrefix
             ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: mcuPrefix }]
+            : []),
+          ...(liveSandboxPrefix
+            ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: liveSandboxPrefix }]
             : []),
           ...(pyodidePrefix ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: pyodidePrefix }] : []),
           ...(quantPrefix ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: quantPrefix }] : []),

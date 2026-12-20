@@ -33,6 +33,7 @@ import type { ChartRange, MarketChartHudPayload } from '../services/technicalInd
 import type { RedTeamMessageMeta } from '../services/redTeamStrategyService';
 import type { PhysicsPlotSpec } from '../services/physicsPlotterService';
 import type { MoleculeViewCompactMeta } from '../services/moleculeViewRouter';
+import type { SandboxLanguage } from '../services/liveCodeSandboxService';
 export {
   formatCodeForDisplay,
   normalizeMarkdownFences,
@@ -67,6 +68,8 @@ interface ChatBubbleProps {
   onOpenPrivacyCache?: () => void;
   onOpenPlotStudio?: (spec: PhysicsPlotSpec) => void;
   onOpenMoleculeView?: (seed: NonNullable<MoleculeViewCompactMeta['moleculeSeed']>) => void;
+  onOpenCodeInLab?: (language: SandboxLanguage, code: string) => void;
+  onFixCodeWithJarvis?: (debugPrompt: string) => void;
 }
 
 const QUANT_CALCULATOR_LABELS: Record<string, string> = {
@@ -105,6 +108,8 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
   onOpenPrivacyCache,
   onOpenPlotStudio,
   onOpenMoleculeView,
+  onOpenCodeInLab,
+  onFixCodeWithJarvis,
 }) => {
   const { width } = useWindowDimensions();
   const isDesktop = propIsDesktop ?? width >= 768;
@@ -370,6 +375,8 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
             onOpenUrl={handleOpenUrl}
             compact={compact}
             isUser={!isAI}
+            onOpenCodeInLab={onOpenCodeInLab}
+            onFixCodeWithJarvis={onFixCodeWithJarvis}
           />
         ) : null}
 

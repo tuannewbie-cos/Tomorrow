@@ -82,6 +82,12 @@ import {
 import { BiologyLabModal } from './components/BiologyLabModal';
 import { ElectronicsLabModal } from './components/ElectronicsLabModal';
 import { McuLabModal } from './components/McuLabModal';
+import {
+  LiveCodeSandboxModal,
+  type LiveCodeSandboxSeed,
+} from './components/LiveCodeSandboxModal';
+import type { SandboxLanguage } from './services/liveCodeSandboxService';
+import { routeLiveCodeQuery } from './services/liveCodeRouter';
 import type { PhysicsPlotSpec } from './services/physicsPlotterService';
 import type { MoleculeViewCompactMeta } from './services/moleculeViewRouter';
 import type { PiiPrivacySettings } from './services/piiMaskerService';
@@ -225,6 +231,8 @@ interface ChatPaneViewProps {
   onOpenPrivacyCache?: () => void;
   onOpenPlotStudio?: (spec: PhysicsPlotSpec) => void;
   onOpenMoleculeView?: (seed: NonNullable<MoleculeViewCompactMeta['moleculeSeed']>) => void;
+  onOpenCodeInLab?: (language: SandboxLanguage, code: string) => void;
+  onFixCodeWithJarvis?: (paneId: string, debugPrompt: string) => void;
   onScroll: (e: any) => void;
   onScrollDownPress: () => void;
   setFlatListRef: (r: FlatList<ChatMessage> | null) => void;
@@ -271,6 +279,8 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
   onOpenPrivacyCache,
   onOpenPlotStudio,
   onOpenMoleculeView,
+  onOpenCodeInLab,
+  onFixCodeWithJarvis,
   statusText,
   isDropdownOpen,
   showScrollDown,
@@ -827,6 +837,12 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
                   onOpenPrivacyCache={onOpenPrivacyCache}
                   onOpenPlotStudio={onOpenPlotStudio}
                   onOpenMoleculeView={onOpenMoleculeView}
+                  onOpenCodeInLab={onOpenCodeInLab}
+                  onFixCodeWithJarvis={
+                    onFixCodeWithJarvis
+                      ? (debugPrompt) => onFixCodeWithJarvis(pane.id, debugPrompt)
+                      : undefined
+                  }
                 />
               )}
               style={styles.flatListStyle}
@@ -963,6 +979,8 @@ export default function App() {
   const [isBiologyLabOpen, setIsBiologyLabOpen] = useState<boolean>(false);
   const [isElectronicsLabOpen, setIsElectronicsLabOpen] = useState<boolean>(false);
   const [isMcuLabOpen, setIsMcuLabOpen] = useState<boolean>(false);
+  const [isLiveCodeSandboxOpen, setIsLiveCodeSandboxOpen] = useState<boolean>(false);
+  const [liveCodeSandboxSeed, setLiveCodeSandboxSeed] = useState<LiveCodeSandboxSeed | null>(null);
   const [periodicModalTab, setPeriodicModalTab] = useState<PeriodicModalTab>('ptable');
   const [periodicModalSeed, setPeriodicModalSeed] = useState<
     MoleculeViewCompactMeta['moleculeSeed'] | undefined
@@ -1964,6 +1982,24 @@ export default function App() {
         : null;
     if (activePdf) {
       setPendingPdfByPaneId((prev) => ({ ...prev, [targetPaneId]: null }));
+    }
+
+    // Định tuyến nhanh 0-token cho lệnh /sandbox -> mở LiveCodeSandboxModal trực tiếp
+    if (
+      !briefingContextTagOverride &&
+      !chartContextTagOverride &&
+      !imageBase64 &&
+      !imageUri &&
+      !activePdf &&
+      !activeQuote &&
+      !forceWebSearch
+    ) {
+      const liveSandboxFastCheck = routeLiveCodeQuery(text);
+      if (liveSandboxFastCheck.shouldRun && liveSandboxFastCheck.openModal) {
+        setLiveCodeSandboxSeed({ tab: liveSandboxFastCheck.modalTab || 'javascript' });
+        setIsLiveCodeSandboxOpen(true);
+        return;
+      }
     }
 
     // Định tuyến nhanh 0-token cho Morning Briefing HUD khi gõ tự nhiên
@@ -3377,7 +3413,7 @@ export default function App() {
               <Text style={[styles.headerTitle, { color: themeMode === 'dark' ? '#FFFFFF' : '#09090B' }]}>Tomorrow</Text>
               <View style={[styles.liveBadge, { backgroundColor: theme.liveBadgeBg }]}>
                 <Dot size={18} color={theme.liveBadgeText} />
-                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.35</Text>
+                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.36</Text>
               </View>
             </View>
           </View>
@@ -3625,6 +3661,19 @@ export default function App() {
                       setPeriodicModalTab('molecule');
                       setIsPeriodicMoleculeOpen(true);
                     }}
+                    onOpenCodeInLab={(language, code) => {
+                      const tab =
+                        language === 'python'
+                          ? 'python'
+                          : language === 'javascript'
+                            ? 'javascript'
+                            : 'web';
+                      setLiveCodeSandboxSeed({ tab, language, code });
+                      setIsLiveCodeSandboxOpen(true);
+                    }}
+                    onFixCodeWithJarvis={(pId, debugPrompt) => {
+                      handleSendMessageInPane(pId, debugPrompt, undefined, undefined, false);
+                    }}
                     statusText={statusText}
                     isDropdownOpen={openDropdownPaneId === pane.id}
                     showScrollDown={!!scrollDownByPane[pane.id]}
@@ -3725,6 +3774,10 @@ export default function App() {
           onOpenBiologyLab={() => setIsBiologyLabOpen(true)}
           onOpenElectronicsLab={() => setIsElectronicsLabOpen(true)}
           onOpenMcuLab={() => setIsMcuLabOpen(true)}
+          onOpenLiveCodeSandbox={() => {
+            setLiveCodeSandboxSeed(null);
+            setIsLiveCodeSandboxOpen(true);
+          }}
           onTriggerFactCheck={() => {
             setIsCommandPaletteOpen(false);
             const targetId = activePaneIdRef.current || panesRef.current[0]?.id || 'pane-1';
@@ -4073,6 +4126,24 @@ export default function App() {
           onClose={() => setIsMcuLabOpen(false)}
           theme={theme}
           themeMode={themeMode}
+          onSendToChat={(promptText) => {
+            handleSendMessageInPane(
+              activePaneIdRef.current,
+              promptText,
+              undefined,
+              undefined,
+              false
+            );
+          }}
+        />
+
+        {/* Modal Live Code Sandbox (Python Pyodide WASM / JS / HTML-CSS-JS Preview — Ngày 40) */}
+        <LiveCodeSandboxModal
+          visible={isLiveCodeSandboxOpen}
+          onClose={() => setIsLiveCodeSandboxOpen(false)}
+          theme={theme}
+          themeMode={themeMode}
+          initialSeed={liveCodeSandboxSeed}
           onSendToChat={(promptText) => {
             handleSendMessageInPane(
               activePaneIdRef.current,

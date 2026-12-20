@@ -218,6 +218,16 @@ const LOCAL_ENGINE_TAGS: Record<string, { title: string; domain: string; score: 
     domain: 'local:mcu-pinout',
     score: 98,
   },
+  'local:live-code-sandbox': {
+    title: 'Live Code Sandbox (Pyodide WASM / Isolated Iframe)',
+    domain: 'local:live-code-sandbox',
+    score: 98,
+  },
+  'local_code_sandbox': {
+    title: 'Live Code Sandbox (Pyodide WASM / Isolated Iframe)',
+    domain: 'local:live-code-sandbox',
+    score: 98,
+  },
 };
 
 const TIER_1_DOMAIN_SCORES: Record<string, number> = {

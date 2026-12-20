@@ -12737,8 +12737,454 @@ async function runAllTests() {
     });
   }
 
+  // =========================================================================
+  // NGÀY 40: LIVE CODE SANDBOX (PYTHON PYODIDE WASM + ISOLATED HTML/CSS/JS IFRAME — V4.36)
+  // =========================================================================
+  const liveSandboxSvc = loadTsModule(path.resolve(__dirname, 'services/liveCodeSandboxService.ts'));
+  const liveCodeRouter = loadTsModule(path.resolve(__dirname, 'services/liveCodeRouter.ts'));
+  const factVerifyDay40 = loadTsModule(path.resolve(__dirname, 'services/factVerificationService.ts'));
+
+  // TEST 203: Test_Day40_Sandbox_Classifier_And_Security_Guard
+  {
+    const runnableOk =
+      liveSandboxSvc.classifyRunnableLanguage('python') === 'python' &&
+      liveSandboxSvc.classifyRunnableLanguage('py') === 'python' &&
+      liveSandboxSvc.classifyRunnableLanguage('python3') === 'python' &&
+      liveSandboxSvc.classifyRunnableLanguage('js') === 'javascript' &&
+      liveSandboxSvc.classifyRunnableLanguage('javascript') === 'javascript' &&
+      liveSandboxSvc.classifyRunnableLanguage('mjs') === 'javascript' &&
+      liveSandboxSvc.classifyRunnableLanguage('html') === 'html' &&
+      liveSandboxSvc.classifyRunnableLanguage('css') === 'css' &&
+      liveSandboxSvc.classifyRunnableLanguage('svg') === 'svg';
+
+    const nonRunnableBlocked =
+      liveSandboxSvc.classifyRunnableLanguage('bash') === null &&
+      liveSandboxSvc.classifyRunnableLanguage('cpp') === null &&
+      liveSandboxSvc.classifyRunnableLanguage('arduino') === null &&
+      liveSandboxSvc.classifyRunnableLanguage('mermaid') === null &&
+      liveSandboxSvc.classifyRunnableLanguage('json') === null &&
+      liveSandboxSvc.classifyRunnableLanguage('sql') === null &&
+      liveSandboxSvc.classifyRunnableLanguage('ts') === null &&
+      liveSandboxSvc.classifyRunnableLanguage('tsx') === null &&
+      liveSandboxSvc.classifyRunnableLanguage('text') === null;
+
+    const webBlockedSamples = [
+      { lang: 'javascript', code: 'window.parent.postMessage("x", "*")' },
+      { lang: 'javascript', code: 'console.log(document.cookie)' },
+      { lang: 'javascript', code: 'localStorage.setItem("a", "b")' },
+      { lang: 'javascript', code: 'fetch("https://evil.example.com")' },
+      { lang: 'html', code: '<script src="https://evil.example.com/a.js"></script>' },
+      { lang: 'html', code: '<iframe src="about:blank"></iframe>' },
+      { lang: 'css', code: 'body { background: url(https://evil.example.com/x.png); }' },
+    ];
+    const allWebMaliciousBlocked = webBlockedSamples.every(
+      (s) => liveSandboxSvc.validateSandboxCode(s.lang, s.code).safe === false
+    );
+
+    const pyOsBlocked = liveSandboxSvc.validateSandboxCode('python', 'import os\nprint(os.getcwd())').safe === false;
+    const pySubprocBlocked = liveSandboxSvc.validateSandboxCode('python', 'import subprocess\nsubprocess.run(["ls"])').safe === false;
+    const safeJsAllowed = liveSandboxSvc.validateSandboxCode('javascript', 'console.log(2 + 2);').safe === true;
+    const safePyAllowed = liveSandboxSvc.validateSandboxCode('python', 'import sympy as sp\nprint(sp.factor(x**2 - 1))').safe === true;
+    const emptyBlocked = liveSandboxSvc.validateSandboxCode('javascript', '   ').safe === false;
+    const oversizeBlocked = liveSandboxSvc.validateSandboxCode('javascript', 'a'.repeat(25000)).safe === false;
+
+    const passed =
+      runnableOk &&
+      nonRunnableBlocked &&
+      allWebMaliciousBlocked &&
+      pyOsBlocked &&
+      pySubprocBlocked &&
+      safeJsAllowed &&
+      safePyAllowed &&
+      emptyBlocked &&
+      oversizeBlocked;
+
+    results.push({
+      name: 'Test_Day40_Sandbox_Classifier_And_Security_Guard',
+      input: 'classifyRunnableLanguage (python/js/html/css/svg vs bash/cpp/arduino/mermaid/json) + validateSandboxCode 2-layer guard',
+      mode: 'DAY40_SANDBOX_SECURITY',
+      output: [
+        `runnableOk=${runnableOk}`,
+        `nonRunnableBlocked=${nonRunnableBlocked}`,
+        `webBlocked=${allWebMaliciousBlocked}(7/7)`,
+        `pyDelegated=${pyOsBlocked && pySubprocBlocked}`,
+        `safeAllowed=${safeJsAllowed && safePyAllowed}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Phân loại chuẩn 9/9 biến thể ngôn ngữ chạy được, trả null 9/9 ngôn ngữ tĩnh, chặn sạch 7/7 payload JS/HTML/CSS thoát sandbox & ủy quyền chặn import os/subprocess cho validatePythonCode'
+        : `Thất bại: runnableOk=${runnableOk}, nonRunnableBlocked=${nonRunnableBlocked}, webBlocked=${allWebMaliciousBlocked}, pyOs=${pyOsBlocked}, pySub=${pySubprocBlocked}`,
+    });
+  }
+
+  // TEST 204: Test_Day40_Iframe_SrcDoc_CSP_And_Bridge_Hardening
+  {
+    const runId = 'sb-test-run-40';
+    const jsWithCloseTag = 'const s = "</script><img src=x>"; console.log(s);';
+    const jsDoc = liveSandboxSvc.buildSandboxIframeSrcDoc('javascript', jsWithCloseTag, runId, { themeMode: 'dark' });
+    const htmlDoc = liveSandboxSvc.buildSandboxIframeSrcDoc('html', '<h1>Xin chào</h1>', runId, {
+      css: 'h1 { font-weight: 700; }',
+      js: 'console.log("ready");',
+      themeMode: 'light',
+    });
+    const cssDoc = liveSandboxSvc.buildSandboxIframeSrcDoc('css', '.card { padding: 20px; }', runId, { themeMode: 'dark' });
+    const svgDoc = liveSandboxSvc.buildSandboxIframeSrcDoc('svg', '<svg width="40" height="40"><circle cx="20" cy="20" r="16"/></svg>', runId, { themeMode: 'dark' });
+
+    const hasStrictCsp =
+      jsDoc.includes("default-src 'none'") &&
+      jsDoc.includes("script-src 'unsafe-inline'") &&
+      htmlDoc.includes("default-src 'none'") &&
+      cssDoc.includes("default-src 'none'") &&
+      svgDoc.includes("default-src 'none'");
+
+    const hasRunId =
+      jsDoc.includes(JSON.stringify(runId)) &&
+      htmlDoc.includes(JSON.stringify(runId));
+
+    const hasLogFloodCap =
+      jsDoc.includes('MAX_LOGS = 80') &&
+      jsDoc.includes('đã cắt bớt log vượt trần 80 dòng');
+
+    // Escaping </script> inside user JS must not leave raw "</script><img"
+    const scriptTagEscaped =
+      !jsDoc.includes('"</script><img') &&
+      jsDoc.includes('<\\/script><img');
+
+    const noExternalUrls =
+      !/https?:\/\//i.test(jsDoc) &&
+      !/https?:\/\//i.test(htmlDoc) &&
+      !/https?:\/\//i.test(cssDoc) &&
+      !/https?:\/\//i.test(svgDoc);
+
+    const passed = hasStrictCsp && hasRunId && hasLogFloodCap && scriptTagEscaped && noExternalUrls;
+
+    results.push({
+      name: 'Test_Day40_Iframe_SrcDoc_CSP_And_Bridge_Hardening',
+      input: 'buildSandboxIframeSrcDoc (js/html/css/svg) CSP strict + runId + 80-log cap + </script> escape + zero external URLs',
+      mode: 'DAY40_IFRAME_HARDENING',
+      output: [
+        `strictCSP=${hasStrictCsp}`,
+        `runIdBound=${hasRunId}`,
+        `logCap80=${hasLogFloodCap}`,
+        `scriptEscaped=${scriptTagEscaped}`,
+        `noExternalUrls=${noExternalUrls}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'buildSandboxIframeSrcDoc nhúng CSP cứng default-src none trên cả 4 chế độ (JS/HTML/CSS/SVG), gắn đúng runId, khóa trần 80 dòng log, escape sạch </script> & 0 rò rỉ URL ngoài'
+        : `Thất bại: strictCSP=${hasStrictCsp}, runId=${hasRunId}, logCap=${hasLogFloodCap}, escaped=${scriptTagEscaped}, noExt=${noExternalUrls}`,
+    });
+  }
+
+  // TEST 205: Test_Day40_Mock_Execution_Timeout_And_Debug_Prompt
+  {
+    liveSandboxSvc.clearSandboxCache();
+    liveSandboxSvc.setLiveCodeSandboxAdapter({
+      async runPython(code, params) {
+        if (code.includes('while True')) {
+          return {
+            ok: false,
+            runId: params.runId,
+            language: 'python',
+            engine: 'PYODIDE_WASM',
+            logs: [{ level: 'error', text: 'Timeout sau 8s', timestampMs: 8000 }],
+            stdout: '',
+            stderr: 'Timeout sau 8s',
+            executionMs: 8000,
+            timedOut: true,
+            error: 'Quá thời gian thực thi (8s).',
+          };
+        }
+        return {
+          ok: true,
+          runId: params.runId,
+          language: 'python',
+          engine: 'PYODIDE_WASM',
+          logs: [{ level: 'log', text: '6', timestampMs: 12 }],
+          stdout: '6',
+          stderr: '',
+          returnValue: '6',
+          latex: '2 \\cdot 3 = 6',
+          executionMs: 12,
+        };
+      },
+      async runIframe(language, code, params) {
+        if (code.includes('while(true)')) {
+          return {
+            ok: false,
+            runId: params.runId,
+            language,
+            engine: 'SANDBOX_IFRAME',
+            logs: [{ level: 'error', text: 'Quá thời gian thực thi (5s)', timestampMs: 5000 }],
+            stdout: '',
+            stderr: 'Quá thời gian thực thi (5s)',
+            executionMs: 5000,
+            timedOut: true,
+            error: 'Quá thời gian thực thi (5s).',
+          };
+        }
+        return {
+          ok: true,
+          runId: params.runId,
+          language,
+          engine: 'SANDBOX_IFRAME',
+          logs: [{ level: 'log', text: '4', timestampMs: 9 }],
+          stdout: '4',
+          stderr: '',
+          executionMs: 9,
+        };
+      },
+    });
+
+    const jsRes = await liveSandboxSvc.runSandboxCode('javascript', 'console.log(2 + 2);');
+    const pyRes = await liveSandboxSvc.runSandboxCode('python', 'print(2 * 3)');
+    const timeoutRes = await liveSandboxSvc.runSandboxCode('javascript', 'while(true) {}', { skipCache: true });
+
+    const longBrokenCode = 'function broken() {\n' + '  const x = 1;\n'.repeat(300) + '  return unknownVar;\n}';
+    const debugPrompt = liveSandboxSvc.buildSandboxDebugPrompt('javascript', longBrokenCode, timeoutRes);
+
+    const jsOk =
+      jsRes.ok === true &&
+      jsRes.engine === 'SANDBOX_IFRAME' &&
+      jsRes.stdout === '4' &&
+      jsRes.logs.length === 1 &&
+      jsRes.executionMs === 9;
+    const pyOk =
+      pyRes.ok === true &&
+      pyRes.engine === 'PYODIDE_WASM' &&
+      pyRes.stdout === '6' &&
+      pyRes.latex === '2 \\cdot 3 = 6';
+    const timeoutOk = timeoutRes.ok === false && timeoutRes.timedOut === true;
+    const debugPromptOk =
+      debugPrompt.length > 60 &&
+      debugPrompt.length <= 1200 &&
+      debugPrompt.includes('JavaScript') &&
+      debugPrompt.includes('Timeout');
+
+    liveSandboxSvc.clearSandboxCache();
+    liveSandboxSvc.setLiveCodeSandboxAdapter(null);
+
+    const passed = jsOk && pyOk && timeoutOk && debugPromptOk;
+
+    results.push({
+      name: 'Test_Day40_Mock_Execution_Timeout_And_Debug_Prompt',
+      input: 'Mock LiveCodeSandboxAdapter: JS logs + Python Pyodide + timedOut=true + buildSandboxDebugPrompt <= 1200c',
+      mode: 'DAY40_MOCK_EXECUTION',
+      output: [
+        `jsOk=${jsOk}(ms=${jsRes.executionMs})`,
+        `pyOk=${pyOk}(latex=${Boolean(pyRes.latex)})`,
+        `timeoutOk=${timeoutOk}`,
+        `debugPromptLen=${debugPrompt.length}(<=1200)`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Adapter offline kiểm chứng chuẩn JS (stdout=4, 9ms), Python WASM (stdout=6, có LaTeX), cờ timedOut=true khi treo vòng lặp & buildSandboxDebugPrompt gọn ${debugPrompt.length}/1200 ký tự`
+        : `Thất bại: jsOk=${jsOk}, pyOk=${pyOk}, timeoutOk=${timeoutOk}, debugPromptOk=${debugPromptOk}(len=${debugPrompt.length})`,
+    });
+  }
+
+  // TEST 206: Test_Day40_Router_Exclusion_And_Coexistence
+  {
+    const rJs = liveCodeRouter.routeLiveCodeQuery('/js console.log(2+2)');
+    const rHtml = liveCodeRouter.routeLiveCodeQuery('/run html <h1>Hi</h1>');
+    const rFencedPy = liveCodeRouter.routeLiveCodeQuery('/run ```python\nprint(42)\n```');
+    const rSandbox = liveCodeRouter.routeLiveCodeQuery('/sandbox');
+
+    const positiveOk =
+      rJs.shouldRun === true &&
+      rJs.language === 'javascript' &&
+      rJs.code === 'console.log(2+2)' &&
+      rHtml.shouldRun === true &&
+      rHtml.language === 'html' &&
+      rHtml.code === '<h1>Hi</h1>' &&
+      rFencedPy.shouldRun === true &&
+      rFencedPy.language === 'python' &&
+      rSandbox.shouldRun === true &&
+      rSandbox.openModal === true;
+
+    const everydayProtected = [
+      'chạy deadline mệt quá',
+      'đi chạy bộ thử xem có đỡ stress không',
+      'xe chạy thử ngoài đường đẹp lắm',
+      'hôm nay hơi buồn, muốn nghỉ ngơi thôi',
+    ].every((msg) => liveCodeRouter.routeLiveCodeQuery(msg).shouldRun === false);
+
+    const stopAndMoodProtected =
+      liveCodeRouter.routeLiveCodeQuery('/js console.log(1)', { personaMode: 'COMPANION_MIRROR' }).shouldRun === false &&
+      liveCodeRouter.routeLiveCodeQuery('/js console.log(1)', { psychState: 'MASKED_SADNESS' }).shouldRun === false &&
+      liveCodeRouter.routeLiveCodeQuery('/js console.log(1)', { intentMode: 'STOP_SIGNAL' }).shouldRun === false;
+
+    const otherStemProtected = [
+      '/py print(2+2)',
+      '/sympy diff(x**2, x)',
+      '/plot y = sin(x)',
+      '/chem H2SO4',
+      '/bio CRISPR',
+      '/ohm 12V 0.5A',
+      '/mcu esp32',
+      '/pinout esp32',
+      '/wiring esp32 oled',
+    ].every((cmd) => liveCodeRouter.routeLiveCodeQuery(cmd).shouldRun === false);
+
+    const sampleTag = liveCodeRouter.buildLiveSandboxContextTag({
+      ok: true,
+      runId: 'sb-1',
+      language: 'javascript',
+      engine: 'SANDBOX_IFRAME',
+      logs: [{ level: 'log', text: '4', timestampMs: 5 }],
+      stdout: '4'.repeat(500),
+      stderr: '',
+      executionMs: 5,
+    });
+    const tagBudgetOk = sampleTag.startsWith('[LIVE_SANDBOX_RESULT:') && sampleTag.length <= 1000;
+
+    const passed = positiveOk && everydayProtected && stopAndMoodProtected && otherStemProtected && tagBudgetOk;
+
+    results.push({
+      name: 'Test_Day40_Router_Exclusion_And_Coexistence',
+      input: '/js, /run html, /run fenced py, /sandbox vs everyday sentences & Day 31-39 STEM commands',
+      mode: 'DAY40_ROUTER_COEXISTENCE',
+      output: [
+        `positiveOk=${positiveOk}(4/4)`,
+        `everydayBlocked=${everydayProtected}(4/4)`,
+        `moodStopBlocked=${stopAndMoodProtected}`,
+        `stemProtected=${otherStemProtected}(9/9)`,
+        `tagLen=${sampleTag.length}(<=1000)`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Định tuyến chuẩn 4/4 lệnh Sandbox (/js, /run html, /run fenced py, /sandbox), chặn 100% câu đời thường ("chạy deadline", "chạy bộ thử") & bảo toàn 9/9 lệnh Ngày 31–39, contextTag=${sampleTag.length}c <= 1000c`
+        : `Thất bại: positiveOk=${positiveOk}, everyday=${everydayProtected}, moodStop=${stopAndMoodProtected}, stem=${otherStemProtected}, tagBudget=${tagBudgetOk}`,
+    });
+  }
+
+  // TEST 207: Test_Day40_Storage_Budget_Slot_And_Prompt_Guard
+  {
+    const prevCount = results.length;
+    const prevAllPassed = results.every((r) => r.passed);
+
+    const ranked = factVerifyDay40.sanitizeVerifiedSources([
+      liveCodeRouter.LIVE_SANDBOX_EVIDENCE_SOURCE,
+    ]);
+    const tier1Ok =
+      ranked.length === 1 &&
+      ranked[0].tier === 'LOCAL_ENGINE' &&
+      ranked[0].score >= 95;
+
+    const verifyReport = factVerifyDay40.verifyAssistantResponse({
+      scope: 'SCIENCE',
+      userMessage: '/js console.log(2 + 2)',
+      assistantText: 'Kết quả thực thi cục bộ từ Live Code Sandbox là 4 (5 ms).',
+      evidenceText: '[LIVE_SANDBOX_RESULT: lang=javascript | ok=true | stdout="4" | ms=5]',
+      sources: [liveCodeRouter.LIVE_SANDBOX_EVIDENCE_SOURCE],
+      basisHint: 'LOCAL_COMPUTE',
+    });
+    const verifyHighOk = verifyReport.level === 'VERIFIED_HIGH' && verifyReport.score >= 90;
+
+    const words = (aiService.SYSTEM_INSTRUCTION || '').trim().split(/\s+/).filter(Boolean);
+    const promptUnder450 = words.length > 0 && words.length < 450;
+
+    const immutableKeys = backupService.IMMUTABLE_STORAGE_KEYS || [];
+    const exact5Keys =
+      immutableKeys.length === 5 &&
+      ['CHAT_SESSIONS_V2', 'USER_MEMORY_PROFILE_V1', 'TOMORROW_THEME_MODE', 'TOMORROW_QUOTA_STATS_V1', 'TOMORROW_NOTEBOOKS_V1'].every(
+        (k) => immutableKeys.includes(k)
+      );
+
+    // Ensure sandbox outputs (srcDoc/stdout/logs) are NEVER persisted to AsyncStorage / CHAT_SESSIONS_V2
+    const sandboxSvcSrc = fs.readFileSync(path.join(__dirname, 'services/liveCodeSandboxService.ts'), 'utf8');
+    const chatTypesSrc = fs.readFileSync(path.join(__dirname, 'types/chat.ts'), 'utf8');
+    const ramOnlyStorageGuard =
+      !/@react-native-async-storage\/async-storage|\bAsyncStorage\s*\./.test(sandboxSvcSrc) &&
+      !sandboxSvcSrc.includes('CHAT_SESSIONS_V2') &&
+      !chatTypesSrc.includes('srcDoc');
+
+    // Verify 0 new Vercel Serverless Function files added in ./api/
+    const apiFiles = fs
+      .readdirSync(path.join(__dirname, 'api'))
+      .filter((f) => f.endsWith('.js') && !f.startsWith('_'))
+      .sort();
+    const zeroNewApiSlots =
+      apiFiles.length === 5 &&
+      apiFiles.includes('proxy.js') &&
+      apiFiles.includes('search.js') &&
+      apiFiles.includes('news.js') &&
+      apiFiles.includes('market.js') &&
+      apiFiles.includes('research.js');
+
+    // Compound Context Cap <= 4800 with LIVE_SANDBOX_RESULT
+    const compoundOut = aiService.composeBoundedPhase2Context(
+      [
+        { priority: 'CRITICAL_LOCAL_COMPUTE', content: '[LIVE_SANDBOX_RESULT: lang=javascript | ok=true | stdout="4"]' },
+        { priority: 'PRIMARY_EVIDENCE', content: 'E'.repeat(3000) },
+        { priority: 'VERIFICATION_DIRECTIVE', content: 'V'.repeat(400) },
+        { priority: 'PERSONAL_MEMORY', content: 'M'.repeat(2500) },
+      ],
+      4800
+    );
+    const compoundCapOk = compoundOut.length <= 4800 && compoundOut.includes('[LIVE_SANDBOX_RESULT:');
+
+    // Verify UI wiring & strict sandbox="allow-scripts" (no allow-same-origin)
+    const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
+    const richMdSource = fs.readFileSync(path.join(__dirname, 'components/RichMarkdownView.tsx'), 'utf8');
+    const inlineRunnerSource = fs.readFileSync(path.join(__dirname, 'components/InlineCodeRunner.tsx'), 'utf8');
+    const modalSource = fs.readFileSync(path.join(__dirname, 'components/LiveCodeSandboxModal.tsx'), 'utf8');
+    const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
+
+    const iframeHardeningOk =
+      !inlineRunnerSource.includes('allow-same-origin') &&
+      !modalSource.includes('allow-same-origin') &&
+      inlineRunnerSource.includes("sandbox: 'allow-scripts'") &&
+      modalSource.includes("sandbox: 'allow-scripts'");
+
+    const day40UiWired =
+      /Online • v4\.(?:3[6-9]|[4-9]\d)/.test(appSource) &&
+      appSource.includes('LiveCodeSandboxModal') &&
+      richMdSource.includes('InlineCodeRunner') &&
+      richMdSource.includes('classifyRunnableLanguage') &&
+      paletteSource.includes('act-live-code-sandbox') &&
+      !paletteSource.includes('API hôm nay:') &&
+      iframeHardeningOk;
+
+    const passed =
+      prevAllPassed &&
+      tier1Ok &&
+      verifyHighOk &&
+      promptUnder450 &&
+      exact5Keys &&
+      ramOnlyStorageGuard &&
+      zeroNewApiSlots &&
+      compoundCapOk &&
+      day40UiWired;
+
+    results.push({
+      name: 'Test_Day40_Storage_Budget_Slot_And_Prompt_Guard',
+      input: `Tier1 LOCAL_CODE_SANDBOX + SYSTEM_INSTRUCTION < 450w + 5 AsyncStorage keys (RAM-only sandbox) + 0 new ./api/ endpoints + Compound Cap <= 4800 + regression ${prevCount}/${prevCount}`,
+      mode: 'DAY40_ARCHITECTURE_LOCKS',
+      output: [
+        `prevPassed=${prevAllPassed}(${prevCount})`,
+        `tier1Ok=${tier1Ok}(score=${ranked[0]?.score})`,
+        `SYSTEM_INSTRUCTION=${words.length}w(<450)`,
+        `exact5Keys=${exact5Keys}`,
+        `ramOnly=${ramOnlyStorageGuard}`,
+        `apiSlots=${apiFiles.length}/12`,
+        `compoundLen=${compoundOut.length}(<=4800)`,
+        `day40UiWired=${day40UiWired}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `LOCAL_CODE_SANDBOX đạt Tier-1 (${ranked[0].score}đ, VERIFIED_HIGH), hồi quy ${prevCount}/${prevCount} PASS, SYSTEM_INSTRUCTION=${words.length} từ (< 450), đúng 5 khóa AsyncStorage (0 ghi output sandbox), 0 endpoint mới trong ./api/ (${apiFiles.length}/12), Compound Cap=${compoundOut.length}c <= 4800, Online • v4.36 & sandbox="allow-scripts" khóa chặt chuẩn DESIGN.md`
+        : `Thất bại: prev=${prevAllPassed}, tier1=${tier1Ok}, verify=${verifyHighOk}, prompt=${promptUnder450}, 5keys=${exact5Keys}, ramOnly=${ramOnlyStorageGuard}, api=${zeroNewApiSlots}, cap=${compoundCapOk}, ui=${day40UiWired}`,
+    });
+  }
+
 // ==================== BÁO CÁO BẢNG TỔNG KẾT VÀ GHI FILE JSON ====================
-console.log(`\n📊 BẢNG ĐIỂM KIỂM THỬ ${results.length} SCENARIOS (TOMORROW V4.35 — ONLINE • V4.35 — DAY 39 MICROCONTROLLER PINOUT & SCHEMATICS):`);
+console.log(`\n📊 BẢNG ĐIỂM KIỂM THỬ ${results.length} SCENARIOS (TOMORROW V4.36 — ONLINE • V4.36 — DAY 40 LIVE CODE SANDBOX):`);
 console.log('-'.repeat(75));
 results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
@@ -13031,10 +13477,20 @@ console.log('='.repeat(75));
 
 console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 39 (PHASE 3 STEM LAB: MICROCONTROLLER PINOUT & SCHEMATICS — V4.35):');
 console.log('='.repeat(75));
-const day39Results = results.slice(197);
+const day39Results = results.slice(197, 202);
 day39Results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
   console.log(`${icon} [DAY39  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
+  console.log(`   Chi tiết: ${r.details}`);
+});
+console.log('='.repeat(75));
+
+console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 40 (PHASE 3 STEM LAB: LIVE CODE SANDBOX — V4.36):');
+console.log('='.repeat(75));
+const day40Results = results.slice(202);
+day40Results.forEach((r, idx) => {
+  const icon = r.passed ? '✅' : '❌';
+  console.log(`${icon} [DAY40  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
   console.log(`   Chi tiết: ${r.details}`);
 });
 console.log('='.repeat(75));
@@ -13048,9 +13504,9 @@ console.log('='.repeat(75));
 
 // Ghi file training_results.json
 const reportData = {
-  version: 'v4.35',
+  version: 'v4.36',
   timestamp: new Date().toISOString(),
-  architecture: 'Tomorrow v4.35 — Day 39 Phase 3 STEM Lab (Local <2ms Microcontroller Pinout Atlas for 5 Boards: Uno/ESP32/STM32 Blue Pill/ESP8266 NodeMCU/Nano, 8-Peripheral Auto-Wiring with 3.3V/5V Level-Shift Safety Guard, Clean SVG/Mermaid Flowchart Generator, Zero-Collision McuRouter, Storage Budget <=1200B + Instant Hydrator, Tier-1 LOCAL_MCU_PINOUT, McuSchematicCard & 3-Tab Cmd+K McuLabModal)',
+  architecture: 'Tomorrow v4.36 — Day 40 Phase 3 STEM Lab (Dual Live Code Sandbox: Lazy Pyodide WASM for Python + Strict-CSP Isolated <iframe sandbox="allow-scripts"> for JS/HTML/CSS/SVG, 2-Layer Security Guard, RAM-Only LRU<=20, Inline CodeBlock ▶ Chạy thử + InlineCodeRunner with 1-Click J.A.R.V.I.S. Debug Fix, Zero-Collision /js /run /sandbox Router, Tier-1 LOCAL_CODE_SANDBOX & 3-Tab Cmd+K LiveCodeSandboxModal)',
   totalScore,
   maxScore,
   allPassed,
@@ -13083,6 +13539,7 @@ const reportData = {
   day37Scenarios: day37Results,
   day38Scenarios: day38Results,
   day39Scenarios: day39Results,
+  day40Scenarios: day40Results,
   liveEvaluations: liveEvaluations.length > 0 ? liveEvaluations : undefined,
 };
 

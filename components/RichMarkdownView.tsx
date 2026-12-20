@@ -11,6 +11,14 @@ import {
 import { ThemeColors } from '../constants/theme';
 import { tokenizeMarkdownMath } from '../services/mathLatexService';
 import { MathFormulaView } from './MathFormulaView';
+import {
+  classifyRunnableLanguage,
+  runSandboxCode,
+  cancelActiveSandboxRun,
+  type SandboxExecutionResult,
+  type SandboxLanguage,
+} from '../services/liveCodeSandboxService';
+import { InlineCodeRunner } from './InlineCodeRunner';
 
 /**
  * Tiện ích Copy vào Clipboard hoạt động an toàn trên cả Web Desktop và Native
@@ -1369,10 +1377,26 @@ interface CodeBlockViewProps {
   lineCount: number;
   theme: ThemeColors;
   compact?: boolean;
+  onOpenCodeInLab?: (language: SandboxLanguage, code: string) => void;
+  onFixCodeWithJarvis?: (debugPrompt: string) => void;
 }
 
-const CodeBlockView: React.FC<CodeBlockViewProps> = ({ language, code, lineCount, compact }) => {
+const CodeBlockView: React.FC<CodeBlockViewProps> = ({
+  language,
+  code,
+  lineCount,
+  theme,
+  compact,
+  onOpenCodeInLab,
+  onFixCodeWithJarvis,
+}) => {
   const [copied, setCopied] = useState(false);
+  const [runnerOpen, setRunnerOpen] = useState(false);
+  const [isRunning, setIsRunning] = useState(false);
+  const [runResult, setRunResult] = useState<SandboxExecutionResult | null>(null);
+
+  const runnableLang = classifyRunnableLanguage(language, code);
+  const canRunInline = runnableLang !== null && Platform.OS === 'web';
 
   const handleCopy = async () => {
     const success = await copyToClipboard(code);
@@ -1380,6 +1404,40 @@ const CodeBlockView: React.FC<CodeBlockViewProps> = ({ language, code, lineCount
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     }
+  };
+
+  const executeInline = async (skipCache: boolean = false) => {
+    if (!runnableLang || isRunning) return;
+    setRunnerOpen(true);
+    setIsRunning(true);
+    try {
+      const res = await runSandboxCode(runnableLang, code, {
+        themeMode: theme.mode,
+        captureLatex: true,
+        skipCache,
+      });
+      setRunResult(res);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Lỗi thực thi Sandbox cục bộ.';
+      setRunResult({
+        ok: false,
+        runId: `err-${Date.now()}`,
+        language: runnableLang,
+        engine: runnableLang === 'python' ? 'PYODIDE_WASM' : 'SANDBOX_IFRAME',
+        logs: [{ level: 'error', text: msg, timestampMs: 0 }],
+        stdout: '',
+        stderr: msg,
+        executionMs: 0,
+        error: msg,
+      });
+    } finally {
+      setIsRunning(false);
+    }
+  };
+
+  const handleStopInline = () => {
+    cancelActiveSandboxRun();
+    setIsRunning(false);
   };
 
   const lines = code.split('\n');
@@ -1404,20 +1462,46 @@ const CodeBlockView: React.FC<CodeBlockViewProps> = ({ language, code, lineCount
           </Text>
         </View>
 
-        {/* Nút Copy 1 chạm */}
-        <Pressable
-          style={({ pressed }) => [
-            styles.copyCodeBtn,
-            pressed && { opacity: 0.75 },
-            Platform.OS === 'web' && ({ cursor: 'pointer', transition: 'all 0.15s ease' } as any),
-          ]}
-          onPress={handleCopy}
-          hitSlop={6}
-        >
-          <Text style={[styles.copyCodeText, copied && { color: '#10B981', fontWeight: '700' }]}>
-            {copied ? '✓ Đã chép' : '📋 Sao chép'}
-          </Text>
-        </Pressable>
+        <View style={styles.codeHeaderActions}>
+          {/* Nút ▶ Chạy thử (chỉ hiện khi ngôn ngữ chạy được cục bộ trên Web/macOS) */}
+          {canRunInline ? (
+            <Pressable
+              style={({ pressed }) => [
+                styles.runCodeBtn,
+                isRunning && styles.runCodeBtnActive,
+                pressed && { opacity: 0.75 },
+                Platform.OS === 'web' && ({ cursor: 'pointer', transition: 'all 0.15s ease' } as any),
+              ]}
+              onPress={() => {
+                if (isRunning) {
+                  handleStopInline();
+                } else {
+                  executeInline(false);
+                }
+              }}
+              hitSlop={6}
+            >
+              <Text style={[styles.runCodeText, isRunning && { color: '#F87171' }]}>
+                {isRunning ? '■ Dừng' : compact ? '▶ Chạy' : '▶ Chạy thử'}
+              </Text>
+            </Pressable>
+          ) : null}
+
+          {/* Nút Copy 1 chạm */}
+          <Pressable
+            style={({ pressed }) => [
+              styles.copyCodeBtn,
+              pressed && { opacity: 0.75 },
+              Platform.OS === 'web' && ({ cursor: 'pointer', transition: 'all 0.15s ease' } as any),
+            ]}
+            onPress={handleCopy}
+            hitSlop={6}
+          >
+            <Text style={[styles.copyCodeText, copied && { color: '#10B981', fontWeight: '700' }]}>
+              {copied ? '✓ Đã chép' : '📋 Sao chép'}
+            </Text>
+          </Pressable>
+        </View>
       </View>
 
       {/* Nội dung Code cuộn ngang mượt mà */}
@@ -1453,6 +1537,26 @@ const CodeBlockView: React.FC<CodeBlockViewProps> = ({ language, code, lineCount
           </View>
         </View>
       </ScrollView>
+
+      {/* Khay Output / Visual Preview gắn gọn dưới CodeBlock (ẩn mặc định đến khi bấm ▶ Chạy thử) */}
+      {canRunInline && runnableLang && runnerOpen ? (
+        <InlineCodeRunner
+          language={runnableLang}
+          code={code}
+          result={runResult}
+          isRunning={isRunning}
+          theme={theme}
+          compact={compact}
+          onRerun={() => executeInline(true)}
+          onStop={handleStopInline}
+          onClose={() => {
+            if (isRunning) handleStopInline();
+            setRunnerOpen(false);
+          }}
+          onOpenInLab={onOpenCodeInLab}
+          onFixWithJarvis={onFixCodeWithJarvis}
+        />
+      ) : null}
     </View>
   );
 };
@@ -1971,6 +2075,8 @@ interface RichMarkdownViewProps {
   onOpenUrl?: (url: string) => void;
   compact?: boolean;
   isUser?: boolean;
+  onOpenCodeInLab?: (language: SandboxLanguage, code: string) => void;
+  onFixCodeWithJarvis?: (debugPrompt: string) => void;
 }
 
 export const RichMarkdownView: React.FC<RichMarkdownViewProps> = ({
@@ -1980,6 +2086,8 @@ export const RichMarkdownView: React.FC<RichMarkdownViewProps> = ({
   onOpenUrl,
   compact = false,
   isUser = false,
+  onOpenCodeInLab,
+  onFixCodeWithJarvis,
 }) => {
   const textColor = defaultTextColor || (theme.mode === 'dark' ? theme.textAI : theme.textUser);
   const isDark = theme.mode === 'dark';
@@ -2099,6 +2207,8 @@ export const RichMarkdownView: React.FC<RichMarkdownViewProps> = ({
               lineCount={block.lineCount}
               theme={theme}
               compact={compact}
+              onOpenCodeInLab={onOpenCodeInLab}
+              onFixCodeWithJarvis={onFixCodeWithJarvis}
             />
           );
         }
@@ -2373,6 +2483,30 @@ const styles = StyleSheet.create({
     marginLeft: 6,
     flex: 1,
     minWidth: 0,
+  },
+  codeHeaderActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexShrink: 0,
+  },
+  runCodeBtn: {
+    flexShrink: 0,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 6,
+    backgroundColor: 'rgba(255, 255, 255, 0.11)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.16)',
+  },
+  runCodeBtnActive: {
+    backgroundColor: 'rgba(248, 113, 113, 0.12)',
+    borderColor: 'rgba(248, 113, 113, 0.35)',
+  },
+  runCodeText: {
+    color: '#F4F4F5',
+    fontSize: 11.5,
+    fontWeight: '600',
   },
   copyCodeBtn: {
     flexShrink: 0,
