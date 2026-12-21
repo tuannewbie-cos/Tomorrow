@@ -88,6 +88,9 @@ import {
 } from './components/LiveCodeSandboxModal';
 import type { SandboxLanguage } from './services/liveCodeSandboxService';
 import { routeLiveCodeQuery } from './services/liveCodeRouter';
+import { AlgorithmLabModal } from './components/AlgorithmLabModal';
+import type { AlgorithmLabModalSeed } from './components/AlgorithmLabCard';
+import { analyzeAlgorithmLabIntent } from './services/algorithmLabRouter';
 import type { PhysicsPlotSpec } from './services/physicsPlotterService';
 import type { MoleculeViewCompactMeta } from './services/moleculeViewRouter';
 import type { PiiPrivacySettings } from './services/piiMaskerService';
@@ -233,6 +236,7 @@ interface ChatPaneViewProps {
   onOpenMoleculeView?: (seed: NonNullable<MoleculeViewCompactMeta['moleculeSeed']>) => void;
   onOpenCodeInLab?: (language: SandboxLanguage, code: string) => void;
   onFixCodeWithJarvis?: (paneId: string, debugPrompt: string) => void;
+  onOpenAlgorithmLab?: (seed: AlgorithmLabModalSeed) => void;
   onScroll: (e: any) => void;
   onScrollDownPress: () => void;
   setFlatListRef: (r: FlatList<ChatMessage> | null) => void;
@@ -281,6 +285,7 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
   onOpenMoleculeView,
   onOpenCodeInLab,
   onFixCodeWithJarvis,
+  onOpenAlgorithmLab,
   statusText,
   isDropdownOpen,
   showScrollDown,
@@ -843,6 +848,7 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
                       ? (debugPrompt) => onFixCodeWithJarvis(pane.id, debugPrompt)
                       : undefined
                   }
+                  onOpenAlgorithmLab={onOpenAlgorithmLab}
                 />
               )}
               style={styles.flatListStyle}
@@ -981,6 +987,8 @@ export default function App() {
   const [isMcuLabOpen, setIsMcuLabOpen] = useState<boolean>(false);
   const [isLiveCodeSandboxOpen, setIsLiveCodeSandboxOpen] = useState<boolean>(false);
   const [liveCodeSandboxSeed, setLiveCodeSandboxSeed] = useState<LiveCodeSandboxSeed | null>(null);
+  const [isAlgorithmLabOpen, setIsAlgorithmLabOpen] = useState<boolean>(false);
+  const [algorithmLabSeed, setAlgorithmLabSeed] = useState<AlgorithmLabModalSeed | null>(null);
   const [periodicModalTab, setPeriodicModalTab] = useState<PeriodicModalTab>('ptable');
   const [periodicModalSeed, setPeriodicModalSeed] = useState<
     MoleculeViewCompactMeta['moleculeSeed'] | undefined
@@ -2000,6 +2008,12 @@ export default function App() {
         setIsLiveCodeSandboxOpen(true);
         return;
       }
+      const algoLabFastCheck = analyzeAlgorithmLabIntent(text);
+      if (algoLabFastCheck.shouldHandle && algoLabFastCheck.openModal) {
+        setAlgorithmLabSeed({ tab: algoLabFastCheck.modalTab || 'bigo' });
+        setIsAlgorithmLabOpen(true);
+        return;
+      }
     }
 
     // Định tuyến nhanh 0-token cho Morning Briefing HUD khi gõ tự nhiên
@@ -2435,6 +2449,7 @@ export default function App() {
           bioRagMeta: index === 0 ? aiResponse.bioRagMeta : undefined,
           electronicsResult: index === 0 ? aiResponse.electronicsResult : undefined,
           mcuSchematicResult: index === 0 ? aiResponse.mcuSchematicResult : undefined,
+          algorithmLabMeta: index === 0 ? aiResponse.algorithmLabMeta : undefined,
           factVerification: isLastReply ? aiResponse.factVerification : undefined,
           piiShield: isLastReply ? aiResponse.piiShield : undefined,
         };
@@ -3413,7 +3428,7 @@ export default function App() {
               <Text style={[styles.headerTitle, { color: themeMode === 'dark' ? '#FFFFFF' : '#09090B' }]}>Tomorrow</Text>
               <View style={[styles.liveBadge, { backgroundColor: theme.liveBadgeBg }]}>
                 <Dot size={18} color={theme.liveBadgeText} />
-                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.36</Text>
+                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.37</Text>
               </View>
             </View>
           </View>
@@ -3674,6 +3689,10 @@ export default function App() {
                     onFixCodeWithJarvis={(pId, debugPrompt) => {
                       handleSendMessageInPane(pId, debugPrompt, undefined, undefined, false);
                     }}
+                    onOpenAlgorithmLab={(seed) => {
+                      setAlgorithmLabSeed(seed);
+                      setIsAlgorithmLabOpen(true);
+                    }}
                     statusText={statusText}
                     isDropdownOpen={openDropdownPaneId === pane.id}
                     showScrollDown={!!scrollDownByPane[pane.id]}
@@ -3777,6 +3796,10 @@ export default function App() {
           onOpenLiveCodeSandbox={() => {
             setLiveCodeSandboxSeed(null);
             setIsLiveCodeSandboxOpen(true);
+          }}
+          onOpenAlgorithmLab={() => {
+            setAlgorithmLabSeed(null);
+            setIsAlgorithmLabOpen(true);
           }}
           onTriggerFactCheck={() => {
             setIsCommandPaletteOpen(false);
@@ -4144,6 +4167,24 @@ export default function App() {
           theme={theme}
           themeMode={themeMode}
           initialSeed={liveCodeSandboxSeed}
+          onSendToChat={(promptText) => {
+            handleSendMessageInPane(
+              activePaneIdRef.current,
+              promptText,
+              undefined,
+              undefined,
+              false
+            );
+          }}
+        />
+
+        {/* Modal Algorithm & Complexity Lab (Big-O • Flowchart • Debug Trace • DS — Ngày 41) */}
+        <AlgorithmLabModal
+          visible={isAlgorithmLabOpen}
+          onClose={() => setIsAlgorithmLabOpen(false)}
+          theme={theme}
+          themeMode={themeMode}
+          initialSeed={algorithmLabSeed}
           onSendToChat={(promptText) => {
             handleSendMessageInPane(
               activePaneIdRef.current,

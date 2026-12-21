@@ -28,6 +28,7 @@ import { BioEvidenceCard } from './BioEvidenceCard';
 import { BioDnaCard } from './BioDnaCard';
 import { ElectronicsCalcCard } from './ElectronicsCalcCard';
 import { McuSchematicCard } from './McuSchematicCard';
+import { AlgorithmLabCard, type AlgorithmLabModalSeed } from './AlgorithmLabCard';
 import type { MorningBriefingPayload } from '../services/morningBriefingService';
 import type { ChartRange, MarketChartHudPayload } from '../services/technicalIndicatorService';
 import type { RedTeamMessageMeta } from '../services/redTeamStrategyService';
@@ -70,6 +71,7 @@ interface ChatBubbleProps {
   onOpenMoleculeView?: (seed: NonNullable<MoleculeViewCompactMeta['moleculeSeed']>) => void;
   onOpenCodeInLab?: (language: SandboxLanguage, code: string) => void;
   onFixCodeWithJarvis?: (debugPrompt: string) => void;
+  onOpenAlgorithmLab?: (seed: AlgorithmLabModalSeed) => void;
 }
 
 const QUANT_CALCULATOR_LABELS: Record<string, string> = {
@@ -110,6 +112,7 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
   onOpenMoleculeView,
   onOpenCodeInLab,
   onFixCodeWithJarvis,
+  onOpenAlgorithmLab,
 }) => {
   const { width } = useWindowDimensions();
   const isDesktop = propIsDesktop ?? width >= 768;
@@ -377,6 +380,11 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
             isUser={!isAI}
             onOpenCodeInLab={onOpenCodeInLab}
             onFixCodeWithJarvis={onFixCodeWithJarvis}
+            onAnalyzeCodeComplexity={
+              onOpenAlgorithmLab
+                ? (language, code) => onOpenAlgorithmLab({ tab: 'bigo', language, code })
+                : undefined
+            }
           />
         ) : null}
 
@@ -528,6 +536,18 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
         />
       ) : null}
 
+      {/* Thẻ Algorithm & Complexity Lab: Big-O HUD / Debug Trace / DS & Flowchart SVG (Ngày 41) */}
+      {isAI && message.algorithmLabMeta ? (
+        <AlgorithmLabCard
+          meta={message.algorithmLabMeta}
+          theme={theme}
+          compact={compact}
+          isDesktop={isDesktop}
+          onOpenInAlgoLab={onOpenAlgorithmLab}
+          onRunInSandbox={onOpenCodeInLab}
+        />
+      ) : null}
+
       {/* Thanh thông báo ẩn danh PII siêu mảnh đơn sắc Ember (Ngày 29 — chỉ hiện khi lượt chat có ẩn danh PII) */}
       {message.piiShield && message.piiShield.totalMasked > 0 ? (
         <PiiShieldNotice
@@ -623,6 +643,7 @@ export const ChatBubble = React.memo(ChatBubbleBase, (prevProps, nextProps) => {
     prevProps.message.bioRagMeta === nextProps.message.bioRagMeta &&
     prevProps.message.electronicsResult === nextProps.message.electronicsResult &&
     prevProps.message.mcuSchematicResult === nextProps.message.mcuSchematicResult &&
+    prevProps.message.algorithmLabMeta === nextProps.message.algorithmLabMeta &&
     prevProps.forceExpandFactCheck === nextProps.forceExpandFactCheck &&
     prevProps.isRefreshingBriefing === nextProps.isRefreshingBriefing &&
     prevProps.isUpdatingChart === nextProps.isUpdatingChart &&

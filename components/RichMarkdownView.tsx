@@ -1379,7 +1379,22 @@ interface CodeBlockViewProps {
   compact?: boolean;
   onOpenCodeInLab?: (language: SandboxLanguage, code: string) => void;
   onFixCodeWithJarvis?: (debugPrompt: string) => void;
+  onAnalyzeCodeComplexity?: (language: string, code: string) => void;
 }
+
+const ALGO_ANALYZABLE_LANGS = new Set([
+  'python',
+  'py',
+  'python3',
+  'js',
+  'javascript',
+  'ts',
+  'typescript',
+  'cpp',
+  'c++',
+  'c',
+  'java',
+]);
 
 const CodeBlockView: React.FC<CodeBlockViewProps> = ({
   language,
@@ -1389,6 +1404,7 @@ const CodeBlockView: React.FC<CodeBlockViewProps> = ({
   compact,
   onOpenCodeInLab,
   onFixCodeWithJarvis,
+  onAnalyzeCodeComplexity,
 }) => {
   const [copied, setCopied] = useState(false);
   const [runnerOpen, setRunnerOpen] = useState(false);
@@ -1397,6 +1413,9 @@ const CodeBlockView: React.FC<CodeBlockViewProps> = ({
 
   const runnableLang = classifyRunnableLanguage(language, code);
   const canRunInline = runnableLang !== null && Platform.OS === 'web';
+  const canAnalyzeBigO =
+    Boolean(onAnalyzeCodeComplexity) &&
+    ALGO_ANALYZABLE_LANGS.has((language || '').trim().toLowerCase());
 
   const handleCopy = async () => {
     const success = await copyToClipboard(code);
@@ -1463,6 +1482,21 @@ const CodeBlockView: React.FC<CodeBlockViewProps> = ({
         </View>
 
         <View style={styles.codeHeaderActions}>
+          {/* Nút O(n) đơn sắc mở ngay Algorithm Lab phân tích Big-O & Flowchart (Ngày 41 — 0 token) */}
+          {canAnalyzeBigO ? (
+            <Pressable
+              style={({ pressed }) => [
+                styles.runCodeBtn,
+                pressed && { opacity: 0.75 },
+                Platform.OS === 'web' && ({ cursor: 'pointer', transition: 'all 0.15s ease' } as any),
+              ]}
+              onPress={() => onAnalyzeCodeComplexity?.(language, code)}
+              hitSlop={6}
+            >
+              <Text style={styles.runCodeText}>O(n)</Text>
+            </Pressable>
+          ) : null}
+
           {/* Nút ▶ Chạy thử (chỉ hiện khi ngôn ngữ chạy được cục bộ trên Web/macOS) */}
           {canRunInline ? (
             <Pressable
@@ -2077,6 +2111,7 @@ interface RichMarkdownViewProps {
   isUser?: boolean;
   onOpenCodeInLab?: (language: SandboxLanguage, code: string) => void;
   onFixCodeWithJarvis?: (debugPrompt: string) => void;
+  onAnalyzeCodeComplexity?: (language: string, code: string) => void;
 }
 
 export const RichMarkdownView: React.FC<RichMarkdownViewProps> = ({
@@ -2088,6 +2123,7 @@ export const RichMarkdownView: React.FC<RichMarkdownViewProps> = ({
   isUser = false,
   onOpenCodeInLab,
   onFixCodeWithJarvis,
+  onAnalyzeCodeComplexity,
 }) => {
   const textColor = defaultTextColor || (theme.mode === 'dark' ? theme.textAI : theme.textUser);
   const isDark = theme.mode === 'dark';
@@ -2209,6 +2245,7 @@ export const RichMarkdownView: React.FC<RichMarkdownViewProps> = ({
               compact={compact}
               onOpenCodeInLab={onOpenCodeInLab}
               onFixCodeWithJarvis={onFixCodeWithJarvis}
+              onAnalyzeCodeComplexity={onAnalyzeCodeComplexity}
             />
           );
         }

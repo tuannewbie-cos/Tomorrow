@@ -228,6 +228,16 @@ const LOCAL_ENGINE_TAGS: Record<string, { title: string; domain: string; score: 
     domain: 'local:live-code-sandbox',
     score: 98,
   },
+  'local:algorithm-lab': {
+    title: 'Local Algorithm & Complexity Lab',
+    domain: 'local:algorithm-lab',
+    score: 98,
+  },
+  'local_algo_lab': {
+    title: 'Local Algorithm & Complexity Lab',
+    domain: 'local:algorithm-lab',
+    score: 98,
+  },
 };
 
 const TIER_1_DOMAIN_SCORES: Record<string, number> = {

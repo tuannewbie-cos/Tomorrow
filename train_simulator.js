@@ -13183,8 +13183,407 @@ async function runAllTests() {
     });
   }
 
+  // ==================== NGÀY 41: ALGORITHM & COMPLEXITY LAB (V4.37 — PHASE 3 STEM LAB) ====================
+  const algoLabSvc = loadTsModule(path.resolve(__dirname, 'services/algorithmLabService.ts'));
+  const algoLabRouter = loadTsModule(path.resolve(__dirname, 'services/algorithmLabRouter.ts'));
+  const factVerifyDay41 = loadTsModule(path.resolve(__dirname, 'services/factVerificationService.ts'));
+
+  // TEST 208: Test_Day41_BigO_Static_Analyzer_Accuracy
+  {
+    const rO1 = algoLabSvc.analyzeCodeComplexity('x = 10\ny = x + 5\nreturn y', 'python');
+    const rLog = algoLabSvc.analyzeCodeComplexity(
+      'def bs(arr, t):\n    l, r = 0, len(arr) - 1\n    while l <= r:\n        mid = (l + r) // 2\n        if arr[mid] == t:\n            return mid\n        elif arr[mid] < t:\n            l = mid + 1\n        else:\n            r = mid - 1\n    return -1',
+      'python'
+    );
+    const rN = algoLabSvc.analyzeCodeComplexity(
+      'def total(arr):\n    s = 0\n    for x in arr:\n        s += x\n    return s',
+      'python'
+    );
+    const rNLogN = algoLabSvc.analyzeCodeComplexity(
+      'def sort_vals(arr):\n    return sorted(arr)',
+      'python'
+    );
+    const rN2 = algoLabSvc.analyzeCodeComplexity(
+      'def pairs(arr):\n    c = 0\n    for i in range(len(arr)):\n        for j in range(len(arr)):\n            c += arr[i] * arr[j]\n    return c',
+      'python'
+    );
+    const rExp = algoLabSvc.analyzeCodeComplexity(
+      'def fib(n):\n    if n <= 1:\n        return n\n    return fib(n - 1) + fib(n - 2)',
+      'python'
+    );
+    // Comments and string literals containing `for` / `while` MUST be stripped accurately
+    const rCommentSafe = algoLabSvc.analyzeCodeComplexity(
+      '# for i in range(n): while True: nested\ns = "for j in range(n): for k in range(n):"\nx = 42\nreturn x',
+      'python'
+    );
+    const curves = algoLabSvc.evaluateComplexityCurves(24);
+    const curvesOk =
+      Array.isArray(curves) &&
+      curves.length >= 6 &&
+      curves.every((c) => c.points.length >= 8 && c.points.every((p) => Number.isFinite(p.normalized)));
+
+    const passed =
+      rO1.dominantClass === 'O(1)' &&
+      rLog.dominantClass === 'O(log n)' &&
+      rN.dominantClass === 'O(n)' &&
+      rNLogN.dominantClass === 'O(n log n)' &&
+      rN2.dominantClass === 'O(n^2)' &&
+      rExp.dominantClass === 'O(2^n)' &&
+      rExp.optimizationHints.length > 0 &&
+      rCommentSafe.dominantClass === 'O(1)' &&
+      curvesOk;
+
+    results.push({
+      name: 'Test_Day41_BigO_Static_Analyzer_Accuracy',
+      input: 'O(1), Binary Search O(log n), 1-loop O(n), sorted() O(n log n), 2-loop O(n^2), naive fib O(2^n), comments/strings guard',
+      mode: 'DAY41_BIGO_ANALYZER',
+      output: [
+        `O1=${rO1.dominantClass}`,
+        `Log=${rLog.dominantClass}`,
+        `N=${rN.dominantClass}`,
+        `NLogN=${rNLogN.dominantClass}`,
+        `N2=${rN2.dominantClass}`,
+        `Exp=${rExp.dominantClass}`,
+        `CommentSafe=${rCommentSafe.dominantClass}`,
+        `curves=${curves.length}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Bộ phân tích tĩnh Big-O nhận diện chính xác 100% cả 6 lớp O(1)→O(2^n), cảnh báo bùng nổ mũ fib(n-1)+fib(n-2) kèm gợi ý Memoization/DP, lọc sạch comment/string chứa từ khóa vòng lặp & xuất đủ đường cong tăng trưởng SVG.'
+        : `Thất bại: O1=${rO1.dominantClass}, Log=${rLog.dominantClass}, N=${rN.dominantClass}, NLogN=${rNLogN.dominantClass}, N2=${rN2.dominantClass}, Exp=${rExp.dominantClass}, CommentSafe=${rCommentSafe.dominantClass}, curvesOk=${curvesOk}`,
+    });
+  }
+
+  // TEST 209: Test_Day41_Flowchart_Mermaid_And_DS_Visualizer
+  {
+    const trickyCode = `def check(arr, x):
+    for i in range(len(arr)):
+        if arr[i] == "a[0] > (b)" and i < 10:
+            return i
+    return -1`;
+    const flow = algoLabSvc.generateFlowchartMermaid(trickyCode, 'python');
+    const flowOk =
+      flow.ok &&
+      flow.mermaidCode.startsWith('flowchart TD') &&
+      flow.nodes.length >= 4 &&
+      flow.nodes.length <= 26 &&
+      flow.edges.length >= 3 &&
+      !flow.mermaidCode.includes('a[0] > (b)');
+
+    const bst = algoLabSvc.buildDataStructureVisual('bst', '8, 3, 10, 1, 6');
+    const heap = algoLabSvc.buildDataStructureVisual('heap', '15, 10, 8, 12, 5, 3');
+    const ll = algoLabSvc.buildDataStructureVisual('linked_list', '10, 20, 30, 40');
+    const graph = algoLabSvc.buildDataStructureVisual('graph', 'A-B:4, B-C:2, A-C:7');
+
+    const bstOk =
+      bst.ok &&
+      bst.nodes.length === 5 &&
+      bst.edges.length === 4 &&
+      bst.mermaidCode.startsWith('flowchart TD') &&
+      bst.nodes.every((n) => Number.isFinite(n.x) && Number.isFinite(n.y));
+    const heapOk =
+      heap.ok &&
+      heap.nodes.length === 6 &&
+      heap.nodes[0].label === '3' &&
+      heap.edges.length === 5;
+    const llOk = ll.ok && ll.nodes.length === 5 && ll.edges.length === 4 && ll.mermaidCode.startsWith('flowchart LR');
+    const graphOk =
+      graph.ok &&
+      graph.nodes.length === 3 &&
+      graph.edges.length === 3 &&
+      graph.edges.some((e) => e.label === '4') &&
+      graph.mermaidCode.startsWith('flowchart LR');
+
+    const passed = flowOk && bstOk && heapOk && llOk && graphOk;
+
+    results.push({
+      name: 'Test_Day41_Flowchart_Mermaid_And_DS_Visualizer',
+      input: 'generateFlowchartMermaid(special chars, <=26 nodes) + buildDataStructureVisual(bst, heap, linked_list, graph)',
+      mode: 'DAY41_MERMAID_AND_DS',
+      output: [
+        `flowNodes=${flow.nodes.length}`,
+        `bstNodes=${bst.nodes.length}/edges=${bst.edges.length}`,
+        `heapRoot=${heap.nodes[0]?.label}`,
+        `llNodes=${ll.nodes.length}`,
+        `graphNodes=${graph.nodes.length}/edges=${graph.edges.length}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Lưu đồ Mermaid bắt đầu bằng flowchart TD (${flow.nodes.length} nút <= 26, escape sạch ký tự đặc biệt); DS Visualizer dựng chuẩn tọa độ SVG + Mermaid cho BST (5 nút/4 cạnh), Min-Heap (root=3), Linked List và Weighted Graph.`
+        : `Thất bại: flowOk=${flowOk}, bstOk=${bstOk}, heapOk=${heapOk}, llOk=${llOk}, graphOk=${graphOk}`,
+    });
+  }
+
+  // TEST 210: Test_Day41_Deterministic_Trace_And_Pyodide_Wrapper
+  {
+    const trBs = algoLabSvc.traceAlgorithmSteps('binary_search', {
+      array: [1, 3, 5, 7, 9, 11],
+      target: 7,
+    });
+    const lastBs = trBs.frames[trBs.frames.length - 1];
+    const bsOk =
+      trBs.ok &&
+      trBs.frames.length > 0 &&
+      trBs.frames.length <= 120 &&
+      lastBs?.foundIndex === 3;
+
+    const trBubble = algoLabSvc.traceAlgorithmSteps('bubble_sort', { array: [5, 1, 4, 2, 8] });
+    const lastBubble = trBubble.frames[trBubble.frames.length - 1];
+    const bubbleOk =
+      trBubble.ok &&
+      trBubble.frames.length <= 120 &&
+      JSON.stringify(lastBubble?.arrayState) === JSON.stringify([1, 2, 4, 5, 8]);
+
+    const trQs = algoLabSvc.traceAlgorithmSteps('quick_sort', { array: [5, 2, 9, 1, 6] });
+    const lastQs = trQs.frames[trQs.frames.length - 1];
+    const qsOk =
+      trQs.ok &&
+      trQs.frames.length <= 120 &&
+      JSON.stringify(lastQs?.arrayState) === JSON.stringify([1, 2, 5, 6, 9]);
+
+    const trBfs = algoLabSvc.traceAlgorithmSteps('bfs_graph', {
+      graphEdges: 'A-B, A-C, B-D, C-E',
+      startNode: 'A',
+    });
+    const lastBfs = trBfs.frames[trBfs.frames.length - 1];
+    const bfsOk =
+      trBfs.ok &&
+      trBfs.frames.length <= 120 &&
+      Array.isArray(lastBfs?.graphVisited) &&
+      lastBfs.graphVisited.length === 5;
+
+    const trDijk = algoLabSvc.traceAlgorithmSteps('dijkstra', {
+      graphEdges: 'A-B:4, A-C:2, C-B:1, B-D:5, C-D:8',
+      startNode: 'A',
+    });
+    const lastDijk = trDijk.frames[trDijk.frames.length - 1];
+    const dijkOk =
+      trDijk.ok &&
+      trDijk.frames.length <= 120 &&
+      String(lastDijk?.variables?.dist || '').includes('B:3') &&
+      String(lastDijk?.variables?.dist || '').includes('D:8');
+
+    const unsafeWrap = algoLabSvc.buildPyodideTraceWrapper('import os\nos.system("ls")');
+    const safeWrap = algoLabSvc.buildPyodideTraceWrapper('x = 1\nfor i in range(3):\n    x += i\nprint(x)', 50);
+    const wrapOk =
+      unsafeWrap.ok === false &&
+      Boolean(unsafeWrap.blockedReason) &&
+      safeWrap.ok === true &&
+      typeof safeWrap.wrappedCode === 'string' &&
+      safeWrap.wrappedCode.includes('sys.settrace');
+
+    const passed = bsOk && bubbleOk && qsOk && bfsOk && dijkOk && wrapOk;
+
+    results.push({
+      name: 'Test_Day41_Deterministic_Trace_And_Pyodide_Wrapper',
+      input: 'traceAlgorithmSteps(binary_search, bubble_sort, quick_sort, bfs_graph, dijkstra) + buildPyodideTraceWrapper(unsafe vs clean)',
+      mode: 'DAY41_DEBUG_TRACER',
+      output: [
+        `bsFound=${lastBs?.foundIndex}`,
+        `bubble=${JSON.stringify(lastBubble?.arrayState)}`,
+        `qs=${JSON.stringify(lastQs?.arrayState)}`,
+        `bfsVisited=${lastBfs?.graphVisited?.length}`,
+        `dijkDist=${lastDijk?.variables?.dist}`,
+        `wrapOk=${wrapOk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Truy vết chuẩn xác Binary Search (found=3), Bubble/Quick Sort (tăng dần chuẩn), BFS (5/5 đỉnh), Dijkstra (B:3, D:8) đều <= 120 bước; Pyodide wrapper chặn sạch import os và sinh sys.settrace hợp chuẩn Sandbox Guard.`
+        : `Thất bại: bs=${bsOk}, bubble=${bubbleOk}, qs=${qsOk}, bfs=${bfsOk}, dijk=${dijkOk}, wrap=${wrapOk}`,
+    });
+  }
+
+  // TEST 211: Test_Day41_Router_Exclusion_And_Coexistence
+  {
+    const dBigo = algoLabRouter.analyzeAlgorithmLabIntent('/bigo def f(n):\n  for i in range(n): pass');
+    const dTrace = algoLabRouter.analyzeAlgorithmLabIntent('/trace quicksort [5,2,9,1]');
+    const dDs = algoLabRouter.analyzeAlgorithmLabIntent('/ds bst 8,3,10,1,6');
+    const dAlgoModal = algoLabRouter.analyzeAlgorithmLabIntent('/algo');
+    const dNlCode = algoLabRouter.analyzeAlgorithmLabIntent(
+      'Phân tích độ phức tạp Big-O đoạn code này giúp t:\n```python\nfor i in range(n):\n    for j in range(n):\n        print(i, j)\n```'
+    );
+
+    const positiveOk =
+      dBigo.shouldHandle === true &&
+      dBigo.kind === 'bigo' &&
+      dTrace.shouldHandle === true &&
+      dTrace.kind === 'trace' &&
+      dDs.shouldHandle === true &&
+      dDs.kind === 'ds' &&
+      dAlgoModal.shouldHandle === true &&
+      dAlgoModal.openModal === true &&
+      dNlCode.shouldHandle === true &&
+      dNlCode.kind === 'bigo' &&
+      typeof dNlCode.contextTag === 'string' &&
+      dNlCode.contextTag.startsWith('[ALGORITHM_LAB_RESULT:') &&
+      dNlCode.contextTag.length <= 1100;
+
+    // Must NOT fire on casual / emotional / stop messages
+    const casualIgnored = [
+      'đầu óc t đang rối như tơ vò',
+      'theo dõi lịch học tuần này giúp t',
+      'hôm nay t hơi mệt với áp lực',
+      'okk',
+      'yo ngủ chưa',
+    ].every((msg) => algoLabRouter.analyzeAlgorithmLabIntent(msg).shouldHandle === false);
+
+    const guardContextIgnored =
+      algoLabRouter.analyzeAlgorithmLabIntent('/bigo x = 1', { personaMode: 'COMPANION_MIRROR' }).shouldHandle === false &&
+      algoLabRouter.analyzeAlgorithmLabIntent('/trace quicksort [3,1]', { psychState: 'MASKED_SADNESS' }).shouldHandle === false &&
+      algoLabRouter.analyzeAlgorithmLabIntent('/ds bst 8,3,10', { intentMode: 'STOP_SIGNAL' }).shouldHandle === false;
+
+    // Must NEVER collide with Day 31–40 explicit commands
+    const otherCommandsProtected = [
+      '/py print(1+1)',
+      '/plot y = sin(x)',
+      '/chem H2O',
+      '/bio CRISPR',
+      '/ohm V=12 R=4k7',
+      '/mcu esp32',
+      '/pinout esp32',
+      '/js console.log(1)',
+      '/run python print(2)',
+      '/sandbox',
+    ].every((cmd) => algoLabRouter.analyzeAlgorithmLabIntent(cmd).shouldHandle === false);
+
+    const passed = positiveOk && casualIgnored && guardContextIgnored && otherCommandsProtected;
+
+    results.push({
+      name: 'Test_Day41_Router_Exclusion_And_Coexistence',
+      input: '/bigo, /trace, /ds, /algo, NL Big-O code block vs casual/empathy vs Day 31–40 slash commands',
+      mode: 'DAY41_ROUTER_COEXISTENCE',
+      output: [
+        `positiveOk=${positiveOk}`,
+        `casualIgnored=${casualIgnored}`,
+        `guardContextIgnored=${guardContextIgnored}`,
+        `otherCommandsProtected=${otherCommandsProtected}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Định tuyến chính xác /bigo, /trace, /ds, /algo và NL kèm khối code ([ALGORITHM_LAB_RESULT] <= 1100c); miễn nhiễm 100% với tâm sự/xã giao và không xung đột với /py, /plot, /chem, /bio, /ohm, /mcu, /js, /run, /sandbox.'
+        : `Thất bại: pos=${positiveOk}, casual=${casualIgnored}, ctxGuard=${guardContextIgnored}, otherCmd=${otherCommandsProtected}`,
+    });
+  }
+
+  // TEST 212: Test_Day41_Storage_Budget_Slot_And_Prompt_Guard
+  {
+    const prevCount = results.length;
+    const prevAllPassed = results.every((r) => r.passed);
+
+    // 1) Compact metadata <= 1200 bytes (NEVER contains frames[] or <svg)
+    const bigTrace = algoLabSvc.traceAlgorithmSteps('bubble_sort', { array: [9, 8, 7, 6, 5, 4, 3, 2, 1] });
+    const serializedMeta = algoLabRouter.serializeAlgorithmLabMeta({
+      kind: 'trace',
+      title: 'Debug Trace: Bubble Sort (Long Test Payload)',
+      traceResult: bigTrace,
+      sourceCode: bigTrace.codeLines.join('\n') + '\n' + '# extra '.repeat(120),
+      language: 'python',
+    });
+    const serializedStr = JSON.stringify(serializedMeta);
+    const metaBytes = Buffer.byteLength(serializedStr, 'utf8');
+    const storageMetaOk =
+      metaBytes <= 1200 &&
+      !serializedStr.includes('"frames"') &&
+      !serializedStr.includes('<svg');
+
+    // 2) Tier 1 verification registration
+    const ranked = factVerifyDay41.sanitizeVerifiedSources([
+      algoLabRouter.ALGORITHM_LAB_EVIDENCE_SOURCE,
+    ]);
+    const tier1Ok =
+      ranked.length === 1 &&
+      ranked[0].tier === 'LOCAL_ENGINE' &&
+      ranked[0].score >= 95;
+
+    // 3) SYSTEM_INSTRUCTION < 450 words
+    const words = (aiService.SYSTEM_INSTRUCTION || '').trim().split(/\s+/).filter(Boolean);
+    const promptUnder450 = words.length > 0 && words.length < 450;
+
+    // 4) Exact 5 immutable AsyncStorage keys
+    const immutableKeys = backupService.IMMUTABLE_STORAGE_KEYS || [];
+    const exact5Keys =
+      immutableKeys.length === 5 &&
+      ['CHAT_SESSIONS_V2', 'USER_MEMORY_PROFILE_V1', 'TOMORROW_THEME_MODE', 'TOMORROW_QUOTA_STATS_V1', 'TOMORROW_NOTEBOOKS_V1'].every(
+        (k) => immutableKeys.includes(k)
+      );
+
+    // 5) Zero new Vercel Serverless Function files in ./api/
+    const apiFiles = fs
+      .readdirSync(path.join(__dirname, 'api'))
+      .filter((f) => f.endsWith('.js') && !f.startsWith('_'))
+      .sort();
+    const zeroNewApiSlots =
+      apiFiles.length === 5 &&
+      apiFiles.includes('proxy.js') &&
+      apiFiles.includes('search.js') &&
+      apiFiles.includes('news.js') &&
+      apiFiles.includes('market.js') &&
+      apiFiles.includes('research.js');
+
+    // 6) Compound Context Cap <= 4800 preserving [ALGORITHM_LAB_RESULT: ...]
+    const compoundOut = aiService.composeBoundedPhase2Context(
+      [
+        { priority: 'CRITICAL_LOCAL_COMPUTE', content: '[ALGORITHM_LAB_RESULT: kind=bigo | class=O(n^2) | space=O(1)]' },
+        { priority: 'PRIMARY_EVIDENCE', content: 'E'.repeat(3000) },
+        { priority: 'VERIFICATION_DIRECTIVE', content: 'V'.repeat(400) },
+        { priority: 'PERSONAL_MEMORY', content: 'M'.repeat(2500) },
+      ],
+      4800
+    );
+    const compoundCapOk = compoundOut.length <= 4800 && compoundOut.includes('[ALGORITHM_LAB_RESULT:');
+
+    // 7) UI & Version Guard (Online • v4.37, Cmd+K act-algorithm-lab without footer, CodeBlock O(n))
+    const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
+    const richMdSource = fs.readFileSync(path.join(__dirname, 'components/RichMarkdownView.tsx'), 'utf8');
+    const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
+    const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
+    const day41UiWired =
+      /Online • v4\.(?:3[7-9]|[4-9]\d)/.test(appSource) &&
+      appSource.includes('AlgorithmLabModal') &&
+      bubbleSource.includes('AlgorithmLabCard') &&
+      richMdSource.includes('onAnalyzeCodeComplexity') &&
+      richMdSource.includes('>O(n)<') &&
+      paletteSource.includes('act-algorithm-lab') &&
+      !paletteSource.includes('API hôm nay:');
+
+    const passed =
+      prevAllPassed &&
+      storageMetaOk &&
+      tier1Ok &&
+      promptUnder450 &&
+      exact5Keys &&
+      zeroNewApiSlots &&
+      compoundCapOk &&
+      day41UiWired;
+
+    results.push({
+      name: 'Test_Day41_Storage_Budget_Slot_And_Prompt_Guard',
+      input: `algorithmLabMeta <= 1200B + Tier1 LOCAL_ALGO_LAB + SYSTEM_INSTRUCTION < 450w + 5 AsyncStorage keys + 0 new ./api/ + Compound Cap <= 4800 + regression ${prevCount}/${prevCount}`,
+      mode: 'DAY41_ARCHITECTURE_LOCKS',
+      output: [
+        `prevPassed=${prevAllPassed}(${prevCount})`,
+        `metaBytes=${metaBytes}(<=1200)`,
+        `tier1Ok=${tier1Ok}(score=${ranked[0]?.score})`,
+        `SYSTEM_INSTRUCTION=${words.length}w(<450)`,
+        `exact5Keys=${exact5Keys}`,
+        `apiSlots=${apiFiles.length}/12`,
+        `compoundLen=${compoundOut.length}(<=4800)`,
+        `day41UiWired=${day41UiWired}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `algorithmLabMeta=${metaBytes}B (<=1200B, 0 frames/SVG), LOCAL_ALGO_LAB Tier-1 (${ranked[0].score}đ), hồi quy ${prevCount}/${prevCount} PASS, SYSTEM_INSTRUCTION=${words.length} từ (< 450), đúng 5 khóa AsyncStorage, 0 endpoint mới trong ./api/ (${apiFiles.length}/12), Compound Cap=${compoundOut.length}c <= 4800, Online • v4.37 chuẩn DESIGN.md`
+        : `Thất bại: prev=${prevAllPassed}, meta=${storageMetaOk}(${metaBytes}B), tier1=${tier1Ok}, prompt=${promptUnder450}, 5keys=${exact5Keys}, api=${zeroNewApiSlots}, cap=${compoundCapOk}, ui=${day41UiWired}`,
+    });
+  }
+
 // ==================== BÁO CÁO BẢNG TỔNG KẾT VÀ GHI FILE JSON ====================
-console.log(`\n📊 BẢNG ĐIỂM KIỂM THỬ ${results.length} SCENARIOS (TOMORROW V4.36 — ONLINE • V4.36 — DAY 40 LIVE CODE SANDBOX):`);
+console.log(`\n📊 BẢNG ĐIỂM KIỂM THỬ ${results.length} SCENARIOS (TOMORROW V4.37 — ONLINE • V4.37 — DAY 41 ALGORITHM & COMPLEXITY LAB):`);
 console.log('-'.repeat(75));
 results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
@@ -13487,10 +13886,20 @@ console.log('='.repeat(75));
 
 console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 40 (PHASE 3 STEM LAB: LIVE CODE SANDBOX — V4.36):');
 console.log('='.repeat(75));
-const day40Results = results.slice(202);
+const day40Results = results.slice(202, 207);
 day40Results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
   console.log(`${icon} [DAY40  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
+  console.log(`   Chi tiết: ${r.details}`);
+});
+console.log('='.repeat(75));
+
+console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 41 (PHASE 3 STEM LAB: ALGORITHM & COMPLEXITY LAB — V4.37):');
+console.log('='.repeat(75));
+const day41Results = results.slice(207);
+day41Results.forEach((r, idx) => {
+  const icon = r.passed ? '✅' : '❌';
+  console.log(`${icon} [DAY41  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
   console.log(`   Chi tiết: ${r.details}`);
 });
 console.log('='.repeat(75));
@@ -13504,9 +13913,9 @@ console.log('='.repeat(75));
 
 // Ghi file training_results.json
 const reportData = {
-  version: 'v4.36',
+  version: 'v4.37',
   timestamp: new Date().toISOString(),
-  architecture: 'Tomorrow v4.36 — Day 40 Phase 3 STEM Lab (Dual Live Code Sandbox: Lazy Pyodide WASM for Python + Strict-CSP Isolated <iframe sandbox="allow-scripts"> for JS/HTML/CSS/SVG, 2-Layer Security Guard, RAM-Only LRU<=20, Inline CodeBlock ▶ Chạy thử + InlineCodeRunner with 1-Click J.A.R.V.I.S. Debug Fix, Zero-Collision /js /run /sandbox Router, Tier-1 LOCAL_CODE_SANDBOX & 3-Tab Cmd+K LiveCodeSandboxModal)',
+  architecture: 'Tomorrow v4.37 — Day 41 Phase 3 STEM Lab (Algorithm & Complexity Lab: Pure-TS Static Big-O Analyzer for Python/JS/TS/C/C++/Java, 14-Algorithm Catalog, Mermaid Flowchart TD & 7-DS SVG Visualizer, Offline 6-Preset Line-by-Line Debug Tracer <=120 frames + Pyodide sys.settrace Wrapper, Zero-Collision /bigo /trace /flow /ds /algo Router, Tier-1 LOCAL_ALGO_LAB, Compact <=1200B ChatMessage Metadata, AlgorithmLabCard + CodeBlock O(n) + 3-Tab Cmd+K AlgorithmLabModal)',
   totalScore,
   maxScore,
   allPassed,
@@ -13540,6 +13949,7 @@ const reportData = {
   day38Scenarios: day38Results,
   day39Scenarios: day39Results,
   day40Scenarios: day40Results,
+  day41Scenarios: day41Results,
   liveEvaluations: liveEvaluations.length > 0 ? liveEvaluations : undefined,
 };
 

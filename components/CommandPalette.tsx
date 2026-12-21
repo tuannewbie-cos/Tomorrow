@@ -100,6 +100,7 @@ export interface CommandPaletteProps {
   onOpenElectronicsLab?: () => void;
   onOpenMcuLab?: () => void;
   onOpenLiveCodeSandbox?: () => void;
+  onOpenAlgorithmLab?: () => void;
   isSplitPanes?: boolean;
   theme: ThemeColors;
   themeMode: ThemeMode;
@@ -151,6 +152,7 @@ export interface PaletteItem {
     | 'electronics_lab'
     | 'mcu_lab'
     | 'live_code_sandbox'
+    | 'algorithm_lab'
     | 'recall_turn';
   sessionId?: string;
   notebookId?: string;
@@ -251,6 +253,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onOpenElectronicsLab,
   onOpenMcuLab,
   onOpenLiveCodeSandbox,
+  onOpenAlgorithmLab,
   isSplitPanes = false,
   theme,
   themeMode,
@@ -740,8 +743,21 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           onOpenLiveCodeSandbox?.();
         },
       },
+      {
+        id: 'act-algorithm-lab',
+        type: 'action',
+        title: '⚡ Algorithm & Complexity Lab (Big-O • Trace • DS)',
+        subtitle: 'Phân tích Big-O tĩnh, lưu đồ Mermaid/SVG, Debug Trace từng dòng (Offline + Pyodide) & trực quan hóa CTDL (0-token)',
+        badge: 'Algo Lab',
+        iconType: 'algorithm_lab',
+        group: 'stem_lab',
+        action: () => {
+          onClose();
+          onOpenAlgorithmLab?.();
+        },
+      },
     ],
-    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onOpenKnowledgeGraph, onOpenRedTeam, onOpenPrivacyCache, onOpenPhase2Audit, onOpenPyodideLab, onOpenMathLatexStudio, onOpenPhysicsLab, onOpenPhysicsPlotStudio, onOpenChemistryLab, onOpenPeriodicMolecule, onOpenBiologyLab, onOpenElectronicsLab, onOpenMcuLab, onOpenLiveCodeSandbox, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
+    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onOpenKnowledgeGraph, onOpenRedTeam, onOpenPrivacyCache, onOpenPhase2Audit, onOpenPyodideLab, onOpenMathLatexStudio, onOpenPhysicsLab, onOpenPhysicsPlotStudio, onOpenChemistryLab, onOpenPeriodicMolecule, onOpenBiologyLab, onOpenElectronicsLab, onOpenMcuLab, onOpenLiveCodeSandbox, onOpenAlgorithmLab, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
   );
 
   // Nhóm Các Phiên Gần Đây (hiển thị khi chưa tìm kiếm)
@@ -1322,6 +1338,31 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       }
     }
 
+    if (
+      'algo'.includes(q) ||
+      'bigo'.includes(q) ||
+      'big-o'.includes(q) ||
+      'complexity'.includes(q) ||
+      'trace'.includes(q) ||
+      'debug'.includes(q) ||
+      'flowchart'.includes(q) ||
+      'mermaid'.includes(q) ||
+      'bst'.includes(q) ||
+      'heap'.includes(q) ||
+      'graph'.includes(q) ||
+      'sort'.includes(q) ||
+      'thuat toan'.includes(q) ||
+      'thuật toán'.includes(q) ||
+      'do phuc tap'.includes(q) ||
+      'độ phức tạp'.includes(q) ||
+      'stem'.includes(q)
+    ) {
+      const algoAction = quickActions.find((a) => a.id === 'act-algorithm-lab');
+      if (algoAction && !matchedActions.includes(algoAction)) {
+        matchedActions.push(algoAction);
+      }
+    }
+
     const matchedSessions: PaletteItem[] = [];
 
     for (const sess of sessions) {
@@ -1545,6 +1586,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         return <Cpu size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'live_code_sandbox':
         return <Code2 size={16} color={isSelected ? activeColor : theme.textPrimary} />;
+      case 'algorithm_lab':
+        return <Activity size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'recall_turn':
         return <Clock size={15} color={isSelected ? activeColor : theme.textSecondary} />;
       case 'session':

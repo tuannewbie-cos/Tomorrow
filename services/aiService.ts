@@ -255,6 +255,13 @@ import {
   executeLiveCodeRoute,
   type LiveCodeExecutionOutput,
 } from './liveCodeRouter';
+import {
+  ALGORITHM_LAB_EVIDENCE_SOURCE,
+  analyzeAlgorithmLabIntent,
+  isExplicitAlgorithmLabCommand,
+  type AlgorithmLabCompactMeta,
+  type AlgorithmLabRouteDecision,
+} from './algorithmLabRouter';
 
 export type Phase2ContextPriority =
   | 'CRITICAL_LOCAL_COMPUTE'
@@ -287,7 +294,9 @@ function inferPhase2BlockPriority(content: string): Phase2ContextPriority {
     upper.includes('[PYODIDE_STEM_RESULT') ||
     upper.includes('[CHEM_LAB_RESULT') ||
     upper.includes('[MOLECULE_PTABLE_CONTEXT') ||
-    upper.includes('[BIOLOGY_RAG_CONTEXT')
+    upper.includes('[BIOLOGY_RAG_CONTEXT') ||
+    upper.includes('[ALGORITHM_LAB_RESULT') ||
+    upper.includes('[LIVE_SANDBOX_RESULT')
   ) {
     return 'CRITICAL_LOCAL_COMPUTE';
   }
@@ -978,6 +987,7 @@ export interface AIResponsePayload {
   bioRagMeta?: BioRagCompactMeta;
   electronicsResult?: ElectronicsCalcResult;
   mcuSchematicResult?: McuSchematicResult;
+  algorithmLabMeta?: AlgorithmLabCompactMeta;
   // Các trường tương thích ngược nếu module cũ có tham chiếu
   reply?: string;
   emotion?: EmotionData;
@@ -4575,6 +4585,7 @@ async function doSendMessageToTomorrow(
     const isExplicitElecCommand = isExplicitElectronicsCommand(userText);
     const isExplicitMcuCmd = isExplicitMcuCommand(userText);
     const isExplicitLiveCodeCmd = isExplicitLiveCodeCommand(userText);
+    const isExplicitAlgoLabCmd = isExplicitAlgorithmLabCommand(userText);
     if (
       !isExplicitStemCommand &&
       !isExplicitChemCommand &&
@@ -4583,6 +4594,7 @@ async function doSendMessageToTomorrow(
       !isExplicitElecCommand &&
       !isExplicitMcuCmd &&
       !isExplicitLiveCodeCmd &&
+      !isExplicitAlgoLabCmd &&
       !isEarlyFastPsychBypass &&
       !hasQuantContext &&
       !hasFinancialAnalysis &&
@@ -4648,6 +4660,7 @@ async function doSendMessageToTomorrow(
       !isExplicitElecCommand &&
       !isExplicitMcuCmd &&
       !isExplicitLiveCodeCmd &&
+      !isExplicitAlgoLabCmd &&
       !isEarlyFastPsychBypass &&
       !hasQuantContext &&
       !hasFinancialAnalysis &&
@@ -4690,6 +4703,7 @@ async function doSendMessageToTomorrow(
       !isExplicitElecCommand &&
       !isExplicitMcuCmd &&
       !isExplicitLiveCodeCmd &&
+      !isExplicitAlgoLabCmd &&
       !isEarlyFastPsychBypass &&
       !hasQuantContext &&
       !hasFinancialAnalysis &&
@@ -4807,6 +4821,7 @@ async function doSendMessageToTomorrow(
       !isExplicitElecCommand &&
       !isExplicitMcuCmd &&
       !isExplicitLiveCodeCmd &&
+      !isExplicitAlgoLabCmd &&
       !isEarlyFastPsychBypass &&
       !hasQuantContext &&
       !hasFinancialAnalysis &&
@@ -4895,6 +4910,7 @@ async function doSendMessageToTomorrow(
       !isExplicitElecCommand &&
       !isExplicitMcuCmd &&
       !isExplicitLiveCodeCmd &&
+      !isExplicitAlgoLabCmd &&
       !isEarlyFastPsychBypass &&
       !hasQuantContext &&
       !hasFinancialAnalysis &&
@@ -5054,6 +5070,7 @@ async function doSendMessageToTomorrow(
       !isExplicitBioCommand &&
       !isExplicitMcuCmd &&
       !isExplicitLiveCodeCmd &&
+      !isExplicitAlgoLabCmd &&
       (!isEarlyFastPsychBypass || isExplicitElecCommand) &&
       !hasQuantContext &&
       !hasFinancialAnalysis &&
@@ -5141,6 +5158,7 @@ async function doSendMessageToTomorrow(
       !isExplicitBioCommand &&
       !isExplicitElecCommand &&
       !isExplicitLiveCodeCmd &&
+      !isExplicitAlgoLabCmd &&
       (!isEarlyFastPsychBypass || isExplicitMcuCmd) &&
       !hasQuantContext &&
       !hasFinancialAnalysis &&
@@ -5258,6 +5276,89 @@ async function doSendMessageToTomorrow(
       }
     }
 
+    // 0E-ALGO. PHÒNG LAB THUẬT TOÁN & ĐỘ PHỨC TẠP BIG-O / TRACE / MERMAID / DS (Ngày 41 — v4.37, < 5ms, 0-token lệnh tường minh)
+    let algoLabDecision: AlgorithmLabRouteDecision | null = null;
+    let resolvedAlgoLabMeta: AlgorithmLabCompactMeta | undefined = undefined;
+    let algoLabContextTag = '';
+    let hasAlgoLabContext = false;
+    if (
+      !hasPhysicsContext &&
+      !hasPhysicsPlotContext &&
+      !hasChemistryContext &&
+      !hasMoleculeViewContext &&
+      !hasBioRagContext &&
+      !hasElectronicsContext &&
+      !hasMcuContext &&
+      !hasLiveSandboxContext &&
+      !isExplicitStemCommand &&
+      !isExplicitChemCommand &&
+      !isExplicitMoleculeCommand &&
+      !isExplicitBioCommand &&
+      !isExplicitElecCommand &&
+      !isExplicitMcuCmd &&
+      !isExplicitLiveCodeCmd &&
+      (!isEarlyFastPsychBypass || isExplicitAlgoLabCmd) &&
+      !hasQuantContext &&
+      !hasFinancialAnalysis &&
+      !hasBudgetContext &&
+      !hasChartContext &&
+      !hasBriefingContext &&
+      !isDeepReaderTurn &&
+      !likelyRedTeamTurn &&
+      !attachedPdf &&
+      !imageBase64
+    ) {
+      algoLabDecision = analyzeAlgorithmLabIntent(userText, {
+        personaMode: isExplicitAlgoLabCmd ? 'JARVIS_LAB' : earlyLocalCheck?.dualPersona?.persona,
+        psychState: earlyLocalCheck?.psych?.psychState,
+        intentMode: earlyLocalCheck?.intentMode,
+        hasQuantMatch: hasQuantContext,
+        hasFinancialMatch: hasFinancialAnalysis,
+        hasBudgetMatch: hasBudgetContext,
+        hasRedTeamMatch: likelyRedTeamTurn,
+        hasPhysicsMatch: hasPhysicsContext,
+        hasPlotMatch: hasPhysicsPlotContext,
+        hasChemistryCalcMatch: hasChemistryContext,
+        hasMoleculeViewMatch: hasMoleculeViewContext,
+        hasBioMatch: hasBioRagContext,
+        hasElectronicsMatch: hasElectronicsContext,
+        hasMcuMatch: hasMcuContext,
+        hasLiveSandboxMatch: hasLiveSandboxContext,
+      });
+
+      if (algoLabDecision.shouldHandle && !algoLabDecision.openModal && algoLabDecision.compactMeta && algoLabDecision.contextTag) {
+        onStatusTextChange?.('⚡ Algorithm Lab • Đang phân tích Big-O / Trace / Sơ đồ...');
+        resolvedAlgoLabMeta = algoLabDecision.compactMeta;
+        algoLabContextTag = algoLabDecision.contextTag;
+        hasAlgoLabContext = true;
+        onStatusTextChange?.(undefined);
+
+        if (algoLabDecision.pureLocalExec && algoLabDecision.directReply) {
+          const directVerification = verifyAssistantResponse({
+            scope: 'SCIENCE',
+            userMessage: userText,
+            assistantText: algoLabDecision.directReply,
+            evidenceText: algoLabContextTag,
+            sources: [ALGORITHM_LAB_EVIDENCE_SOURCE],
+            basisHint: 'LOCAL_COMPUTE',
+            now: customNow,
+          });
+
+          return {
+            replies: [algoLabDecision.directReply],
+            reply: algoLabDecision.directReply,
+            session_title: resolvedAlgoLabMeta.title.slice(0, 42) || 'Algorithm & Complexity Lab',
+            should_update_title: recentChats.length === 0,
+            conversation_state: 'expert_guidance',
+            memory_note: '',
+            jarvis_intent: 'system_command',
+            algorithmLabMeta: resolvedAlgoLabMeta,
+            factVerification: directVerification,
+          };
+        }
+      }
+    }
+
     // 0E-STEM. CẦU NỐI PHÒNG LAB STEM PYODIDE WASM (Ngày 31 — v4.27, nạp lười 0 MB RAM khi chưa dùng)
     let stemComputeOutput: StemComputeRunOutput | null = null;
     let hasPyodideContext = false;
@@ -5274,7 +5375,9 @@ async function doSendMessageToTomorrow(
       !hasElectronicsContext &&
       !hasMcuContext &&
       !hasLiveSandboxContext &&
+      !hasAlgoLabContext &&
       !isExplicitLiveCodeCmd &&
+      !isExplicitAlgoLabCmd &&
       !isEarlyFastPsychBypass &&
       !hasQuantContext &&
       !hasFinancialAnalysis &&
@@ -5363,6 +5466,7 @@ async function doSendMessageToTomorrow(
       (hasElectronicsContext && !forceWebSearch) ||
       (hasMcuContext && !forceWebSearch) ||
       (hasLiveSandboxContext && !forceWebSearch) ||
+      (hasAlgoLabContext && !forceWebSearch) ||
       (hasPyodideContext && !forceWebSearch) ||
       (isDeepReaderTurn && !deepRoute.alsoNeedsExternalWeb && !forceWebSearch) ||
       (hasQuantContext && !forceWebSearch) ||
@@ -5579,8 +5683,8 @@ async function doSendMessageToTomorrow(
       directive.temperature = Math.min(directive.temperature ?? 0.3, 0.3);
       directive.intentMode = 'EXPERT_JARVIS';
       directive.domain = 'STEM_ELECTRONICS';
-    } else if (hasLiveSandboxContext) {
-      directive.dynamicMaxTokens = Math.max(directive.dynamicMaxTokens, 1600);
+    } else if (hasLiveSandboxContext || hasAlgoLabContext) {
+      directive.dynamicMaxTokens = Math.max(directive.dynamicMaxTokens, 1700);
       directive.temperature = Math.min(directive.temperature ?? 0.25, 0.25);
       directive.intentMode = 'EXPERT_JARVIS';
       directive.domain = 'CODE_CS';
@@ -5762,8 +5866,8 @@ async function doSendMessageToTomorrow(
           hasLiveMarketData: isLiveMarketData || Boolean(redTeamEvidence && redTeamEvidence.marketSnapshots.length > 0),
           hasPdfContext: isDeepReaderTurn,
           hasWebResearch: Boolean(webSearchContext.searched) || Boolean(redTeamEvidence && redTeamEvidence.sources.length > 0),
-          hasScienceContext: hasPyodideContext || hasPhysicsContext || hasPhysicsPlotContext || hasChemistryContext || hasMoleculeViewContext || hasBioRagContext || hasElectronicsContext || hasMcuContext || hasLiveSandboxContext,
-          hasLocalStemEngine: hasPyodideContext || hasPhysicsContext || hasPhysicsPlotContext || hasChemistryContext || hasMoleculeViewContext || hasElectronicsContext || hasMcuContext || hasLiveSandboxContext || Boolean(hasBioRagContext && (bioRouteMatch?.mode === 'dna' || bioRouteMatch?.mode === 'hardy_weinberg')),
+          hasScienceContext: hasPyodideContext || hasPhysicsContext || hasPhysicsPlotContext || hasChemistryContext || hasMoleculeViewContext || hasBioRagContext || hasElectronicsContext || hasMcuContext || hasLiveSandboxContext || hasAlgoLabContext,
+          hasLocalStemEngine: hasPyodideContext || hasPhysicsContext || hasPhysicsPlotContext || hasChemistryContext || hasMoleculeViewContext || hasElectronicsContext || hasMcuContext || hasLiveSandboxContext || hasAlgoLabContext || Boolean(hasBioRagContext && (bioRouteMatch?.mode === 'dna' || bioRouteMatch?.mode === 'hardy_weinberg')),
         });
 
     let scienceRefBundle: ScienceReferenceBundle = {
@@ -5785,6 +5889,7 @@ async function doSendMessageToTomorrow(
       !hasElectronicsContext &&
       !hasMcuContext &&
       !hasLiveSandboxContext &&
+      !hasAlgoLabContext &&
       !hasPyodideContext &&
       (!webSearchContext.searched || forceWebSearch);
 
@@ -5966,13 +6071,18 @@ async function doSendMessageToTomorrow(
       verificationRawSources.push(liveCodeOutput.evidenceSource);
     }
 
+    if (hasAlgoLabContext && algoLabContextTag) {
+      verificationEvidenceParts.push(algoLabContextTag);
+      verificationRawSources.push(ALGORITHM_LAB_EVIDENCE_SOURCE);
+    }
+
     if (hasPyodideContext && stemComputeOutput) {
       verificationEvidenceParts.push(stemComputeOutput.contextTag);
       verificationRawSources.push(stemComputeOutput.evidenceSource);
     }
 
     const preBasisHint: VerificationBasis =
-      hasLocalFinanceEngine || hasPyodideContext || hasLiveSandboxContext || hasPhysicsContext || hasPhysicsPlotContext || hasChemistryContext || hasMoleculeViewContext || hasElectronicsContext || hasMcuContext || (hasBioRagContext && (bioRouteMatch?.mode === 'dna' || bioRouteMatch?.mode === 'hardy_weinberg'))
+      hasLocalFinanceEngine || hasPyodideContext || hasLiveSandboxContext || hasAlgoLabContext || hasPhysicsContext || hasPhysicsPlotContext || hasChemistryContext || hasMoleculeViewContext || hasElectronicsContext || hasMcuContext || (hasBioRagContext && (bioRouteMatch?.mode === 'dna' || bioRouteMatch?.mode === 'hardy_weinberg'))
         ? resolvedChemistryMeta?.source === 'PUBCHEM_API'
           ? 'SCIENCE_REFERENCE'
           : 'LOCAL_COMPUTE'
@@ -6079,12 +6189,16 @@ async function doSendMessageToTomorrow(
       hasLiveSandboxContext && liveSandboxContextTag
         ? `${liveSandboxContextTag}\n[LIVE_SANDBOX_RULE: Trả lời trọn vẹn trong ĐÚNG 1 bong bóng sạch sẽ (mảng "replies" có đúng 1 phần tử). Giữ nguyên chính xác 100% kết quả thực thi thật (stdout/returnValue/lỗi) trong [LIVE_SANDBOX_RESULT], giải thích ngắn gọn hoặc chỉ nguyên nhân lỗi nếu ok=false.]\n\n`
         : '';
+    const algoLabPrefix =
+      hasAlgoLabContext && algoLabContextTag
+        ? `${algoLabContextTag}\n[ALGO_LAB_RULE: Trả lời trọn vẹn trong ĐÚNG 1 bong bóng sạch sẽ (mảng "replies" có đúng 1 phần tử). Thẻ trực quan hóa Algorithm Lab đã gắn sẵn bên dưới; giữ nguyên chính xác kết quả Big-O, hotspots, số bước trace hoặc cấu trúc dữ liệu trong [ALGORITHM_LAB_RESULT], kèm gợi ý tối ưu ngắn gọn.]\n\n`
+        : '';
     const pyodidePrefix =
       hasPyodideContext && stemComputeOutput?.contextTag
         ? `${stemComputeOutput.contextTag}\n[PYODIDE_RULE: Trả lời trọn vẹn trong ĐÚNG 1 bong bóng sạch sẽ (mảng "replies" có đúng 1 phần tử). Trình bày lời giải từng bước mạch lạc khớp 100% với kết quả đã kiểm chứng trong [PYODIDE_STEM_RESULT].]\n\n`
         : '';
 
-    let finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${redTeamPrefix}${physicsPrefix}${physicsPlotPrefix}${chemistryPrefix}${moleculePrefix}${bioRagPrefix}${electronicsPrefix}${mcuPrefix}${liveSandboxPrefix}${pyodidePrefix}${briefingPrefix}${quantPrefix}${financialPrefix}${chartPrefix}${budgetPrefix}${sciencePrefix}${quotePrefix}${safeUserText}\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
+    let finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${redTeamPrefix}${physicsPrefix}${physicsPlotPrefix}${chemistryPrefix}${moleculePrefix}${bioRagPrefix}${electronicsPrefix}${mcuPrefix}${liveSandboxPrefix}${algoLabPrefix}${pyodidePrefix}${briefingPrefix}${quantPrefix}${financialPrefix}${chartPrefix}${budgetPrefix}${sciencePrefix}${quotePrefix}${safeUserText}\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
     if (isDeepReaderTurn && deepReaderSlice.formattedContext) {
       const extraWebBlock =
         webSearchContext.searched && webSearchContext.formattedContext
@@ -6262,6 +6376,7 @@ async function doSendMessageToTomorrow(
       (hasElectronicsContext ? 1 : 0) +
       (hasMcuContext ? 1 : 0) +
       (hasLiveSandboxContext ? 1 : 0) +
+      (hasAlgoLabContext ? 1 : 0) +
       (hasPyodideContext ? 1 : 0) +
       (isDeepReaderTurn ? 1 : 0) +
       (webSearchContext.searched ? 1 : 0) +
@@ -6295,6 +6410,9 @@ async function doSendMessageToTomorrow(
             : []),
           ...(liveSandboxPrefix
             ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: liveSandboxPrefix }]
+            : []),
+          ...(algoLabPrefix
+            ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: algoLabPrefix }]
             : []),
           ...(pyodidePrefix ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: pyodidePrefix }] : []),
           ...(quantPrefix ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: quantPrefix }] : []),
@@ -6595,6 +6713,9 @@ async function doSendMessageToTomorrow(
           if (resolvedMcuResult) {
             parsed.mcuSchematicResult = resolvedMcuResult;
           }
+          if (resolvedAlgoLabMeta) {
+            parsed.algorithmLabMeta = resolvedAlgoLabMeta;
+          }
           if (isEmotionalChitChatTurn) {
             parsed.sources = [];
           } else if (webSearchContext.searched) {
@@ -6739,6 +6860,9 @@ async function doSendMessageToTomorrow(
           if (resolvedMcuResult) {
             parsed.mcuSchematicResult = resolvedMcuResult;
           }
+          if (resolvedAlgoLabMeta) {
+            parsed.algorithmLabMeta = resolvedAlgoLabMeta;
+          }
           if (isEmotionalChitChatTurn) {
             parsed.sources = [];
           } else if (webSearchContext.searched) {
@@ -6839,6 +6963,9 @@ async function doSendMessageToTomorrow(
     }
     if (resolvedMcuResult) {
       fallbackRes.mcuSchematicResult = resolvedMcuResult;
+    }
+    if (resolvedAlgoLabMeta) {
+      fallbackRes.algorithmLabMeta = resolvedAlgoLabMeta;
     }
     if (bioWebSources.length > 0 && (!fallbackRes.sources || fallbackRes.sources.length === 0)) {
       fallbackRes.sources = bioWebSources;
