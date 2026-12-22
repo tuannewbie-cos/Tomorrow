@@ -20,6 +20,7 @@ import type { BioRagCompactMeta } from '../services/biologyRouter';
 import type { ElectronicsCalcResult } from '../services/electronicsCalculatorService';
 import type { McuSchematicResult } from '../services/mcuPinoutService';
 import type { AlgorithmLabCompactMeta } from '../services/algorithmLabRouter';
+import type { CompactRepoSummaryCard } from '../services/repoContextService';
 
 export interface EmotionData {
   emoji: string;
@@ -45,11 +46,14 @@ export interface QuotedSelection {
 }
 
 export interface ChatAttachmentMeta {
-  kind: 'pdf' | 'url';
+  kind: 'pdf' | 'url' | 'repo';
   name: string;
   pages?: number;
   wordCount?: number;
   url?: string;
+  fileCount?: number;
+  languages?: string[];
+  repoBranch?: string;
 }
 
 export interface QuantMessageMeta {
@@ -99,6 +103,7 @@ export interface ChatMessage {
   electronicsResult?: ElectronicsCalcResult;
   mcuSchematicResult?: McuSchematicResult;
   algorithmLabMeta?: AlgorithmLabCompactMeta;
+  repoSummaryCard?: CompactRepoSummaryCard;
 }
 
 export interface StudySubject {

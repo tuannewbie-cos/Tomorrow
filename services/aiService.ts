@@ -124,6 +124,18 @@ import {
   buildDeepReaderPromptSlice,
 } from './deepReaderService';
 import {
+  buildCompactRepoSummaryCard,
+  fetchGitHubRepoViaHub,
+  getSessionRepoBundle,
+  setSessionRepoBundle,
+  type CompactRepoSummaryCard,
+  type ProjectContextBundle,
+} from './repoContextService';
+import {
+  buildRepoPromptBlock,
+  detectRepoContextIntent,
+} from './repoContextRouter';
+import {
   runLocalQuantPipeline,
   detectAndParseQuantQuery,
   buildQuantPromptSlice,
@@ -988,6 +1000,7 @@ export interface AIResponsePayload {
   electronicsResult?: ElectronicsCalcResult;
   mcuSchematicResult?: McuSchematicResult;
   algorithmLabMeta?: AlgorithmLabCompactMeta;
+  repoSummaryCard?: CompactRepoSummaryCard;
   // Các trường tương thích ngược nếu module cũ có tham chiếu
   reply?: string;
   emotion?: EmotionData;
@@ -4232,7 +4245,8 @@ async function doSendMessageToTomorrow(
   chartContextTag?: string,
   budgetContextTag?: string,
   redTeamOptions?: RedTeamOptions,
-  onStatusTextChange?: (statusText: string | undefined) => void
+  onStatusTextChange?: (statusText: string | undefined) => void,
+  attachedRepo?: ProjectContextBundle | null
 ): Promise<AIResponsePayload> {
   if (externalSignal?.aborted) {
     return {
@@ -4344,8 +4358,78 @@ async function doSendMessageToTomorrow(
       quotedMatch && (isAskLinkIntent || quotedMatch.matchedSource)
     );
 
-    // 0B. DEEP URL & LOCAL PDF READER (v4.16 — ưu tiên định tuyến thẳng DEEP_READER, tránh đụng Autonomous Researcher Ngày 19)
+    // 0A-REPO. GITHUB REPO & MULTI-FILE CODE CONTEXT READER (Ngày 42 — v4.38, ưu tiên cao hơn Day 20 r.jina.ai & Day 19 Web Researcher)
     const effectiveSessionId = currentSessionId || 'default-session';
+    const existingSessionRepo = getSessionRepoBundle(effectiveSessionId);
+    const repoRoute = detectRepoContextIntent(userText, {
+      attachedRepo,
+      sessionRepo: existingSessionRepo,
+    });
+
+    let activeRepoBundle: ProjectContextBundle | null = null;
+    let repoPromptBlock = '';
+    let resolvedRepoSummaryCard: CompactRepoSummaryCard | undefined = undefined;
+    let repoWebSources: WebSource[] = [];
+    let isRepoContextTurn = false;
+    let repoLoadErrorNote = '';
+
+    if (repoRoute.matched) {
+      if (repoRoute.route === 'GITHUB_REPO_READER' && repoRoute.githubTarget) {
+        try {
+          if (onStatusTextChange) {
+            onStatusTextChange('⌘ Đang đọc cấu trúc & mã nguồn repo GitHub...');
+          }
+          if (onSearchStatusChange) onSearchStatusChange(true);
+          const fetchedRepo = await fetchGitHubRepoViaHub(
+            repoRoute.githubTarget.originalUrl,
+            repoRoute.cleanedQuery,
+            10
+          );
+          if (fetchedRepo.ok && fetchedRepo.bundle) {
+            activeRepoBundle = fetchedRepo.bundle;
+            setSessionRepoBundle(effectiveSessionId, activeRepoBundle);
+          } else {
+            repoLoadErrorNote = fetchedRepo.error || 'Không thể tải cấu trúc repo GitHub này (có thể là repo private hoặc vượt giới hạn).';
+          }
+        } catch (err: any) {
+          repoLoadErrorNote = err?.message || 'Lỗi kết nối khi đọc repo GitHub.';
+        } finally {
+          if (onSearchStatusChange) onSearchStatusChange(false);
+          if (onStatusTextChange) onStatusTextChange(undefined);
+        }
+      } else if (attachedRepo) {
+        activeRepoBundle = attachedRepo;
+        setSessionRepoBundle(effectiveSessionId, attachedRepo);
+      } else if (existingSessionRepo) {
+        activeRepoBundle = existingSessionRepo;
+      }
+
+      if (activeRepoBundle) {
+        const builtRepo = buildRepoPromptBlock(activeRepoBundle, repoRoute.cleanedQuery, 14000);
+        repoPromptBlock = builtRepo.promptBlock;
+        resolvedRepoSummaryCard = buildCompactRepoSummaryCard(
+          activeRepoBundle,
+          builtRepo.selection.selectedFiles
+        );
+        if (activeRepoBundle.repoUrl) {
+          repoWebSources.push({
+            title: `GitHub: ${activeRepoBundle.name}`,
+            url: activeRepoBundle.repoUrl,
+            domain: 'github.com',
+            source: 'GitHub',
+            snippet:
+              activeRepoBundle.description ||
+              `${activeRepoBundle.primaryLanguage || 'Code'} • ${activeRepoBundle.totalFilesIndexed} tệp đã lập chỉ mục`,
+          });
+        }
+        isRepoContextTurn = true;
+      } else if (repoLoadErrorNote) {
+        repoPromptBlock = `[REPO_CONTEXT: status="FETCH_ERROR" | target="${repoRoute.githubTarget?.canonicalUrl || 'github'}"]\nKhông đọc được repo GitHub: ${repoLoadErrorNote}. Hãy thông báo ngắn gọn, trung thực cho người dùng (gợi ý kiểm tra repo có public không hoặc kéo-thả thư mục code cục bộ vào khung chat), tuyệt đối KHÔNG bịa mã nguồn.`;
+        isRepoContextTurn = true;
+      }
+    }
+
+    // 0B. DEEP URL & LOCAL PDF READER (v4.16 — ưu tiên định tuyến thẳng DEEP_READER, tránh đụng Autonomous Researcher Ngày 19)
     if (attachedPdf) {
       saveSessionDocument(effectiveSessionId, {
         kind: 'pdf',
@@ -4354,12 +4438,19 @@ async function doSendMessageToTomorrow(
       });
     }
 
-    const deepRoute = detectDeepReaderRouting({
-      userText,
-      attachedPdf,
-      sessionId: effectiveSessionId,
-      hasQuotedSelection: Boolean(quotedSelection?.text),
-    });
+    const deepRoute = isRepoContextTurn
+      ? {
+          route: 'NONE' as const,
+          explicitUrls: [] as string[],
+          sessionDocs: [] as SessionDocument[],
+          alsoNeedsExternalWeb: false,
+        }
+      : detectDeepReaderRouting({
+          userText,
+          attachedPdf,
+          sessionId: effectiveSessionId,
+          hasQuotedSelection: Boolean(quotedSelection?.text),
+        });
 
     let deepReaderSlice: { formattedContext: string; sources: WebSource[]; includedPages: number[] } = {
       formattedContext: '',
@@ -4445,6 +4536,8 @@ async function doSendMessageToTomorrow(
     const isEmotionalChitChatTurn = Boolean(
       !redTeamOptions?.forceRedTeam &&
         !attachedPdf &&
+        !attachedRepo &&
+        !isRepoContextTurn &&
         !precomputedFinancialResult &&
         !forceWebSearch &&
         !quotedSelection?.text &&
@@ -4454,6 +4547,8 @@ async function doSendMessageToTomorrow(
     const earlyLocalCheck =
       !redTeamOptions?.forceRedTeam &&
       !attachedPdf &&
+      !attachedRepo &&
+      !isRepoContextTurn &&
       !precomputedFinancialResult &&
       !forceWebSearch &&
       !quotedSelection?.text &&
@@ -4476,6 +4571,7 @@ async function doSendMessageToTomorrow(
       !redTeamOptions?.forceRedTeam &&
       !precomputedFinancialResult &&
       !isDeepReaderTurn &&
+      !isRepoContextTurn &&
       !attachedPdf &&
       !hasBriefingContext &&
       !hasChartContext &&
@@ -4563,7 +4659,8 @@ async function doSendMessageToTomorrow(
       !hasBudgetContext &&
       !hasChartContext &&
       !hasBriefingContext &&
-      !isDeepReaderTurn
+      !isDeepReaderTurn &&
+      !isRepoContextTurn
         ? detectRedTeamIntent(userText, {
             forceRedTeam: redTeamOptions?.forceRedTeam,
             forcedDomain: redTeamOptions?.forcedDomain,
@@ -4602,6 +4699,7 @@ async function doSendMessageToTomorrow(
       !hasChartContext &&
       !hasBriefingContext &&
       !isDeepReaderTurn &&
+      !isRepoContextTurn &&
       !likelyRedTeamTurn &&
       !attachedPdf &&
       !imageBase64
@@ -4668,6 +4766,7 @@ async function doSendMessageToTomorrow(
       !hasChartContext &&
       !hasBriefingContext &&
       !isDeepReaderTurn &&
+      !isRepoContextTurn &&
       !likelyRedTeamTurn &&
       !attachedPdf &&
       !imageBase64
@@ -4711,6 +4810,7 @@ async function doSendMessageToTomorrow(
       !hasChartContext &&
       !hasBriefingContext &&
       !isDeepReaderTurn &&
+      !isRepoContextTurn &&
       !likelyRedTeamTurn &&
       !attachedPdf &&
       !imageBase64
@@ -4829,6 +4929,7 @@ async function doSendMessageToTomorrow(
       !hasChartContext &&
       !hasBriefingContext &&
       !isDeepReaderTurn &&
+      !isRepoContextTurn &&
       !likelyRedTeamTurn &&
       !attachedPdf &&
       !imageBase64
@@ -4918,6 +5019,7 @@ async function doSendMessageToTomorrow(
       !hasChartContext &&
       !hasBriefingContext &&
       !isDeepReaderTurn &&
+      !isRepoContextTurn &&
       !likelyRedTeamTurn &&
       !attachedPdf &&
       !imageBase64
@@ -5078,6 +5180,7 @@ async function doSendMessageToTomorrow(
       !hasChartContext &&
       !hasBriefingContext &&
       !isDeepReaderTurn &&
+      !isRepoContextTurn &&
       !likelyRedTeamTurn &&
       !attachedPdf &&
       !imageBase64
@@ -5166,6 +5269,7 @@ async function doSendMessageToTomorrow(
       !hasChartContext &&
       !hasBriefingContext &&
       !isDeepReaderTurn &&
+      !isRepoContextTurn &&
       !likelyRedTeamTurn &&
       !attachedPdf &&
       !imageBase64
@@ -5304,6 +5408,7 @@ async function doSendMessageToTomorrow(
       !hasChartContext &&
       !hasBriefingContext &&
       !isDeepReaderTurn &&
+      !isRepoContextTurn &&
       !likelyRedTeamTurn &&
       !attachedPdf &&
       !imageBase64
@@ -5385,6 +5490,7 @@ async function doSendMessageToTomorrow(
       !hasChartContext &&
       !hasBriefingContext &&
       !isDeepReaderTurn &&
+      !isRepoContextTurn &&
       !likelyRedTeamTurn &&
       !attachedPdf &&
       !imageBase64
@@ -5469,6 +5575,7 @@ async function doSendMessageToTomorrow(
       (hasAlgoLabContext && !forceWebSearch) ||
       (hasPyodideContext && !forceWebSearch) ||
       (isDeepReaderTurn && !deepRoute.alsoNeedsExternalWeb && !forceWebSearch) ||
+      (isRepoContextTurn && !repoRoute.alsoNeedsExternalWeb && !forceWebSearch) ||
       (hasQuantContext && !forceWebSearch) ||
       (hasChartContext && !forceWebSearch) ||
       (hasBudgetContext && !forceWebSearch) ||
@@ -5494,6 +5601,21 @@ async function doSendMessageToTomorrow(
       } finally {
         if (onSearchStatusChange) onSearchStatusChange(false);
       }
+    }
+
+    // Gắn nguồn GitHub Repo vào webSearchContext.sources để thẻ nguồn & TextSelectionPopover hoạt động
+    if (repoWebSources.length > 0) {
+      const existingList = Array.isArray(webSearchContext.sources) ? webSearchContext.sources : [];
+      const mergedRepoSources = [
+        ...repoWebSources,
+        ...existingList.filter((s: any) => s?.url && !repoWebSources.some((r) => r.url === s.url)),
+      ].slice(0, 6);
+      webSearchContext = {
+        ...webSearchContext,
+        searched: true,
+        topic: webSearchContext.topic || 'GITHUB_REPO',
+        sources: mergedRepoSources,
+      };
     }
 
     // Gắn nguồn URL đã đọc sâu vào webSearchContext.sources để hiển thị NGUỒN TRÍCH DẪN & hỗ trợ Text Selection
@@ -5565,7 +5687,7 @@ async function doSendMessageToTomorrow(
     const redTeamActive = Boolean(
       redTeamIntent.shouldActivate &&
         (redTeamOptions?.forceRedTeam ||
-          (!isDeepReaderTurn && !hasQuantContext && !hasFinancialAnalysis && !hasBudgetContext && !hasChartContext && !hasBriefingContext))
+          (!isDeepReaderTurn && !isRepoContextTurn && !hasQuantContext && !hasFinancialAnalysis && !hasBudgetContext && !hasChartContext && !hasBriefingContext))
     );
     let redTeamEvidence: RedTeamEvidenceBundle | null = null;
     let redTeamContextSlice = '';
@@ -5622,7 +5744,13 @@ async function doSendMessageToTomorrow(
             webSearchContext.formattedContext.includes('[AUTONOMOUS_RESEARCH_DOSSIER:')))
     );
 
-    if (isDeepReaderTurn) {
+    if (isRepoContextTurn) {
+      directive.dynamicMaxTokens = Math.max(directive.dynamicMaxTokens, 2000);
+      directive.dynamicTimeout = Math.max(directive.dynamicTimeout || 25000, 32000);
+      directive.temperature = Math.min(directive.temperature ?? 0.25, 0.25);
+      directive.intentMode = 'EXPERT_JARVIS';
+      directive.domain = 'CODE_CS';
+    } else if (isDeepReaderTurn) {
       directive.dynamicMaxTokens = Math.max(directive.dynamicMaxTokens, 2000);
       directive.dynamicTimeout = Math.max(directive.dynamicTimeout || 25000, 32000);
       directive.temperature = Math.min(directive.temperature ?? 0.3, hasFinancialAnalysis ? 0.25 : 0.3);
@@ -5697,7 +5825,16 @@ async function doSendMessageToTomorrow(
       }
     }
 
-    const dualPersona = redTeamActive
+    const dualPersona = isRepoContextTurn
+      ? resolveDualPersona({
+          intentMode: 'EXPERT_JARVIS',
+          expertDomain: 'CODE_CS',
+          psychProfile: directive.psych,
+          chrono,
+          hasImage,
+          userText,
+        })
+      : redTeamActive
       ? resolveDualPersona({
           intentMode: 'EXPERT_JARVIS',
           expertDomain:
@@ -5879,6 +6016,7 @@ async function doSendMessageToTomorrow(
     const shouldFetchScienceRef =
       (verificationScope === 'SCIENCE' || verificationScope === 'HYBRID') &&
       !isDeepReaderTurn &&
+      !isRepoContextTurn &&
       !hasQuantContext &&
       !hasFinancialAnalysis &&
       !hasPhysicsContext &&
@@ -6199,7 +6337,13 @@ async function doSendMessageToTomorrow(
         : '';
 
     let finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${redTeamPrefix}${physicsPrefix}${physicsPlotPrefix}${chemistryPrefix}${moleculePrefix}${bioRagPrefix}${electronicsPrefix}${mcuPrefix}${liveSandboxPrefix}${algoLabPrefix}${pyodidePrefix}${briefingPrefix}${quantPrefix}${financialPrefix}${chartPrefix}${budgetPrefix}${sciencePrefix}${quotePrefix}${safeUserText}\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
-    if (isDeepReaderTurn && deepReaderSlice.formattedContext) {
+    if (isRepoContextTurn && repoPromptBlock) {
+      const extraWebBlock =
+        webSearchContext.searched && webSearchContext.formattedContext
+          ? `\n\n${webSearchContext.formattedContext}`
+          : '';
+      finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${quotePrefix}${repoPromptBlock}${extraWebBlock}\n\n[CÂU HỎI / TIN NHẮN CỦA NGƯỜI DÙNG]:\n${safeUserText}\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
+    } else if (isDeepReaderTurn && deepReaderSlice.formattedContext) {
       const extraWebBlock =
         webSearchContext.searched && webSearchContext.formattedContext
           ? `\n\n${webSearchContext.formattedContext}`
@@ -6232,6 +6376,7 @@ async function doSendMessageToTomorrow(
         Boolean(directive.domain && directive.domain.startsWith('STEM_')) ||
         Boolean(webSearchContext.searched) ||
         isDeepReaderTurn ||
+        isRepoContextTurn ||
         hasFinancialAnalysis ||
         hasChartContext ||
         redTeamActive ||
@@ -6716,6 +6861,9 @@ async function doSendMessageToTomorrow(
           if (resolvedAlgoLabMeta) {
             parsed.algorithmLabMeta = resolvedAlgoLabMeta;
           }
+          if (resolvedRepoSummaryCard) {
+            parsed.repoSummaryCard = resolvedRepoSummaryCard;
+          }
           if (isEmotionalChitChatTurn) {
             parsed.sources = [];
           } else if (webSearchContext.searched) {
@@ -6863,6 +7011,9 @@ async function doSendMessageToTomorrow(
           if (resolvedAlgoLabMeta) {
             parsed.algorithmLabMeta = resolvedAlgoLabMeta;
           }
+          if (resolvedRepoSummaryCard) {
+            parsed.repoSummaryCard = resolvedRepoSummaryCard;
+          }
           if (isEmotionalChitChatTurn) {
             parsed.sources = [];
           } else if (webSearchContext.searched) {
@@ -6967,6 +7118,9 @@ async function doSendMessageToTomorrow(
     if (resolvedAlgoLabMeta) {
       fallbackRes.algorithmLabMeta = resolvedAlgoLabMeta;
     }
+    if (resolvedRepoSummaryCard) {
+      fallbackRes.repoSummaryCard = resolvedRepoSummaryCard;
+    }
     if (bioWebSources.length > 0 && (!fallbackRes.sources || fallbackRes.sources.length === 0)) {
       fallbackRes.sources = bioWebSources;
     }
@@ -7029,7 +7183,8 @@ export async function sendMessageToTomorrow(
   chartContextTag?: string,
   budgetContextTag?: string,
   redTeamOptions?: RedTeamOptions,
-  onStatusTextChange?: (statusText: string | undefined) => void
+  onStatusTextChange?: (statusText: string | undefined) => void,
+  attachedRepo?: ProjectContextBundle | null
 ): Promise<AIResponsePayload> {
   if (externalSignal?.aborted) {
     return {
@@ -7068,7 +7223,8 @@ export async function sendMessageToTomorrow(
       chartContextTag,
       budgetContextTag,
       redTeamOptions,
-      onStatusTextChange
+      onStatusTextChange,
+      attachedRepo
     );
   } finally {
     releaseAISlot();

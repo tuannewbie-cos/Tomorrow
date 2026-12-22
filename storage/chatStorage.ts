@@ -3,9 +3,10 @@ import { ChatMessage, UserMemoryProfile, ChatSession, UserMemoryVault, Structure
 import type { RedTeamMessageMeta } from '../services/redTeamStrategyService';
 import type { MoleculeViewCompactMeta } from '../services/moleculeViewRouter';
 import type { BioRagCompactMeta } from '../services/biologyRouter';
+import type { CompactRepoSummaryCard } from '../services/repoContextService';
 import { migrateAndNormalizeVault, DEFAULT_STRUCTURED_VAULT } from '../services/memoryVaultService';
 
-export type { ChatMessage, RedTeamMessageMeta, MoleculeViewCompactMeta, BioRagCompactMeta };
+export type { ChatMessage, RedTeamMessageMeta, MoleculeViewCompactMeta, BioRagCompactMeta, CompactRepoSummaryCard };
 
 export const STORAGE_KEYS = {
   CHAT_SESSIONS: 'CHAT_SESSIONS_V2',

@@ -46,6 +46,7 @@ import {
   Zap,
   Cpu,
   Code2,
+  FolderGit2,
 } from 'lucide-react-native';
 import { ChatSession, UserMemoryProfile } from '../types/chat';
 import { ThemeColors, ThemeMode } from '../constants/theme';
@@ -101,6 +102,7 @@ export interface CommandPaletteProps {
   onOpenMcuLab?: () => void;
   onOpenLiveCodeSandbox?: () => void;
   onOpenAlgorithmLab?: () => void;
+  onOpenRepoContext?: () => void;
   isSplitPanes?: boolean;
   theme: ThemeColors;
   themeMode: ThemeMode;
@@ -153,6 +155,7 @@ export interface PaletteItem {
     | 'mcu_lab'
     | 'live_code_sandbox'
     | 'algorithm_lab'
+    | 'repo_context'
     | 'recall_turn';
   sessionId?: string;
   notebookId?: string;
@@ -254,6 +257,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onOpenMcuLab,
   onOpenLiveCodeSandbox,
   onOpenAlgorithmLab,
+  onOpenRepoContext,
   isSplitPanes = false,
   theme,
   themeMode,
@@ -756,8 +760,21 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           onOpenAlgorithmLab?.();
         },
       },
+      {
+        id: 'act-repo-context',
+        type: 'action',
+        title: '📂 Đọc Repo GitHub / Nhiều file Code (Project Context)',
+        subtitle: 'Tải cây thư mục & mã nguồn GitHub (0-token preview) hoặc nạp thư mục code cục bộ có tường lửa bảo mật .env',
+        badge: 'Repo Lab',
+        iconType: 'repo_context',
+        group: 'stem_lab',
+        action: () => {
+          onClose();
+          onOpenRepoContext?.();
+        },
+      },
     ],
-    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onOpenKnowledgeGraph, onOpenRedTeam, onOpenPrivacyCache, onOpenPhase2Audit, onOpenPyodideLab, onOpenMathLatexStudio, onOpenPhysicsLab, onOpenPhysicsPlotStudio, onOpenChemistryLab, onOpenPeriodicMolecule, onOpenBiologyLab, onOpenElectronicsLab, onOpenMcuLab, onOpenLiveCodeSandbox, onOpenAlgorithmLab, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
+    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onOpenKnowledgeGraph, onOpenRedTeam, onOpenPrivacyCache, onOpenPhase2Audit, onOpenPyodideLab, onOpenMathLatexStudio, onOpenPhysicsLab, onOpenPhysicsPlotStudio, onOpenChemistryLab, onOpenPeriodicMolecule, onOpenBiologyLab, onOpenElectronicsLab, onOpenMcuLab, onOpenLiveCodeSandbox, onOpenAlgorithmLab, onOpenRepoContext, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
   );
 
   // Nhóm Các Phiên Gần Đây (hiển thị khi chưa tìm kiếm)
@@ -1363,6 +1380,24 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       }
     }
 
+    if (
+      'repo'.includes(q) ||
+      'github'.includes(q) ||
+      'codebase'.includes(q) ||
+      'project'.includes(q) ||
+      'du an'.includes(q) ||
+      'dự án'.includes(q) ||
+      'thu muc'.includes(q) ||
+      'thư mục'.includes(q) ||
+      'git'.includes(q) ||
+      'stem'.includes(q)
+    ) {
+      const repoAction = quickActions.find((a) => a.id === 'act-repo-context');
+      if (repoAction && !matchedActions.includes(repoAction)) {
+        matchedActions.push(repoAction);
+      }
+    }
+
     const matchedSessions: PaletteItem[] = [];
 
     for (const sess of sessions) {
@@ -1588,6 +1623,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         return <Code2 size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'algorithm_lab':
         return <Activity size={16} color={isSelected ? activeColor : theme.textPrimary} />;
+      case 'repo_context':
+        return <FolderGit2 size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'recall_turn':
         return <Clock size={15} color={isSelected ? activeColor : theme.textSecondary} />;
       case 'session':

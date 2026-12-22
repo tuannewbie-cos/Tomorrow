@@ -19,6 +19,7 @@ import {
 import { isMorningBriefingIntent } from './morningBriefingService';
 import { maskOutboundQuery } from './piiMaskerService';
 import { isCasualEmotionalChitChat } from './personaRouter';
+import { extractGitHubRepoUrls } from './repoContextService';
 
 export interface MatchedQuoteContext {
   quotedText: string;
@@ -193,6 +194,19 @@ export function shouldTriggerWebSearch(
     'tìm trên mạng', 'tim tren mang', 'search web', 'tin tức mới nhất'
   ];
   const hasExplicitSearch = explicitSearchKeywords.some((kw) => lower.includes(kw));
+
+  // Ngày 42: Lệnh /repo, /codebase, /project hoặc URL GitHub repo/tree/blob định tuyến thẳng GITHUB_REPO_READER,
+  // KHÔNG kích hoạt nhầm Autonomous Web Researcher Ngày 19 (trừ khi user yêu cầu đối chiếu thêm ngoài web).
+  const wantsRepoExternalCompare =
+    /\b(so sánh với web|so sanh voi web|đối chiếu thêm web|doi chieu them web|tìm thêm ngoài web|tim them ngoai web|tìm thêm trên mạng|tim tren mang)\b/i.test(
+      lower
+    );
+  if (
+    !wantsRepoExternalCompare &&
+    (/^\s*\/(repo|codebase|project)\b/i.test(text) || extractGitHubRepoUrls(text).length > 0)
+  ) {
+    return false;
+  }
 
   // 1. Có chứa đường dẫn URL tường minh -> luôn ưu tiên đọc sâu URL (không bị rào học thuật/code chặn)
   if (URL_REGEX.test(text)) {

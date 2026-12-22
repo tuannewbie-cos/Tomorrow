@@ -42,6 +42,11 @@ export const ALLOWED_PROXY_DOMAINS = Object.freeze({
   reader: Object.freeze([
     'r.jina.ai',
   ]),
+  code: Object.freeze([
+    'api.github.com',
+    'raw.githubusercontent.com',
+    'github.com',
+  ]),
 });
 
 const INTERNAL_HOSTNAMES = new Set([

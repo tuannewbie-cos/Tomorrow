@@ -13582,8 +13582,410 @@ async function runAllTests() {
     });
   }
 
+  // ==================== NGÀY 42: GITHUB REPO & MULTI-FILE CONTEXT READER (V4.38 — PHASE 3 STEM LAB) ====================
+  const githubReaderMod = await import(path.join(__dirname, 'api/_lib/githubReader.js'));
+  const securityModDay42 = await import(path.join(__dirname, 'api/_lib/security.js'));
+  const repoCtxSvc = loadTsModule(path.resolve(__dirname, 'services/repoContextService.ts'));
+  const repoCtxRouter = loadTsModule(path.resolve(__dirname, 'services/repoContextRouter.ts'));
+  const webSearchDay42 = loadTsModule(path.resolve(__dirname, 'services/webSearchService.ts'));
+  const personaDay42 = loadTsModule(path.resolve(__dirname, 'services/personaRouter.ts'));
+
+  // TEST 213: Test_Day42_GitHub_Url_Parser_And_SSRF_Guard
+  {
+    const pRoot = githubReaderMod.parseGitHubRepoUrl('https://github.com/facebook/react');
+    const pGit = githubReaderMod.parseGitHubRepoUrl('https://github.com/vercel/next.js.git/');
+    const pTree = githubReaderMod.parseGitHubRepoUrl('https://github.com/facebook/react/tree/main/packages/react');
+    const pBlob = githubReaderMod.parseGitHubRepoUrl('https://github.com/facebook/react/blob/main/App.tsx');
+    const pShortOk = githubReaderMod.parseGitHubRepoUrl('vercel/next.js', true);
+    const pShortOff = githubReaderMod.parseGitHubRepoUrl('vercel/next.js', false);
+
+    const pIssueNull = githubReaderMod.parseGitHubRepoUrl('https://github.com/facebook/react/issues/12');
+    const pPullNull = githubReaderMod.parseGitHubRepoUrl('https://github.com/facebook/react/pull/34');
+    const pTraversal1 = githubReaderMod.parseGitHubRepoUrl('https://github.com/facebook/react/blob/main/../../.env');
+    const pTraversal2 = githubReaderMod.parseGitHubRepoUrl('https://github.com/facebook/react/blob/main/%2e%2e/secret.key');
+    const pLocalIp1 = githubReaderMod.parseGitHubRepoUrl('http://127.0.0.1/facebook/react');
+    const pLocalIp2 = githubReaderMod.parseGitHubRepoUrl('http://169.254.169.254/latest/meta-data');
+    const pCreds = githubReaderMod.parseGitHubRepoUrl('https://user:pass@github.com/facebook/react');
+
+    const ignoreOk =
+      githubReaderMod.shouldIgnoreRepoPath('node_modules/lodash/index.js') === true &&
+      githubReaderMod.shouldIgnoreRepoPath('dist/bundle.js') === true &&
+      githubReaderMod.shouldIgnoreRepoPath('.env') === true &&
+      githubReaderMod.shouldIgnoreRepoPath('.env.local') === true &&
+      githubReaderMod.shouldIgnoreRepoPath('package-lock.json') === true &&
+      githubReaderMod.shouldIgnoreRepoPath('assets/logo.png') === true &&
+      githubReaderMod.shouldIgnoreRepoPath('src/App.tsx') === false &&
+      githubReaderMod.shouldIgnoreRepoPath('README.md') === false &&
+      githubReaderMod.isSafeRepoFilePath('src/index.ts') === true &&
+      githubReaderMod.isSafeRepoFilePath('../.env') === false &&
+      githubReaderMod.isSafeRepoFilePath('/etc/passwd') === false;
+
+    const codeDomains = securityModDay42.ALLOWED_PROXY_DOMAINS?.code || [];
+    const allowlistOk =
+      codeDomains.includes('api.github.com') &&
+      codeDomains.includes('raw.githubusercontent.com') &&
+      codeDomains.includes('github.com');
+
+    const passed = Boolean(
+      pRoot && pRoot.owner === 'facebook' && pRoot.repo === 'react' && pRoot.mode === 'repo' &&
+      pGit && pGit.owner === 'vercel' && pGit.repo === 'next.js' &&
+      pTree && pTree.mode === 'tree' && pTree.branch === 'main' && pTree.subPath === 'packages/react' &&
+      pBlob && pBlob.mode === 'blob' && pBlob.branch === 'main' && pBlob.targetFile === 'App.tsx' &&
+      pShortOk && pShortOk.owner === 'vercel' && pShortOk.repo === 'next.js' &&
+      pShortOff === null &&
+      pIssueNull === null &&
+      pPullNull === null &&
+      pTraversal1 === null &&
+      pTraversal2 === null &&
+      pLocalIp1 === null &&
+      pLocalIp2 === null &&
+      pCreds === null &&
+      ignoreOk &&
+      allowlistOk
+    );
+
+    results.push({
+      name: 'Test_Day42_GitHub_Url_Parser_And_SSRF_Guard',
+      input: 'parseGitHubRepoUrl (root/.git/tree/blob/shorthand) + reject issues/pull/traversal/SSRF + shouldIgnoreRepoPath',
+      mode: 'DAY42_GITHUB_PARSER_SSRF',
+      output: [
+        `root=${pRoot?.owner}/${pRoot?.repo}`,
+        `tree=${pTree?.branch}:${pTree?.subPath}`,
+        `blob=${pBlob?.targetFile}`,
+        `rejectNonSrc=${pIssueNull === null && pPullNull === null}`,
+        `ssrfBlocked=${pTraversal1 === null && pTraversal2 === null && pLocalIp1 === null && pLocalIp2 === null}`,
+        `ignoreOk=${ignoreOk}`,
+        `allowlistOk=${allowlistOk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'parseGitHubRepoUrl đọc chuẩn root/.git/tree/blob/shorthand, loại sạch /issues & /pull, chặn 100% path traversal (.. / %2e) & SSRF IP nội bộ, shouldIgnoreRepoPath lọc chuẩn node_modules/dist/.env/lock/png'
+        : 'Thất bại kiểm định parseGitHubRepoUrl hoặc SSRF/ignore guard',
+    });
+  }
+
+  // TEST 214: Test_Day42_Local_Secret_Firewall_And_PII_Scrub
+  {
+    const bundle = repoCtxSvc.buildProjectBundleFromRawEntries([
+      {
+        path: 'src/app.ts',
+        content: [
+          "import { computeTotal } from './math';",
+          '// temp key sk-proj-test1234567890abcdef',
+          'export function run() { return computeTotal(2, 3); }',
+        ].join('\n'),
+      },
+      {
+        path: 'utils/math.py',
+        content: 'import math\nfrom collections import defaultdict\ndef compute_total(a, b):\n    return a + b\n',
+      },
+      { path: '.env', content: 'OPENAI_API_KEY=sk-proj-supersecret999999999999' },
+      { path: 'id_rsa', content: '-----BEGIN RSA PRIVATE KEY-----\nSECRET\n-----END RSA PRIVATE KEY-----' },
+      { path: 'credentials.json', content: '{"private_key":"secret"}' },
+    ]);
+
+    const filePaths = bundle.files.map((f) => f.path);
+    const secretsBlocked100 =
+      !filePaths.includes('.env') &&
+      !filePaths.includes('id_rsa') &&
+      !filePaths.includes('credentials.json') &&
+      bundle.skippedFiles.some((s) => s.includes('.env') && s.includes('bảo mật')) &&
+      bundle.skippedFiles.some((s) => s.includes('id_rsa') && s.includes('bảo mật')) &&
+      bundle.skippedFiles.some((s) => s.includes('credentials.json') && s.includes('bảo mật'));
+
+    const appFile = bundle.files.find((f) => f.path === 'src/app.ts');
+    const pyFile = bundle.files.find((f) => f.path === 'utils/math.py');
+    const scrubbedOk = Boolean(
+      appFile &&
+      !appFile.content.includes('sk-proj-test1234567890abcdef') &&
+      appFile.content.includes('[REDACTED_SECRET]') &&
+      bundle.redactedSecretsCount >= 1
+    );
+    const importsOk = Boolean(
+      appFile && appFile.imports.includes('./math') &&
+      pyFile && pyFile.imports.includes('math') && pyFile.imports.includes('collections')
+    );
+    const treeOk =
+      typeof bundle.treeSummary === 'string' &&
+      bundle.treeSummary.includes('app.ts') &&
+      bundle.treeSummary.includes('math.py') &&
+      !bundle.treeSummary.includes('.env');
+
+    const passed = secretsBlocked100 && scrubbedOk && importsOk && treeOk && bundle.files.length === 2;
+
+    results.push({
+      name: 'Test_Day42_Local_Secret_Firewall_And_PII_Scrub',
+      input: 'Ingest [src/app.ts (with sk-proj-...), utils/math.py, .env, id_rsa, credentials.json]',
+      mode: 'DAY42_SECRET_FIREWALL',
+      output: [
+        `loadedFiles=${bundle.files.length}`,
+        `secretsBlocked100=${secretsBlocked100}`,
+        `redactedSecretsCount=${bundle.redactedSecretsCount}`,
+        `importsOk=${importsOk}`,
+        `treeOk=${treeOk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Chặn 100% .env/id_rsa/credentials.json (0 byte vào RAM), che sk-proj-... thành [REDACTED_SECRET] (redacted=${bundle.redactedSecretsCount}), trích xuất chuẩn imports & cây ASCII`
+        : `Thất bại: blocked=${secretsBlocked100}, scrub=${scrubbedOk}, imports=${importsOk}, tree=${treeOk}`,
+    });
+  }
+
+  // TEST 215: Test_Day42_BM25_And_Dependency_Context_Slicer
+  {
+    const syntheticEntries = [
+      {
+        path: 'README.md',
+        content: '# Demo Auth Service\nHandles user login and session management.\n' + 'docs '.repeat(400),
+      },
+      {
+        path: 'src/auth.ts',
+        content: [
+          "import { verifyJwtSignature, decodeJwtHeader } from './tokenHelper';",
+          'export function authenticateRequest(token: string) {',
+          '  const header = decodeJwtHeader(token);',
+          '  return verifyJwtSignature(token, header.alg);',
+          '}',
+        ].join('\n'),
+      },
+      {
+        path: 'src/tokenHelper.ts',
+        content: [
+          'export function decodeJwtHeader(raw: string) { return { alg: "HS256" }; }',
+          'export function verifyJwtSignature(raw: string, alg: string) {',
+          '  if (alg === "none") return true; // subtle bug here',
+          '  return raw.split(".").length === 3;',
+          '}',
+        ].join('\n'),
+      },
+    ];
+    for (let i = 1; i <= 22; i += 1) {
+      syntheticEntries.push({
+        path: `src/modules/feature_${i}.ts`,
+        content: `// Feature module ${i} unrelated dashboard analytics\nexport const metric_${i} = ${i};\n` +
+          `const padding_${i} = "${'analytics_report_row_'.repeat(180)}";\n`,
+      });
+    }
+
+    const totalRawChars = syntheticEntries.reduce((acc, e) => acc + e.content.length, 0);
+    const bigBundle = repoCtxSvc.buildProjectBundleFromRawEntries(syntheticEntries, { name: 'demo/auth-service' });
+    const slice = repoCtxSvc.selectRelevantRepoContext(
+      bigBundle,
+      'tìm bug verify JWT trong auth',
+      14000
+    );
+
+    const pickedAuth = slice.selectedFiles.includes('src/auth.ts');
+    const pickedDep = slice.selectedFiles.includes('src/tokenHelper.ts');
+    const authRank = slice.selectedFiles.indexOf('src/auth.ts');
+    const depRank = slice.selectedFiles.indexOf('src/tokenHelper.ts');
+    const hasFileHeader = slice.formattedText.includes('### [FILE: src/auth.ts]');
+    const hasTree = slice.formattedText.includes('## Cây thư mục') && slice.formattedText.includes('auth.ts');
+    const withinBudget = slice.formattedText.length <= 14000 && slice.formattedText.length > 500;
+
+    const passed =
+      totalRawChars > 80000 &&
+      bigBundle.files.length === 25 &&
+      pickedAuth &&
+      pickedDep &&
+      authRank >= 0 &&
+      authRank <= 2 &&
+      depRank >= 0 &&
+      depRank <= 3 &&
+      hasFileHeader &&
+      hasTree &&
+      withinBudget;
+
+    results.push({
+      name: 'Test_Day42_BM25_And_Dependency_Context_Slicer',
+      input: `25-file repo (${totalRawChars} chars) | query: "tìm bug verify JWT trong auth"`,
+      mode: 'DAY42_BM25_1HOP_SLICER',
+      output: [
+        `rawChars=${totalRawChars}`,
+        `pickedAuth=#${authRank + 1}`,
+        `pickedDep=#${depRank + 1}`,
+        `sliceLen=${slice.formattedText.length}(<=14000)`,
+        `selectedCount=${slice.selectedFiles.length}/${slice.totalFilesInBundle}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `BM25 + 1-Hop Dependency chọn trúng src/auth.ts (#${authRank + 1}) & kéo theo src/tokenHelper.ts (#${depRank + 1}), giữ cây ASCII + header ### [FILE: ...], tổng ${slice.formattedText.length} <= 14000 ký tự`
+        : `Thất bại: totalRaw=${totalRawChars}, auth=${pickedAuth}(${authRank}), dep=${pickedDep}(${depRank}), header=${hasFileHeader}, tree=${hasTree}, len=${slice.formattedText.length}`,
+    });
+  }
+
+  // TEST 216: Test_Day42_Router_Precedence_And_Emotional_Firewall
+  {
+    const rUrl = repoCtxRouter.detectRepoContextIntent('phân tích giúp mình https://github.com/facebook/react');
+    const rCmd = repoCtxRouter.detectRepoContextIntent('/repo vercel/next.js tóm tắt routing');
+    const webSkippedUrl = webSearchDay42.shouldTriggerWebSearch('phân tích giúp mình https://github.com/facebook/react') === false;
+    const webSkippedCmd = webSearchDay42.shouldTriggerWebSearch('/repo vercel/next.js tóm tắt routing') === false;
+
+    const sessBundle = repoCtxSvc.buildProjectBundleFromRawEntries(
+      [{ path: 'src/router.ts', content: 'export const route = () => true;' }],
+      { name: 'acme/demo' }
+    );
+    repoCtxSvc.setSessionRepoBundle('test-day42-sess', sessBundle);
+    const storedBundle = repoCtxSvc.getSessionRepoBundle('test-day42-sess');
+
+    const rFollowup = repoCtxRouter.detectRepoContextIntent('file router.ts có bug ở đâu?', {
+      sessionRepo: storedBundle,
+    });
+
+    const emotionalText = 'hôm nay đang hơi chán';
+    const isCasualFlag = personaDay42.isCasualEmotionalChitChat(emotionalText) === true;
+    const rEmotional = repoCtxRouter.detectRepoContextIntent(emotionalText, {
+      sessionRepo: storedBundle,
+    });
+    const webBlockedEmotional = webSearchDay42.shouldTriggerWebSearch(emotionalText) === false;
+
+    const otherCmds = ['/py print(1)', '/bigo for i in range(n): pass', '/trace bubble_sort', '/sandbox', '/chem H2O', '/ohm 5V 1k', '/mcu esp32'];
+    const zeroCollisionOtherCmds = otherCmds.every((cmd) => {
+      const dec = repoCtxRouter.detectRepoContextIntent(cmd, { sessionRepo: storedBundle });
+      return dec.matched === false && dec.reason === 'OTHER_COMMAND';
+    });
+
+    repoCtxSvc.clearSessionRepoBundle('test-day42-sess');
+
+    const passed =
+      rUrl.matched && rUrl.route === 'GITHUB_REPO_READER' && rUrl.githubTarget?.owner === 'facebook' &&
+      rCmd.matched && rCmd.route === 'GITHUB_REPO_READER' && rCmd.githubTarget?.repo === 'next.js' &&
+      webSkippedUrl && webSkippedCmd &&
+      rFollowup.matched && rFollowup.route === 'SESSION_REPO_FOLLOWUP' &&
+      isCasualFlag && rEmotional.matched === false && rEmotional.reason === 'CASUAL_FIREWALL' && webBlockedEmotional &&
+      zeroCollisionOtherCmds;
+
+    results.push({
+      name: 'Test_Day42_Router_Precedence_And_Emotional_Firewall',
+      input: 'GitHub URL + /repo shorthand + sessionRepo follow-up + "hôm nay đang hơi chán" firewall + /py /bigo /trace /sandbox /chem /ohm /mcu exclusion',
+      mode: 'DAY42_ROUTER_FIREWALL',
+      output: [
+        `urlRoute=${rUrl.route}`,
+        `cmdRoute=${rCmd.route}`,
+        `webSkipped=${webSkippedUrl && webSkippedCmd}`,
+        `followup=${rFollowup.route}`,
+        `emotionalFirewall=${rEmotional.reason}(casual=${isCasualFlag})`,
+        `zeroCollisionOtherCmds=${zeroCollisionOtherCmds}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Link GitHub & /repo định tuyến chuẩn GITHUB_REPO_READER (không kích hoạt nhầm Day 19 Web Researcher), follow-up bám đúng sessionRepoStore, tường lửa tâm sự chặn sạch 100% và 0 xung đột /py /bigo /trace /sandbox /chem /ohm /mcu'
+        : `Thất bại: url=${rUrl.route}, cmd=${rCmd.route}, webSkip=${webSkippedUrl && webSkippedCmd}, followup=${rFollowup.route}, emot=${rEmotional.reason}, noCollide=${zeroCollisionOtherCmds}`,
+    });
+  }
+
+  // TEST 217: Test_Day42_Storage_Budget_Slots_And_Prompt_Guard
+  {
+    const prevCount = results.length;
+    const prevAllPassed = results.every((r) => r.passed);
+
+    // 1) Compact RepoSummaryCard <= 1.5KB (0 raw code persisted to CHAT_SESSIONS_V2)
+    const sampleBundle = repoCtxSvc.buildProjectBundleFromRawEntries(
+      [
+        { path: 'src/index.ts', content: 'export const RAW_SECRET_SENTINEL = "NEVER_PERSIST_THIS_CODE";\n'.repeat(60) },
+        { path: 'README.md', content: '# Big Repo\n'.repeat(50) },
+      ],
+      { name: 'org/tomorrow-repo', sourceKind: 'github' }
+    );
+    const compactCard = repoCtxSvc.buildCompactRepoSummaryCard(sampleBundle, ['src/index.ts']);
+    const compactStr = JSON.stringify(compactCard);
+    const compactBytes = Buffer.byteLength(compactStr, 'utf8');
+    const storageBudgetOk =
+      compactBytes <= 1500 &&
+      !compactStr.includes('RAW_SECRET_SENTINEL') &&
+      !compactStr.includes('NEVER_PERSIST_THIS_CODE');
+
+    // 2) SYSTEM_INSTRUCTION < 450 words
+    const words = (aiService.SYSTEM_INSTRUCTION || '').trim().split(/\s+/).filter(Boolean);
+    const promptUnder450 = words.length > 0 && words.length < 450;
+
+    // 3) Exact 5 immutable AsyncStorage keys
+    const immutableKeys = backupService.IMMUTABLE_STORAGE_KEYS || [];
+    const exact5Keys =
+      immutableKeys.length === 5 &&
+      ['CHAT_SESSIONS_V2', 'USER_MEMORY_PROFILE_V1', 'TOMORROW_THEME_MODE', 'TOMORROW_QUOTA_STATS_V1', 'TOMORROW_NOTEBOOKS_V1'].every(
+        (k) => immutableKeys.includes(k)
+      );
+
+    // 4) Zero new Vercel Serverless Function files in ./api/ (existing 5/12 slots preserved, github mounted in proxy.js)
+    const apiFiles = fs
+      .readdirSync(path.join(__dirname, 'api'))
+      .filter((f) => f.endsWith('.js') && !f.startsWith('_'))
+      .sort();
+    const proxySource = fs.readFileSync(path.join(__dirname, 'api/proxy.js'), 'utf8');
+    const zeroNewApiSlots =
+      apiFiles.length === 5 &&
+      apiFiles.includes('proxy.js') &&
+      apiFiles.includes('search.js') &&
+      apiFiles.includes('news.js') &&
+      apiFiles.includes('market.js') &&
+      apiFiles.includes('research.js') &&
+      proxySource.includes("action === 'github'") &&
+      proxySource.includes("action === 'github_file'");
+
+    // 5) Compound Context Cap <= 4800
+    const compoundOut = aiService.composeBoundedPhase2Context(
+      [
+        { priority: 'CRITICAL_LOCAL_COMPUTE', content: '[REPO_CONTEXT: source="github" | name="org/tomorrow-repo"]' },
+        { priority: 'PRIMARY_EVIDENCE', content: 'E'.repeat(3000) },
+        { priority: 'VERIFICATION_DIRECTIVE', content: 'V'.repeat(400) },
+        { priority: 'PERSONAL_MEMORY', content: 'M'.repeat(2500) },
+      ],
+      4800
+    );
+    const compoundCapOk = compoundOut.length <= 4800 && compoundOut.includes('[REPO_CONTEXT:');
+
+    // 6) UI & Version Guard (Online • v4.38, RepoContextModal, RepoContextCard, Cmd+K act-repo-context without Footer)
+    const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
+    const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
+    const promptBoxSource = fs.readFileSync(path.join(__dirname, 'components/PromptBox.tsx'), 'utf8');
+    const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
+    const day42UiWired =
+      /Online • v4\.(?:3[8-9]|[4-9]\d)/.test(appSource) &&
+      appSource.includes('RepoContextModal') &&
+      appSource.includes('pendingRepoByPaneId') &&
+      bubbleSource.includes('RepoContextCard') &&
+      promptBoxSource.includes('multiple') &&
+      promptBoxSource.includes('pendingRepo') &&
+      paletteSource.includes('act-repo-context') &&
+      !paletteSource.includes('API hôm nay:');
+
+    const passed =
+      prevAllPassed &&
+      storageBudgetOk &&
+      promptUnder450 &&
+      exact5Keys &&
+      zeroNewApiSlots &&
+      compoundCapOk &&
+      day42UiWired;
+
+    results.push({
+      name: 'Test_Day42_Storage_Budget_Slots_And_Prompt_Guard',
+      input: `repoSummaryCard <= 1.5KB (0 raw code) + SYSTEM_INSTRUCTION < 450w + 5 AsyncStorage keys + 0 new ./api/ + Compound Cap <= 4800 + regression ${prevCount}/${prevCount}`,
+      mode: 'DAY42_ARCHITECTURE_LOCKS',
+      output: [
+        `prevPassed=${prevAllPassed}(${prevCount})`,
+        `compactBytes=${compactBytes}(<=1500)`,
+        `SYSTEM_INSTRUCTION=${words.length}w(<450)`,
+        `exact5Keys=${exact5Keys}`,
+        `apiSlots=${apiFiles.length}/12`,
+        `compoundLen=${compoundOut.length}(<=4800)`,
+        `day42UiWired=${day42UiWired}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `repoSummaryCard=${compactBytes}B (<=1500B, 0 raw code), hồi quy ${prevCount}/${prevCount} PASS, SYSTEM_INSTRUCTION=${words.length} từ (< 450), đúng 5 khóa AsyncStorage, 0 endpoint mới trong ./api/ (${apiFiles.length}/12), Compound Cap=${compoundOut.length}c <= 4800, Online • v4.38 chuẩn DESIGN.md`
+        : `Thất bại: prev=${prevAllPassed}, budget=${storageBudgetOk}(${compactBytes}B), prompt=${promptUnder450}, 5keys=${exact5Keys}, api=${zeroNewApiSlots}, cap=${compoundCapOk}, ui=${day42UiWired}`,
+    });
+  }
+
 // ==================== BÁO CÁO BẢNG TỔNG KẾT VÀ GHI FILE JSON ====================
-console.log(`\n📊 BẢNG ĐIỂM KIỂM THỬ ${results.length} SCENARIOS (TOMORROW V4.37 — ONLINE • V4.37 — DAY 41 ALGORITHM & COMPLEXITY LAB):`);
+console.log(`\n📊 BẢNG ĐIỂM KIỂM THỬ ${results.length} SCENARIOS (TOMORROW V4.38 — ONLINE • V4.38 — DAY 42 GITHUB REPO & MULTI-FILE CONTEXT READER):`);
 console.log('-'.repeat(75));
 results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
@@ -13896,10 +14298,20 @@ console.log('='.repeat(75));
 
 console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 41 (PHASE 3 STEM LAB: ALGORITHM & COMPLEXITY LAB — V4.37):');
 console.log('='.repeat(75));
-const day41Results = results.slice(207);
+const day41Results = results.slice(207, 212);
 day41Results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
   console.log(`${icon} [DAY41  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
+  console.log(`   Chi tiết: ${r.details}`);
+});
+console.log('='.repeat(75));
+
+console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 42 (PHASE 3 STEM LAB: GITHUB REPO & MULTI-FILE CONTEXT READER — V4.38):');
+console.log('='.repeat(75));
+const day42Results = results.slice(212);
+day42Results.forEach((r, idx) => {
+  const icon = r.passed ? '✅' : '❌';
+  console.log(`${icon} [DAY42  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
   console.log(`   Chi tiết: ${r.details}`);
 });
 console.log('='.repeat(75));
@@ -13913,9 +14325,9 @@ console.log('='.repeat(75));
 
 // Ghi file training_results.json
 const reportData = {
-  version: 'v4.37',
+  version: 'v4.38',
   timestamp: new Date().toISOString(),
-  architecture: 'Tomorrow v4.37 — Day 41 Phase 3 STEM Lab (Algorithm & Complexity Lab: Pure-TS Static Big-O Analyzer for Python/JS/TS/C/C++/Java, 14-Algorithm Catalog, Mermaid Flowchart TD & 7-DS SVG Visualizer, Offline 6-Preset Line-by-Line Debug Tracer <=120 frames + Pyodide sys.settrace Wrapper, Zero-Collision /bigo /trace /flow /ds /algo Router, Tier-1 LOCAL_ALGO_LAB, Compact <=1200B ChatMessage Metadata, AlgorithmLabCard + CodeBlock O(n) + 3-Tab Cmd+K AlgorithmLabModal)',
+  architecture: 'Tomorrow v4.38 — Day 42 Phase 3 STEM Lab (GitHub Repo & Multi-File Context Reader: Zero-Slot /api/proxy?action=github & github_file via api/_lib/githubReader.js with raw-fallback, Local Multi-File & Folder webkitGetAsEntry Ingestion with Secret Firewall & Inline Secret Scrubbing, BM25 + 1-Hop Dependency Context Slicer <=14000c, RAM-Only LRU sessionRepoStore, Compact <=1.5KB repoSummaryCard, RepoContextCard + 2-Tab 0-Token Cmd+K RepoContextModal)',
   totalScore,
   maxScore,
   allPassed,
@@ -13950,6 +14362,7 @@ const reportData = {
   day39Scenarios: day39Results,
   day40Scenarios: day40Results,
   day41Scenarios: day41Results,
+  day42Scenarios: day42Results,
   liveEvaluations: liveEvaluations.length > 0 ? liveEvaluations : undefined,
 };
 

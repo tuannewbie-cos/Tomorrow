@@ -29,6 +29,7 @@ import { BioDnaCard } from './BioDnaCard';
 import { ElectronicsCalcCard } from './ElectronicsCalcCard';
 import { McuSchematicCard } from './McuSchematicCard';
 import { AlgorithmLabCard, type AlgorithmLabModalSeed } from './AlgorithmLabCard';
+import { RepoContextCard } from './RepoContextCard';
 import type { MorningBriefingPayload } from '../services/morningBriefingService';
 import type { ChartRange, MarketChartHudPayload } from '../services/technicalIndicatorService';
 import type { RedTeamMessageMeta } from '../services/redTeamStrategyService';
@@ -72,6 +73,8 @@ interface ChatBubbleProps {
   onOpenCodeInLab?: (language: SandboxLanguage, code: string) => void;
   onFixCodeWithJarvis?: (debugPrompt: string) => void;
   onOpenAlgorithmLab?: (seed: AlgorithmLabModalSeed) => void;
+  onSendRepoQuickPrompt?: (promptText: string) => void;
+  onOpenRepoContextModal?: () => void;
 }
 
 const QUANT_CALCULATOR_LABELS: Record<string, string> = {
@@ -113,6 +116,8 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
   onOpenCodeInLab,
   onFixCodeWithJarvis,
   onOpenAlgorithmLab,
+  onSendRepoQuickPrompt,
+  onOpenRepoContextModal,
 }) => {
   const { width } = useWindowDimensions();
   const isDesktop = propIsDesktop ?? width >= 768;
@@ -161,7 +166,8 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
   const hasChartCard = Boolean(isAI && message.chartPayload);
   const hasBudgetCard = Boolean(isAI && message.budgetSummary);
   const hasRedTeamCard = Boolean(isAI && message.redTeamMeta);
-  const isCodeOrTable = isAI && (hasCodeBlock || hasTable || hasBriefingCard || hasChartCard || hasBudgetCard || hasRedTeamCard);
+  const hasRepoCard = Boolean(isAI && message.repoSummaryCard);
+  const isCodeOrTable = isAI && (hasCodeBlock || hasTable || hasBriefingCard || hasChartCard || hasBudgetCard || hasRedTeamCard || hasRepoCard);
   const codeTableBubbleStyle = isCodeOrTable
     ? hasTable
       ? {
@@ -248,6 +254,8 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
             <Text style={styles.quotedSnippetText} numberOfLines={1}>
               {message.attachmentMeta.kind === 'pdf'
                 ? `📄 ${message.attachmentMeta.name}${message.attachmentMeta.pages ? ` • ${message.attachmentMeta.pages} trang` : ''}`
+                : message.attachmentMeta.kind === 'repo'
+                ? `⌘ ${message.attachmentMeta.name}${message.attachmentMeta.fileCount ? ` • ${message.attachmentMeta.fileCount} file` : ''}`
                 : `🔗 ${message.attachmentMeta.name}`}
             </Text>
           </View>
@@ -545,6 +553,18 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
           isDesktop={isDesktop}
           onOpenInAlgoLab={onOpenAlgorithmLab}
           onRunInSandbox={onOpenCodeInLab}
+        />
+      ) : null}
+
+      {/* Thẻ Ngữ cảnh GitHub Repo / Dự án cục bộ (Ngày 42 — chỉ hiện trên lượt đọc repo/codebase) */}
+      {isAI && message.repoSummaryCard ? (
+        <RepoContextCard
+          card={message.repoSummaryCard}
+          theme={theme}
+          compact={compact}
+          isDesktop={isDesktop}
+          onQuickPrompt={onSendRepoQuickPrompt}
+          onOpenRepoModal={onOpenRepoContextModal}
         />
       ) : null}
 

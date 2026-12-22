@@ -15,6 +15,12 @@ import {
 } from './_lib/cache.js';
 import { safeUpstreamFetch } from './_lib/fetcher.js';
 import { isSafePublicHttpUrl, readUrlDeeply } from './_lib/urlReader.js';
+import {
+  fetchGitHubRepoSnapshot,
+  fetchSingleGitHubRawFile,
+  isSafeRepoFilePath,
+  parseGitHubRepoUrl,
+} from './_lib/githubReader.js';
 
 const DEFAULT_PROFILE_BY_CATEGORY = {
   weather: 'WEATHER',
@@ -22,6 +28,7 @@ const DEFAULT_PROFILE_BY_CATEGORY = {
   news: 'NEWS_FEED',
   science: 'SCIENCE_STATIC',
   reader: 'URL_READER',
+  code: 'URL_READER',
 };
 
 const MAX_TEXT_DATA_CHARS = 250000;
@@ -81,7 +88,7 @@ export default async function handler(req, res) {
       ok: true,
       service: 'tomorrow-edge-proxy-hub',
       version: 'v4.12',
-      actions: ['health', 'proxy', 'read'],
+      actions: ['health', 'proxy', 'read', 'github', 'github_file'],
       cacheProfiles: Object.keys(CACHE_PROFILES).filter((p) => p !== 'NO_STORE'),
       allowedCategories: Object.keys(ALLOWED_PROXY_DOMAINS),
       timestamp: new Date().toISOString(),
@@ -147,6 +154,128 @@ export default async function handler(req, res) {
     applyCacheHeaders(res, readProfile, readTtlMs > 0 ? 'MISS' : 'BYPASS');
     return res.status(200).json({
       ...result,
+      cached: false,
+      latencyMs: Date.now() - startedAt,
+    });
+  }
+
+  // 2.6 GitHub Repo Context Reader Mode (GET /api/proxy?action=github&url=<encoded>&q=<optional>&maxFiles=10)
+  if (action === 'github') {
+    const rawGithubUrl = typeof query.url === 'string' ? query.url.trim() : '';
+    const parsedRepo = parseGitHubRepoUrl(rawGithubUrl, true);
+    if (!parsedRepo) {
+      applyCacheHeaders(res, 'NO_STORE', 'BYPASS');
+      return res.status(400).json({
+        ok: false,
+        error: 'INVALID_GITHUB_REPO_URL',
+        reason: 'Target URL must be a valid public GitHub repository, tree, or blob URL',
+      });
+    }
+
+    const qStr = typeof query.q === 'string' ? query.q.trim().slice(0, 180) : '';
+    const parsedMax = Number(query.maxFiles);
+    const maxFiles = Number.isFinite(parsedMax) && parsedMax > 0 ? Math.min(14, Math.floor(parsedMax)) : 10;
+
+    const ghProfile = 'URL_READER';
+    const ghCacheKey = `github:${parsedRepo.originalUrl}:q=${qStr.toLowerCase()}:m=${maxFiles}`;
+    const ghTtlMs = getProfileTtlMs(ghProfile);
+
+    if (ghTtlMs > 0) {
+      const cachedGh = getWarmCache(ghCacheKey);
+      if (cachedGh) {
+        applyCacheHeaders(res, ghProfile, 'HIT');
+        return res.status(200).json({
+          ...cachedGh,
+          cached: true,
+          latencyMs: Date.now() - startedAt,
+        });
+      }
+    }
+
+    const snapshot = await fetchGitHubRepoSnapshot(rawGithubUrl, {
+      allowShorthand: true,
+      query: qStr,
+      maxFiles,
+      timeoutMs: 7000,
+    });
+
+    if (!snapshot.ok) {
+      applyCacheHeaders(res, 'NO_STORE', 'BYPASS');
+      return res.status(snapshot.status || 502).json({
+        ok: false,
+        error: snapshot.error || 'GITHUB_FETCH_FAILED',
+        reason: snapshot.reason || 'Failed to read GitHub repository',
+      });
+    }
+
+    if (ghTtlMs > 0) {
+      setWarmCache(ghCacheKey, snapshot, ghTtlMs);
+    }
+
+    applyCacheHeaders(res, ghProfile, ghTtlMs > 0 ? 'MISS' : 'BYPASS');
+    return res.status(200).json({
+      ...snapshot,
+      cached: false,
+      latencyMs: Date.now() - startedAt,
+    });
+  }
+
+  // 2.7 Single GitHub Raw File Mode (GET /api/proxy?action=github_file&owner=...&repo=...&branch=...&path=...)
+  if (action === 'github_file') {
+    const owner = typeof query.owner === 'string' ? query.owner.trim() : '';
+    const repo = typeof query.repo === 'string' ? query.repo.trim() : '';
+    const branch = typeof query.branch === 'string' ? query.branch.trim() : '';
+    const filePath = typeof query.path === 'string' ? query.path.trim() : '';
+
+    if (!owner || !repo || !branch || !isSafeRepoFilePath(filePath)) {
+      applyCacheHeaders(res, 'NO_STORE', 'BYPASS');
+      return res.status(400).json({
+        ok: false,
+        error: 'INVALID_GITHUB_FILE_PARAMS',
+        reason: 'Missing or unsafe owner, repo, branch, or path parameter',
+      });
+    }
+
+    const ghFileProfile = 'URL_READER';
+    const ghFileCacheKey = `github_file:${owner}/${repo}@${branch}:${filePath}`;
+    const ghFileTtlMs = getProfileTtlMs(ghFileProfile);
+
+    if (ghFileTtlMs > 0) {
+      const cachedFile = getWarmCache(ghFileCacheKey);
+      if (cachedFile) {
+        applyCacheHeaders(res, ghFileProfile, 'HIT');
+        return res.status(200).json({
+          ...cachedFile,
+          cached: true,
+          latencyMs: Date.now() - startedAt,
+        });
+      }
+    }
+
+    const fileResult = await fetchSingleGitHubRawFile({
+      owner,
+      repo,
+      branch,
+      path: filePath,
+      timeoutMs: 4500,
+    });
+
+    if (!fileResult.ok) {
+      applyCacheHeaders(res, 'NO_STORE', 'BYPASS');
+      return res.status(fileResult.status || 502).json({
+        ok: false,
+        error: fileResult.error || 'RAW_FETCH_FAILED',
+        reason: fileResult.reason || 'Failed to read GitHub raw file',
+      });
+    }
+
+    if (ghFileTtlMs > 0) {
+      setWarmCache(ghFileCacheKey, fileResult, ghFileTtlMs);
+    }
+
+    applyCacheHeaders(res, ghFileProfile, ghFileTtlMs > 0 ? 'MISS' : 'BYPASS');
+    return res.status(200).json({
+      ...fileResult,
       cached: false,
       latencyMs: Date.now() - startedAt,
     });

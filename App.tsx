@@ -91,6 +91,15 @@ import { routeLiveCodeQuery } from './services/liveCodeRouter';
 import { AlgorithmLabModal } from './components/AlgorithmLabModal';
 import type { AlgorithmLabModalSeed } from './components/AlgorithmLabCard';
 import { analyzeAlgorithmLabIntent } from './services/algorithmLabRouter';
+import { RepoContextModal } from './components/RepoContextModal';
+import {
+  extractGitHubRepoUrls,
+  ingestLocalCodeFiles,
+  isSensitiveSecretFile,
+  isSupportedCodeFile,
+  setSessionRepoBundle,
+  type ProjectContextBundle,
+} from './services/repoContextService';
 import type { PhysicsPlotSpec } from './services/physicsPlotterService';
 import type { MoleculeViewCompactMeta } from './services/moleculeViewRouter';
 import type { PiiPrivacySettings } from './services/piiMaskerService';
@@ -113,7 +122,7 @@ import {
 import { migrateAndNormalizeVault } from './services/memoryVaultService';
 import { ColdGreeting } from './components/ColdGreeting';
 import { TomorrowGlyph, getTimeBasedGreeting } from './components/TomorrowGlyph';
-import { PromptBox, PromptBoxRef, PendingPdfState } from './components/PromptBox';
+import { PromptBox, PromptBoxRef, PendingPdfState, PendingRepoState } from './components/PromptBox';
 import { TextSelectionPopover } from './components/TextSelectionPopover';
 import { SidebarDrawer } from './components/SidebarDrawer';
 import { TypingIndicator } from './components/TypingIndicator';
@@ -210,6 +219,9 @@ interface ChatPaneViewProps {
   pendingPdf?: PendingPdfState | null;
   onSelectPdfFileInPane?: (paneId: string, file: File) => void;
   onClearPdfInPane?: (paneId: string) => void;
+  pendingRepo?: PendingRepoState | null;
+  onSelectCodeFilesInPane?: (paneId: string, files: FileList | File[] | DataTransferItemList) => void;
+  onClearRepoInPane?: (paneId: string) => void;
   onDropImageInPane?: (paneId: string, file: File) => void;
   isGenerating?: boolean;
   onStopGeneration?: () => void;
@@ -237,6 +249,7 @@ interface ChatPaneViewProps {
   onOpenCodeInLab?: (language: SandboxLanguage, code: string) => void;
   onFixCodeWithJarvis?: (paneId: string, debugPrompt: string) => void;
   onOpenAlgorithmLab?: (seed: AlgorithmLabModalSeed) => void;
+  onOpenRepoContextModal?: () => void;
   onScroll: (e: any) => void;
   onScrollDownPress: () => void;
   setFlatListRef: (r: FlatList<ChatMessage> | null) => void;
@@ -286,6 +299,7 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
   onOpenCodeInLab,
   onFixCodeWithJarvis,
   onOpenAlgorithmLab,
+  onOpenRepoContextModal,
   statusText,
   isDropdownOpen,
   showScrollDown,
@@ -304,6 +318,9 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
   pendingPdf = null,
   onSelectPdfFileInPane,
   onClearPdfInPane,
+  pendingRepo = null,
+  onSelectCodeFilesInPane,
+  onClearRepoInPane,
   onDropImageInPane,
   onScroll,
   onScrollDownPress,
@@ -350,14 +367,41 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
             e.stopPropagation?.();
             dragDepthRef.current = 0;
             setIsDragOver(false);
+            const dtItems: DataTransferItemList | undefined = e.dataTransfer?.items;
             const droppedFiles: FileList | undefined = e.dataTransfer?.files;
-            const file = droppedFiles?.[0];
+
+            // Detect dragged folder via webkitGetAsEntry()
+            let hasDirectoryEntry = false;
+            if (dtItems && dtItems.length > 0) {
+              for (let i = 0; i < dtItems.length; i += 1) {
+                const entry = (dtItems[i] as any)?.webkitGetAsEntry?.();
+                if (entry?.isDirectory) {
+                  hasDirectoryEntry = true;
+                  break;
+                }
+              }
+            }
+            if (hasDirectoryEntry && dtItems) {
+              onSelectCodeFilesInPane?.(pane.id, dtItems);
+              return;
+            }
+
+            if (!droppedFiles || droppedFiles.length === 0) return;
+
+            if (droppedFiles.length > 1) {
+              onSelectCodeFilesInPane?.(pane.id, droppedFiles);
+              return;
+            }
+
+            const file = droppedFiles[0];
             if (!file) return;
             const nameLower = (file.name || '').toLowerCase();
             if (file.type === 'application/pdf' || nameLower.endsWith('.pdf')) {
               onSelectPdfFileInPane?.(pane.id, file);
             } else if (file.type?.startsWith('image/')) {
               onDropImageInPane?.(pane.id, file);
+            } else if (isSupportedCodeFile(file.name) || isSensitiveSecretFile(file.name)) {
+              onSelectCodeFilesInPane?.(pane.id, droppedFiles);
             }
           },
         } as any)
@@ -760,6 +804,9 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
                 pendingPdf={pendingPdf}
                 onSelectPdfFile={(file) => onSelectPdfFileInPane?.(pane.id, file)}
                 onClearPdf={() => onClearPdfInPane?.(pane.id)}
+                pendingRepo={pendingRepo}
+                onSelectCodeFiles={(files) => onSelectCodeFilesInPane?.(pane.id, files)}
+                onClearRepo={() => onClearRepoInPane?.(pane.id)}
                 isLoading={false}
                 isGenerating={isGenerating}
                 onStopGeneration={onStopGeneration}
@@ -849,6 +896,10 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
                       : undefined
                   }
                   onOpenAlgorithmLab={onOpenAlgorithmLab}
+                  onSendRepoQuickPrompt={(promptText) =>
+                    handleSendMessageInPane(pane.id, promptText)
+                  }
+                  onOpenRepoContextModal={onOpenRepoContextModal}
                 />
               )}
               style={styles.flatListStyle}
@@ -902,6 +953,9 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
               pendingPdf={pendingPdf}
               onSelectPdfFile={(file) => onSelectPdfFileInPane?.(pane.id, file)}
               onClearPdf={() => onClearPdfInPane?.(pane.id)}
+              pendingRepo={pendingRepo}
+              onSelectCodeFiles={(files) => onSelectCodeFilesInPane?.(pane.id, files)}
+              onClearRepo={() => onClearRepoInPane?.(pane.id)}
               isLoading={false}
               isGenerating={isGenerating}
               onStopGeneration={onStopGeneration}
@@ -944,7 +998,7 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
               textAlign: 'center',
             }}
           >
-            Thả tệp PDF (đọc cục bộ) hoặc ảnh vào đây
+            Thả ảnh, PDF hoặc nhiều file/thư mục code (đọc cục bộ) vào đây
           </Text>
         </View>
       )}
@@ -989,6 +1043,7 @@ export default function App() {
   const [liveCodeSandboxSeed, setLiveCodeSandboxSeed] = useState<LiveCodeSandboxSeed | null>(null);
   const [isAlgorithmLabOpen, setIsAlgorithmLabOpen] = useState<boolean>(false);
   const [algorithmLabSeed, setAlgorithmLabSeed] = useState<AlgorithmLabModalSeed | null>(null);
+  const [isRepoContextModalOpen, setIsRepoContextModalOpen] = useState<boolean>(false);
   const [periodicModalTab, setPeriodicModalTab] = useState<PeriodicModalTab>('ptable');
   const [periodicModalSeed, setPeriodicModalSeed] = useState<
     MoleculeViewCompactMeta['moleculeSeed'] | undefined
@@ -1023,6 +1078,51 @@ export default function App() {
   const [quotedByPaneId, setQuotedByPaneId] = useState<Record<string, QuotedSelection | null>>({});
   // v4.16: Trạng thái tệp PDF cục bộ (pdf.js) độc lập theo từng pane (CHỈ lưu RAM, không ghi AsyncStorage)
   const [pendingPdfByPaneId, setPendingPdfByPaneId] = useState<Record<string, PendingPdfState | null>>({});
+  // v4.38: Trạng thái gói tệp mã nguồn cục bộ độc lập theo từng pane (CHỈ lưu RAM, không ghi AsyncStorage)
+  const [pendingRepoByPaneId, setPendingRepoByPaneId] = useState<Record<string, PendingRepoState | null>>({});
+
+  const handleSelectCodeFilesInPane = useCallback(
+    async (paneId: string, input: FileList | File[] | DataTransferItemList) => {
+      setPendingRepoByPaneId((prev) => ({
+        ...prev,
+        [paneId]: { status: 'parsing' },
+      }));
+      try {
+        const bundle = await ingestLocalCodeFiles(input);
+        if (bundle.files.length === 0) {
+          const blockedSecrets = bundle.skippedFiles.filter((s) => s.includes('bảo mật')).length;
+          setPendingRepoByPaneId((prev) => ({
+            ...prev,
+            [paneId]: {
+              status: 'error',
+              error:
+                blockedSecrets > 0
+                  ? `Đã chặn ${blockedSecrets} tệp nhạy cảm (không có file code hợp lệ)`
+                  : 'Không tìm thấy tệp mã nguồn hỗ trợ',
+            },
+          }));
+          return;
+        }
+        setPendingRepoByPaneId((prev) => ({
+          ...prev,
+          [paneId]: {
+            status: 'ready',
+            fileCount: bundle.files.length,
+            bundle,
+          },
+        }));
+      } catch (err: any) {
+        setPendingRepoByPaneId((prev) => ({
+          ...prev,
+          [paneId]: {
+            status: 'error',
+            error: err?.message || 'Lỗi đọc tệp mã nguồn cục bộ',
+          },
+        }));
+      }
+    },
+    []
+  );
 
   const handleSelectPdfInPane = useCallback(async (paneId: string, file: File) => {
     const fileName = file?.name || 'document.pdf';
@@ -1991,6 +2091,16 @@ export default function App() {
     if (activePdf) {
       setPendingPdfByPaneId((prev) => ({ ...prev, [targetPaneId]: null }));
     }
+    const pendingRepoState = pendingRepoByPaneId[targetPaneId];
+    const activeRepo =
+      pendingRepoState && pendingRepoState.status === 'ready' && pendingRepoState.bundle
+        ? pendingRepoState.bundle
+        : null;
+    if (activeRepo) {
+      setPendingRepoByPaneId((prev) => ({ ...prev, [targetPaneId]: null }));
+    }
+    const hasGitHubRepoSignal =
+      /^\s*\/repo\b/i.test(text) || extractGitHubRepoUrls(text).length > 0;
 
     // Định tuyến nhanh 0-token cho lệnh /sandbox -> mở LiveCodeSandboxModal trực tiếp
     if (
@@ -2074,6 +2184,16 @@ export default function App() {
               kind: 'pdf' as const,
               name: activePdf.fileName,
               pages: activePdf.totalPages,
+            },
+          }
+        : activeRepo
+        ? {
+            attachmentMeta: {
+              kind: 'repo' as const,
+              name: activeRepo.name,
+              fileCount: activeRepo.files.length,
+              languages: Object.keys(activeRepo.languageStats || {}).slice(0, 4),
+              repoBranch: activeRepo.branch,
             },
           }
         : {}),
@@ -2183,6 +2303,10 @@ export default function App() {
       ? '⚔️ Đang thu thập số liệu & phản biện 2 chiều...'
       : chartIntentMatch
       ? `📈 Đang dựng biểu đồ HUD ${chartIntentMatch.symbol}...`
+      : hasGitHubRepoSignal
+      ? '⌘ Đang đọc cấu trúc & mã nguồn repo GitHub...'
+      : activeRepo
+      ? '⌘ Đang phân tích mã nguồn dự án cục bộ...'
       : activePdf
       ? '📄 Đang phân tích tài liệu cục bộ...'
       : hasExplicitUrl
@@ -2331,15 +2455,18 @@ export default function App() {
               customStatus ??
               (activePdf
                 ? '📄 Đang phân tích tài liệu cục bộ...'
+                : activeRepo
+                ? '⌘ Đang phân tích mã nguồn dự án cục bộ...'
                 : prePersona.persona === 'JARVIS_LAB'
                 ? prePersona.statusHint
                 : undefined),
           }));
-        }
+        },
+        activeRepo
       );
 
       const isDeepOrVision = Boolean(
-        effectiveImage || text.length > 80 || forceWebSearch || activeQuote || isDeepResearchTurn || activePdf || hasExplicitUrl || isRedTeamTurn
+        effectiveImage || text.length > 80 || forceWebSearch || activeQuote || isDeepResearchTurn || activePdf || activeRepo || hasGitHubRepoSignal || hasExplicitUrl || isRedTeamTurn
       );
       const watchdogMs = isDeepOrVision ? 35000 : 15000;
       let watchdogTimeoutId: ReturnType<typeof setTimeout> | undefined;
@@ -2450,6 +2577,7 @@ export default function App() {
           electronicsResult: index === 0 ? aiResponse.electronicsResult : undefined,
           mcuSchematicResult: index === 0 ? aiResponse.mcuSchematicResult : undefined,
           algorithmLabMeta: index === 0 ? aiResponse.algorithmLabMeta : undefined,
+          repoSummaryCard: index === 0 ? aiResponse.repoSummaryCard : undefined,
           factVerification: isLastReply ? aiResponse.factVerification : undefined,
           piiShield: isLastReply ? aiResponse.piiShield : undefined,
         };
@@ -3428,7 +3556,7 @@ export default function App() {
               <Text style={[styles.headerTitle, { color: themeMode === 'dark' ? '#FFFFFF' : '#09090B' }]}>Tomorrow</Text>
               <View style={[styles.liveBadge, { backgroundColor: theme.liveBadgeBg }]}>
                 <Dot size={18} color={theme.liveBadgeText} />
-                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.37</Text>
+                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.38</Text>
               </View>
             </View>
           </View>
@@ -3693,6 +3821,7 @@ export default function App() {
                       setAlgorithmLabSeed(seed);
                       setIsAlgorithmLabOpen(true);
                     }}
+                    onOpenRepoContextModal={() => setIsRepoContextModalOpen(true)}
                     statusText={statusText}
                     isDropdownOpen={openDropdownPaneId === pane.id}
                     showScrollDown={!!scrollDownByPane[pane.id]}
@@ -3726,6 +3855,11 @@ export default function App() {
                     onSelectPdfFileInPane={handleSelectPdfInPane}
                     onClearPdfInPane={(pId) =>
                       setPendingPdfByPaneId((prev) => ({ ...prev, [pId]: null }))
+                    }
+                    pendingRepo={pendingRepoByPaneId[pane.id] || null}
+                    onSelectCodeFilesInPane={handleSelectCodeFilesInPane}
+                    onClearRepoInPane={(pId) =>
+                      setPendingRepoByPaneId((prev) => ({ ...prev, [pId]: null }))
                     }
                     onDropImageInPane={handleDropImageInPane}
                     onScroll={(e) => {
@@ -3801,6 +3935,7 @@ export default function App() {
             setAlgorithmLabSeed(null);
             setIsAlgorithmLabOpen(true);
           }}
+          onOpenRepoContext={() => setIsRepoContextModalOpen(true)}
           onTriggerFactCheck={() => {
             setIsCommandPaletteOpen(false);
             const targetId = activePaneIdRef.current || panesRef.current[0]?.id || 'pane-1';
@@ -4193,6 +4328,35 @@ export default function App() {
               undefined,
               false
             );
+          }}
+        />
+
+        {/* Modal GitHub Repo & Multi-File Project Context Explorer (Ngày 42 — 0-token RAM) */}
+        <RepoContextModal
+          visible={isRepoContextModalOpen}
+          onClose={() => setIsRepoContextModalOpen(false)}
+          theme={theme}
+          activeSessionId={currentSessionId || undefined}
+          onAttachBundleToSession={(bundle: ProjectContextBundle) => {
+            const paneId = activePaneIdRef.current || panesRef.current[0]?.id || 'pane-1';
+            if (currentSessionId) {
+              setSessionRepoBundle(currentSessionId, bundle);
+            }
+            setPendingRepoByPaneId((prev) => ({
+              ...prev,
+              [paneId]: {
+                status: 'ready',
+                fileCount: bundle.files.length,
+                bundle,
+              },
+            }));
+          }}
+          onClearSessionRepo={() => {
+            const paneId = activePaneIdRef.current || panesRef.current[0]?.id || 'pane-1';
+            setPendingRepoByPaneId((prev) => ({
+              ...prev,
+              [paneId]: null,
+            }));
           }}
         />
 

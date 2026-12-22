@@ -17,6 +17,12 @@ import { ThemeColors, DARK_THEME } from '../constants/theme';
 import { QuotedSelection } from '../types/chat';
 import { KeystrokeTelemetry } from '../services/microPsychProfiler';
 import { ParsedPdfDocument } from '../services/pdfReaderService';
+import {
+  isSensitiveSecretFile,
+  isSupportedCodeFile,
+  SUPPORTED_CODE_EXTENSIONS,
+  type ProjectContextBundle,
+} from '../services/repoContextService';
 import { compressImageForVision, cleanBase64 } from '../utils/imageOptimizer';
 
 export { KeystrokeTelemetry, QuotedSelection, ParsedPdfDocument };
@@ -26,6 +32,13 @@ export interface PendingPdfState {
   fileName: string;
   progressText?: string;
   doc?: ParsedPdfDocument;
+  error?: string;
+}
+
+export interface PendingRepoState {
+  status: 'parsing' | 'ready' | 'error';
+  fileCount?: number;
+  bundle?: ProjectContextBundle;
   error?: string;
 }
 
@@ -53,6 +66,9 @@ export interface PromptBoxProps {
   pendingPdf?: PendingPdfState | null;
   onSelectPdfFile?: (file: File) => void;
   onClearPdf?: () => void;
+  pendingRepo?: PendingRepoState | null;
+  onSelectCodeFiles?: (files: FileList | File[]) => void;
+  onClearRepo?: () => void;
   isLoading?: boolean;
   isGenerating?: boolean;
   onStopGeneration?: () => void;
@@ -273,6 +289,9 @@ export const PromptBox = forwardRef<PromptBoxRef, PromptBoxProps>(({
   pendingPdf = null,
   onSelectPdfFile,
   onClearPdf,
+  pendingRepo = null,
+  onSelectCodeFiles,
+  onClearRepo,
   isLoading = false,
   isGenerating: propIsGenerating,
   onStopGeneration,
@@ -395,8 +414,13 @@ export const PromptBox = forwardRef<PromptBoxRef, PromptBoxProps>(({
 
   // Spring bump animation trên nút tròn khi chuyển sang trạng thái sẵn sàng gửi
   const hasReadyPdf = Boolean(pendingPdf && pendingPdf.status === 'ready' && pendingPdf.doc);
+  const hasReadyRepo = Boolean(pendingRepo && pendingRepo.status === 'ready' && pendingRepo.bundle);
   const hasContentToSend =
-    inputText.trim().length > 0 || Boolean(selectedImage) || Boolean(attachedFile) || hasReadyPdf;
+    inputText.trim().length > 0 ||
+    Boolean(selectedImage) ||
+    Boolean(attachedFile) ||
+    hasReadyPdf ||
+    hasReadyRepo;
   const isReadyToSend = hasContentToSend && !isGenerating;
 
   useEffect(() => {
@@ -541,17 +565,30 @@ export const PromptBox = forwardRef<PromptBoxRef, PromptBoxProps>(({
     }
   };
 
-  // Xử lý tệp được chọn trên Web qua thẻ <input type="file" />
+  // Xử lý tệp (1 hoặc nhiều tệp) được chọn trên Web qua thẻ <input type="file" multiple />
   const handleFileInputChange = async (e: any) => {
-    const file = e.target?.files?.[0];
-    if (!file) return;
+    const fileList: FileList | undefined = e.target?.files;
+    if (!fileList || fileList.length === 0) return;
 
-    const fileName: string = file.name || 'file';
-    const fileSizeKB = Math.round(file.size / 1024);
+    const filesArr = Array.from(fileList);
+    const firstFile = filesArr[0];
+    const fileName: string = firstFile.name || 'file';
+    const fileSizeKB = Math.round(firstFile.size / 1024);
     const fileExt = fileName.includes('.') ? fileName.split('.').pop()?.toLowerCase() : '';
 
     try {
-      if (file.type.startsWith('image/')) {
+      const isSingleImage = filesArr.length === 1 && firstFile.type.startsWith('image/');
+      const isSinglePdf =
+        filesArr.length === 1 && (firstFile.type === 'application/pdf' || fileExt === 'pdf');
+      const isCodeBatch =
+        filesArr.length > 1 ||
+        (!isSingleImage &&
+          !isSinglePdf &&
+          (isSupportedCodeFile(fileName) || isSensitiveSecretFile(fileName)));
+
+      if (isCodeBatch && typeof onSelectCodeFiles === 'function') {
+        onSelectCodeFiles(filesArr);
+      } else if (isSingleImage) {
         const reader = new FileReader();
         reader.onload = async (ev) => {
           const rawResult = (ev.target?.result as string) || '';
@@ -571,57 +608,38 @@ export const PromptBox = forwardRef<PromptBoxRef, PromptBoxProps>(({
             });
           }
         };
-        reader.readAsDataURL(file);
-      } else {
-        const isTextCode =
-          file.type.startsWith('text/') ||
-          ['txt', 'md', 'csv', 'json', 'js', 'ts', 'tsx', 'py', 'cpp', 'c', 'java', 'html', 'css'].includes(fileExt || '');
-
-        if (isTextCode) {
-          const reader = new FileReader();
-          reader.onload = (ev) => {
-            const textContent = (ev.target?.result as string) || '';
-            setAttachedFile({
-              name: fileName,
-              sizeKB: fileSizeKB,
-              content: textContent,
-              ext: fileExt,
-              type: 'text',
-            });
-          };
-          reader.readAsText(file);
-        } else if (file.type === 'application/pdf' || fileExt === 'pdf') {
-          if (typeof onSelectPdfFile === 'function') {
-            onSelectPdfFile(file);
-          } else {
-            const reader = new FileReader();
-            reader.onload = (ev) => {
-              const rawResult = (ev.target?.result as string) || '';
-              const base64Data = cleanBase64(rawResult);
-              setAttachedFile({
-                name: fileName,
-                sizeKB: fileSizeKB,
-                base64: base64Data,
-                mimeType: 'application/pdf',
-                type: 'pdf',
-              });
-            };
-            reader.readAsDataURL(file);
-          }
+        reader.readAsDataURL(firstFile);
+      } else if (isSinglePdf) {
+        if (typeof onSelectPdfFile === 'function') {
+          onSelectPdfFile(firstFile);
         } else {
           const reader = new FileReader();
           reader.onload = (ev) => {
-            const textContent = (ev.target?.result as string) || '';
+            const rawResult = (ev.target?.result as string) || '';
+            const base64Data = cleanBase64(rawResult);
             setAttachedFile({
               name: fileName,
               sizeKB: fileSizeKB,
-              content: textContent,
-              ext: fileExt,
-              type: 'text',
+              base64: base64Data,
+              mimeType: 'application/pdf',
+              type: 'pdf',
             });
           };
-          reader.readAsText(file);
+          reader.readAsDataURL(firstFile);
         }
+      } else {
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const textContent = (ev.target?.result as string) || '';
+          setAttachedFile({
+            name: fileName,
+            sizeKB: fileSizeKB,
+            content: textContent,
+            ext: fileExt,
+            type: 'text',
+          });
+        };
+        reader.readAsText(firstFile);
       }
     } catch (err) {
       console.error('[PromptBox] Lỗi tải tệp:', err);
@@ -687,7 +705,8 @@ export const PromptBox = forwardRef<PromptBoxRef, PromptBoxProps>(({
     if (now - lastSendTimestampRef.current < 200) return;
     const trimmed = inputText.trim();
     const isPdfReady = Boolean(pendingPdf && pendingPdf.status === 'ready' && pendingPdf.doc);
-    if (!trimmed && !selectedImage && !attachedFile && !isPdfReady) return;
+    const isRepoReady = Boolean(pendingRepo && pendingRepo.status === 'ready' && pendingRepo.bundle);
+    if (!trimmed && !selectedImage && !attachedFile && !isPdfReady && !isRepoReady) return;
     if (isGenerating) return;
 
     lastSendTimestampRef.current = now;
@@ -729,7 +748,10 @@ export const PromptBox = forwardRef<PromptBoxRef, PromptBoxProps>(({
     }
 
     let effectiveText = trimmed;
-    if (isPdfReady && !trimmed) {
+    if (isRepoReady && !trimmed) {
+      effectiveText =
+        'Phân tích kiến trúc tổng thể, vai trò các file chính và những điểm cần cải thiện của dự án này.';
+    } else if (isPdfReady && !trimmed) {
       effectiveText = 'Tóm tắt các luận điểm cốt lõi và số liệu quan trọng nhất của tài liệu này.';
     } else if (filePayload) {
       if (filePayload.type === 'text' && filePayload.content) {
@@ -908,13 +930,14 @@ export const PromptBox = forwardRef<PromptBoxRef, PromptBoxProps>(({
           : {},
       ]}
     >
-      {/* Hidden Web File Input */}
+      {/* Hidden Web File Input (supports single image/PDF or multiple code files) */}
       {Platform.OS === 'web' && (
         <input
           ref={fileInputRef}
           type="file"
+          multiple
           style={{ display: 'none' }}
-          accept="image/*,.pdf,application/pdf,.txt,.md,.csv,.json,.js,.ts,.tsx,.py,.cpp,.c,.java,.html,.css"
+          accept={`image/*,.pdf,application/pdf,.txt,.csv,${SUPPORTED_CODE_EXTENSIONS.join(',')}`}
           onChange={handleFileInputChange}
         />
       )}
@@ -1027,6 +1050,67 @@ export const PromptBox = forwardRef<PromptBoxRef, PromptBoxProps>(({
                 </Pressable>
               </View>
             )}
+          </View>
+        )}
+
+        {/* HÀNG CHIP DỰ ÁN CODE CỤC BỘ ĐANG CHỜ GỬI (CHỈ HIỆN KHI ĐÍNH KÈM CODE) */}
+        {pendingRepo && (
+          <View
+            style={[
+              styles.quoteChipRow,
+              {
+                backgroundColor: isDark ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.04)',
+                borderColor: tokens.borderSubtle,
+              },
+            ]}
+          >
+            <Text
+              style={[styles.quoteChipText, { color: tokens.text }]}
+              numberOfLines={1}
+              ellipsizeMode="tail"
+            >
+              {(() => {
+                if (pendingRepo.status === 'parsing') {
+                  return '⌘ Đang đọc tệp mã nguồn cục bộ...';
+                }
+                if (pendingRepo.status === 'error') {
+                  return `⌘ Dự án cục bộ — ${pendingRepo.error || 'Không có file code hợp lệ'}`;
+                }
+                const b = pendingRepo.bundle;
+                if (!b) return '⌘ Dự án cục bộ';
+                const topLangs = Object.entries(b.languageStats || {})
+                  .sort((x, y) => y[1] - x[1])
+                  .slice(0, 3)
+                  .map(([lang]) =>
+                    lang === 'TypeScript'
+                      ? 'TS'
+                      : lang === 'JavaScript'
+                      ? 'JS'
+                      : lang === 'Python'
+                      ? 'Py'
+                      : lang
+                  )
+                  .join(', ');
+                const blockedSecrets = (b.skippedFiles || []).filter((s) =>
+                  s.includes('bảo mật')
+                ).length;
+                const langPart = topLangs ? ` (${topLangs})` : '';
+                const secPart = blockedSecrets > 0 ? ` • đã chặn ${blockedSecrets} tệp nhạy cảm` : '';
+                return `⌘ Dự án cục bộ • ${b.files.length} file${langPart}${secPart}`;
+              })()}
+            </Text>
+            <Pressable
+              onPress={() => onClearRepo?.()}
+              hitSlop={6}
+              aria-label="Gỡ dự án cục bộ"
+              style={({ pressed }) => [
+                styles.quoteChipClearBtn,
+                pressed && { opacity: 0.6 },
+                Platform.OS === 'web' && ({ cursor: 'pointer' } as any),
+              ]}
+            >
+              <X size={13} color={tokens.sub} strokeWidth={2.2} />
+            </Pressable>
           </View>
         )}
 
