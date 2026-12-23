@@ -35,6 +35,7 @@ export const ALLOWED_PROXY_DOMAINS = Object.freeze({
     'en.wikipedia.org',
     'vi.wikipedia.org',
     'export.arxiv.org',
+    'arxiv.org',
     'api.semanticscholar.org',
     'eutils.ncbi.nlm.nih.gov',
     'pubchem.ncbi.nlm.nih.gov',

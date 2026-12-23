@@ -92,6 +92,7 @@ import { AlgorithmLabModal } from './components/AlgorithmLabModal';
 import type { AlgorithmLabModalSeed } from './components/AlgorithmLabCard';
 import { analyzeAlgorithmLabIntent } from './services/algorithmLabRouter';
 import { RepoContextModal } from './components/RepoContextModal';
+import { PaperExplorerModal } from './components/PaperExplorerModal';
 import {
   extractGitHubRepoUrls,
   ingestLocalCodeFiles,
@@ -900,6 +901,9 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
                     handleSendMessageInPane(pane.id, promptText)
                   }
                   onOpenRepoContextModal={onOpenRepoContextModal}
+                  onExplainPaperDeeply={(promptText) =>
+                    handleSendMessageInPane(pane.id, promptText, undefined, undefined, false)
+                  }
                 />
               )}
               style={styles.flatListStyle}
@@ -1044,6 +1048,7 @@ export default function App() {
   const [isAlgorithmLabOpen, setIsAlgorithmLabOpen] = useState<boolean>(false);
   const [algorithmLabSeed, setAlgorithmLabSeed] = useState<AlgorithmLabModalSeed | null>(null);
   const [isRepoContextModalOpen, setIsRepoContextModalOpen] = useState<boolean>(false);
+  const [isPaperExplorerOpen, setIsPaperExplorerOpen] = useState<boolean>(false);
   const [periodicModalTab, setPeriodicModalTab] = useState<PeriodicModalTab>('ptable');
   const [periodicModalSeed, setPeriodicModalSeed] = useState<
     MoleculeViewCompactMeta['moleculeSeed'] | undefined
@@ -2578,6 +2583,7 @@ export default function App() {
           mcuSchematicResult: index === 0 ? aiResponse.mcuSchematicResult : undefined,
           algorithmLabMeta: index === 0 ? aiResponse.algorithmLabMeta : undefined,
           repoSummaryCard: index === 0 ? aiResponse.repoSummaryCard : undefined,
+          paperRagMeta: index === 0 ? aiResponse.paperRagMeta : undefined,
           factVerification: isLastReply ? aiResponse.factVerification : undefined,
           piiShield: isLastReply ? aiResponse.piiShield : undefined,
         };
@@ -3556,7 +3562,7 @@ export default function App() {
               <Text style={[styles.headerTitle, { color: themeMode === 'dark' ? '#FFFFFF' : '#09090B' }]}>Tomorrow</Text>
               <View style={[styles.liveBadge, { backgroundColor: theme.liveBadgeBg }]}>
                 <Dot size={18} color={theme.liveBadgeText} />
-                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.38</Text>
+                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.39</Text>
               </View>
             </View>
           </View>
@@ -3936,6 +3942,7 @@ export default function App() {
             setIsAlgorithmLabOpen(true);
           }}
           onOpenRepoContext={() => setIsRepoContextModalOpen(true)}
+          onOpenPaperExplorer={() => setIsPaperExplorerOpen(true)}
           onTriggerFactCheck={() => {
             setIsCommandPaletteOpen(false);
             const targetId = activePaneIdRef.current || panesRef.current[0]?.id || 'pane-1';
@@ -4357,6 +4364,22 @@ export default function App() {
               ...prev,
               [paneId]: null,
             }));
+          }}
+        />
+
+        {/* Modal Tra cứu Paper ArXiv & Semantic Scholar (Ngày 43 — 0-token Explorer) */}
+        <PaperExplorerModal
+          visible={isPaperExplorerOpen}
+          onClose={() => setIsPaperExplorerOpen(false)}
+          theme={theme}
+          onSendPaperToChat={(promptText) => {
+            handleSendMessageInPane(
+              activePaneIdRef.current,
+              promptText,
+              undefined,
+              undefined,
+              false
+            );
           }}
         />
 

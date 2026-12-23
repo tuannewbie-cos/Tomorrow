@@ -47,6 +47,7 @@ import {
   Cpu,
   Code2,
   FolderGit2,
+  BookOpen,
 } from 'lucide-react-native';
 import { ChatSession, UserMemoryProfile } from '../types/chat';
 import { ThemeColors, ThemeMode } from '../constants/theme';
@@ -103,6 +104,7 @@ export interface CommandPaletteProps {
   onOpenLiveCodeSandbox?: () => void;
   onOpenAlgorithmLab?: () => void;
   onOpenRepoContext?: () => void;
+  onOpenPaperExplorer?: () => void;
   isSplitPanes?: boolean;
   theme: ThemeColors;
   themeMode: ThemeMode;
@@ -156,6 +158,7 @@ export interface PaletteItem {
     | 'live_code_sandbox'
     | 'algorithm_lab'
     | 'repo_context'
+    | 'paper_explorer'
     | 'recall_turn';
   sessionId?: string;
   notebookId?: string;
@@ -258,6 +261,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onOpenLiveCodeSandbox,
   onOpenAlgorithmLab,
   onOpenRepoContext,
+  onOpenPaperExplorer,
   isSplitPanes = false,
   theme,
   themeMode,
@@ -773,8 +777,21 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           onOpenRepoContext?.();
         },
       },
+      {
+        id: 'act-paper-explorer',
+        type: 'action',
+        title: '📚 Tra cứu Paper ArXiv & Semantic Scholar (0-token)',
+        subtitle: 'Tìm bài báo khoa học chéo nguồn, đọc Abstract, Top References/Citations và xuất trích dẫn BibTeX / APA / IEEE tức thì',
+        badge: 'Paper RAG',
+        iconType: 'paper_explorer',
+        group: 'stem_lab',
+        action: () => {
+          onClose();
+          onOpenPaperExplorer?.();
+        },
+      },
     ],
-    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onOpenKnowledgeGraph, onOpenRedTeam, onOpenPrivacyCache, onOpenPhase2Audit, onOpenPyodideLab, onOpenMathLatexStudio, onOpenPhysicsLab, onOpenPhysicsPlotStudio, onOpenChemistryLab, onOpenPeriodicMolecule, onOpenBiologyLab, onOpenElectronicsLab, onOpenMcuLab, onOpenLiveCodeSandbox, onOpenAlgorithmLab, onOpenRepoContext, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
+    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onOpenKnowledgeGraph, onOpenRedTeam, onOpenPrivacyCache, onOpenPhase2Audit, onOpenPyodideLab, onOpenMathLatexStudio, onOpenPhysicsLab, onOpenPhysicsPlotStudio, onOpenChemistryLab, onOpenPeriodicMolecule, onOpenBiologyLab, onOpenElectronicsLab, onOpenMcuLab, onOpenLiveCodeSandbox, onOpenAlgorithmLab, onOpenRepoContext, onOpenPaperExplorer, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
   );
 
   // Nhóm Các Phiên Gần Đây (hiển thị khi chưa tìm kiếm)
@@ -1398,6 +1415,30 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       }
     }
 
+    if (
+      'arxiv'.includes(q) ||
+      'paper'.includes(q) ||
+      'semantic'.includes(q) ||
+      'scholar'.includes(q) ||
+      's2'.includes(q) ||
+      'doi'.includes(q) ||
+      'bibtex'.includes(q) ||
+      'apa'.includes(q) ||
+      'ieee'.includes(q) ||
+      'trich dan'.includes(q) ||
+      'trích dẫn'.includes(q) ||
+      'bai bao'.includes(q) ||
+      'bài báo'.includes(q) ||
+      'nghien cuu'.includes(q) ||
+      'nghiên cứu'.includes(q) ||
+      'stem'.includes(q)
+    ) {
+      const paperAction = quickActions.find((a) => a.id === 'act-paper-explorer');
+      if (paperAction && !matchedActions.includes(paperAction)) {
+        matchedActions.push(paperAction);
+      }
+    }
+
     const matchedSessions: PaletteItem[] = [];
 
     for (const sess of sessions) {
@@ -1625,6 +1666,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         return <Activity size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'repo_context':
         return <FolderGit2 size={16} color={isSelected ? activeColor : theme.textPrimary} />;
+      case 'paper_explorer':
+        return <BookOpen size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'recall_turn':
         return <Clock size={15} color={isSelected ? activeColor : theme.textSecondary} />;
       case 'session':

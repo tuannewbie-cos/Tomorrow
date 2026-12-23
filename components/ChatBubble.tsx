@@ -30,6 +30,7 @@ import { ElectronicsCalcCard } from './ElectronicsCalcCard';
 import { McuSchematicCard } from './McuSchematicCard';
 import { AlgorithmLabCard, type AlgorithmLabModalSeed } from './AlgorithmLabCard';
 import { RepoContextCard } from './RepoContextCard';
+import { PaperEvidenceCard } from './PaperEvidenceCard';
 import type { MorningBriefingPayload } from '../services/morningBriefingService';
 import type { ChartRange, MarketChartHudPayload } from '../services/technicalIndicatorService';
 import type { RedTeamMessageMeta } from '../services/redTeamStrategyService';
@@ -75,6 +76,7 @@ interface ChatBubbleProps {
   onOpenAlgorithmLab?: (seed: AlgorithmLabModalSeed) => void;
   onSendRepoQuickPrompt?: (promptText: string) => void;
   onOpenRepoContextModal?: () => void;
+  onExplainPaperDeeply?: (promptText: string) => void;
 }
 
 const QUANT_CALCULATOR_LABELS: Record<string, string> = {
@@ -118,6 +120,7 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
   onOpenAlgorithmLab,
   onSendRepoQuickPrompt,
   onOpenRepoContextModal,
+  onExplainPaperDeeply,
 }) => {
   const { width } = useWindowDimensions();
   const isDesktop = propIsDesktop ?? width >= 768;
@@ -167,7 +170,8 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
   const hasBudgetCard = Boolean(isAI && message.budgetSummary);
   const hasRedTeamCard = Boolean(isAI && message.redTeamMeta);
   const hasRepoCard = Boolean(isAI && message.repoSummaryCard);
-  const isCodeOrTable = isAI && (hasCodeBlock || hasTable || hasBriefingCard || hasChartCard || hasBudgetCard || hasRedTeamCard || hasRepoCard);
+  const hasPaperCard = Boolean(isAI && message.paperRagMeta && message.paperRagMeta.papers.length > 0);
+  const isCodeOrTable = isAI && (hasCodeBlock || hasTable || hasBriefingCard || hasChartCard || hasBudgetCard || hasRedTeamCard || hasRepoCard || hasPaperCard);
   const codeTableBubbleStyle = isCodeOrTable
     ? hasTable
       ? {
@@ -568,6 +572,17 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
         />
       ) : null}
 
+      {/* Thẻ Bài báo Khoa học ArXiv & Semantic Scholar (Ngày 43 — chỉ hiện khi có paperRagMeta) */}
+      {isAI && message.paperRagMeta && message.paperRagMeta.papers.length > 0 ? (
+        <PaperEvidenceCard
+          meta={message.paperRagMeta}
+          theme={theme}
+          compact={compact}
+          isDesktop={isDesktop}
+          onExplainPaperDeeply={onExplainPaperDeeply}
+        />
+      ) : null}
+
       {/* Thanh thông báo ẩn danh PII siêu mảnh đơn sắc Ember (Ngày 29 — chỉ hiện khi lượt chat có ẩn danh PII) */}
       {message.piiShield && message.piiShield.totalMasked > 0 ? (
         <PiiShieldNotice
@@ -664,6 +679,8 @@ export const ChatBubble = React.memo(ChatBubbleBase, (prevProps, nextProps) => {
     prevProps.message.electronicsResult === nextProps.message.electronicsResult &&
     prevProps.message.mcuSchematicResult === nextProps.message.mcuSchematicResult &&
     prevProps.message.algorithmLabMeta === nextProps.message.algorithmLabMeta &&
+    prevProps.message.repoSummaryCard === nextProps.message.repoSummaryCard &&
+    prevProps.message.paperRagMeta === nextProps.message.paperRagMeta &&
     prevProps.forceExpandFactCheck === nextProps.forceExpandFactCheck &&
     prevProps.isRefreshingBriefing === nextProps.isRefreshingBriefing &&
     prevProps.isUpdatingChart === nextProps.isUpdatingChart &&

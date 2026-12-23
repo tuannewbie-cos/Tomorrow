@@ -21,6 +21,7 @@ import type { ElectronicsCalcResult } from '../services/electronicsCalculatorSer
 import type { McuSchematicResult } from '../services/mcuPinoutService';
 import type { AlgorithmLabCompactMeta } from '../services/algorithmLabRouter';
 import type { CompactRepoSummaryCard } from '../services/repoContextService';
+import type { PaperRagCompactMeta } from '../services/paperRagRouter';
 
 export interface EmotionData {
   emoji: string;
@@ -104,6 +105,7 @@ export interface ChatMessage {
   mcuSchematicResult?: McuSchematicResult;
   algorithmLabMeta?: AlgorithmLabCompactMeta;
   repoSummaryCard?: CompactRepoSummaryCard;
+  paperRagMeta?: PaperRagCompactMeta;
 }
 
 export interface StudySubject {

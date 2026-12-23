@@ -136,6 +136,21 @@ import {
   detectRepoContextIntent,
 } from './repoContextRouter';
 import {
+  fetchAcademicPaperDetail,
+  searchAcademicPapers,
+  type AcademicPaper,
+} from './arxivSemanticScholarService';
+import {
+  analyzePaperRagIntent,
+  buildPaperCitationDirectReply,
+  buildPaperRagCompactMeta,
+  buildPaperRagContextTag,
+  isAcademicPaperUrlOrId,
+  isExplicitPaperCommand,
+  type PaperRagCompactMeta,
+  type PaperRagRouteResult,
+} from './paperRagRouter';
+import {
   runLocalQuantPipeline,
   detectAndParseQuantQuery,
   buildQuantPromptSlice,
@@ -1001,6 +1016,7 @@ export interface AIResponsePayload {
   mcuSchematicResult?: McuSchematicResult;
   algorithmLabMeta?: AlgorithmLabCompactMeta;
   repoSummaryCard?: CompactRepoSummaryCard;
+  paperRagMeta?: PaperRagCompactMeta;
   // Các trường tương thích ngược nếu module cũ có tham chiếu
   reply?: string;
   emotion?: EmotionData;
@@ -4438,19 +4454,23 @@ async function doSendMessageToTomorrow(
       });
     }
 
-    const deepRoute = isRepoContextTurn
-      ? {
-          route: 'NONE' as const,
-          explicitUrls: [] as string[],
-          sessionDocs: [] as SessionDocument[],
-          alsoNeedsExternalWeb: false,
-        }
-      : detectDeepReaderRouting({
-          userText,
-          attachedPdf,
-          sessionId: effectiveSessionId,
-          hasQuotedSelection: Boolean(quotedSelection?.text),
-        });
+    const isExplicitPaperCmd = isExplicitPaperCommand(userText);
+    const hasDirectAcademicPaperTarget = !isRepoContextTurn && !attachedPdf && isAcademicPaperUrlOrId(userText);
+
+    const deepRoute =
+      isRepoContextTurn || isExplicitPaperCmd || hasDirectAcademicPaperTarget
+        ? {
+            route: 'NONE' as const,
+            explicitUrls: [] as string[],
+            sessionDocs: [] as SessionDocument[],
+            alsoNeedsExternalWeb: false,
+          }
+        : detectDeepReaderRouting({
+            userText,
+            attachedPdf,
+            sessionId: effectiveSessionId,
+            hasQuotedSelection: Boolean(quotedSelection?.text),
+          });
 
     let deepReaderSlice: { formattedContext: string; sources: WebSource[]; includedPages: number[] } = {
       formattedContext: '',
@@ -4692,6 +4712,8 @@ async function doSendMessageToTomorrow(
       !isExplicitMcuCmd &&
       !isExplicitLiveCodeCmd &&
       !isExplicitAlgoLabCmd &&
+      !isExplicitPaperCmd &&
+      !hasDirectAcademicPaperTarget &&
       !isEarlyFastPsychBypass &&
       !hasQuantContext &&
       !hasFinancialAnalysis &&
@@ -4759,6 +4781,8 @@ async function doSendMessageToTomorrow(
       !isExplicitMcuCmd &&
       !isExplicitLiveCodeCmd &&
       !isExplicitAlgoLabCmd &&
+      !isExplicitPaperCmd &&
+      !hasDirectAcademicPaperTarget &&
       !isEarlyFastPsychBypass &&
       !hasQuantContext &&
       !hasFinancialAnalysis &&
@@ -4803,6 +4827,8 @@ async function doSendMessageToTomorrow(
       !isExplicitMcuCmd &&
       !isExplicitLiveCodeCmd &&
       !isExplicitAlgoLabCmd &&
+      !isExplicitPaperCmd &&
+      !hasDirectAcademicPaperTarget &&
       !isEarlyFastPsychBypass &&
       !hasQuantContext &&
       !hasFinancialAnalysis &&
@@ -4922,6 +4948,8 @@ async function doSendMessageToTomorrow(
       !isExplicitMcuCmd &&
       !isExplicitLiveCodeCmd &&
       !isExplicitAlgoLabCmd &&
+      !isExplicitPaperCmd &&
+      !hasDirectAcademicPaperTarget &&
       !isEarlyFastPsychBypass &&
       !hasQuantContext &&
       !hasFinancialAnalysis &&
@@ -5012,6 +5040,8 @@ async function doSendMessageToTomorrow(
       !isExplicitMcuCmd &&
       !isExplicitLiveCodeCmd &&
       !isExplicitAlgoLabCmd &&
+      !isExplicitPaperCmd &&
+      !hasDirectAcademicPaperTarget &&
       !isEarlyFastPsychBypass &&
       !hasQuantContext &&
       !hasFinancialAnalysis &&
@@ -5173,6 +5203,8 @@ async function doSendMessageToTomorrow(
       !isExplicitMcuCmd &&
       !isExplicitLiveCodeCmd &&
       !isExplicitAlgoLabCmd &&
+      !isExplicitPaperCmd &&
+      !hasDirectAcademicPaperTarget &&
       (!isEarlyFastPsychBypass || isExplicitElecCommand) &&
       !hasQuantContext &&
       !hasFinancialAnalysis &&
@@ -5262,6 +5294,8 @@ async function doSendMessageToTomorrow(
       !isExplicitElecCommand &&
       !isExplicitLiveCodeCmd &&
       !isExplicitAlgoLabCmd &&
+      !isExplicitPaperCmd &&
+      !hasDirectAcademicPaperTarget &&
       (!isEarlyFastPsychBypass || isExplicitMcuCmd) &&
       !hasQuantContext &&
       !hasFinancialAnalysis &&
@@ -5401,6 +5435,8 @@ async function doSendMessageToTomorrow(
       !isExplicitElecCommand &&
       !isExplicitMcuCmd &&
       !isExplicitLiveCodeCmd &&
+      !isExplicitPaperCmd &&
+      !hasDirectAcademicPaperTarget &&
       (!isEarlyFastPsychBypass || isExplicitAlgoLabCmd) &&
       !hasQuantContext &&
       !hasFinancialAnalysis &&
@@ -5464,6 +5500,184 @@ async function doSendMessageToTomorrow(
       }
     }
 
+    // 0E-PAPER. ĐỘNG CƠ RAG BÀI BÁO KHOA HỌC ARXIV & SEMANTIC SCHOLAR (Ngày 43 — v4.39, 0 slot Vercel mới)
+    let paperRouteMatch: PaperRagRouteResult | null = null;
+    let resolvedPaperRagMeta: PaperRagCompactMeta | undefined = undefined;
+    let paperContextTag = '';
+    let paperEvidenceText = '';
+    let hasPaperRagContext = false;
+    let paperWebSources: WebSource[] = [];
+
+    if (
+      !hasPhysicsContext &&
+      !hasPhysicsPlotContext &&
+      !hasChemistryContext &&
+      !hasMoleculeViewContext &&
+      !hasBioRagContext &&
+      !hasElectronicsContext &&
+      !hasMcuContext &&
+      !hasLiveSandboxContext &&
+      !hasAlgoLabContext &&
+      !isExplicitStemCommand &&
+      !isExplicitChemCommand &&
+      !isExplicitMoleculeCommand &&
+      !isExplicitBioCommand &&
+      !isExplicitElecCommand &&
+      !isExplicitMcuCmd &&
+      !isExplicitLiveCodeCmd &&
+      !isExplicitAlgoLabCmd &&
+      (!isEarlyFastPsychBypass || isExplicitPaperCmd || hasDirectAcademicPaperTarget) &&
+      !hasQuantContext &&
+      !hasFinancialAnalysis &&
+      !hasBudgetContext &&
+      !hasChartContext &&
+      !hasBriefingContext &&
+      !isDeepReaderTurn &&
+      !isRepoContextTurn &&
+      !likelyRedTeamTurn &&
+      !attachedPdf &&
+      !imageBase64
+    ) {
+      paperRouteMatch = analyzePaperRagIntent(userText, {
+        personaMode:
+          isExplicitPaperCmd || hasDirectAcademicPaperTarget
+            ? 'JARVIS_LAB'
+            : earlyLocalCheck?.dualPersona?.persona,
+        psychState: earlyLocalCheck?.psych?.psychState,
+        intentMode: earlyLocalCheck?.intentMode,
+        hasQuantMatch: hasQuantContext,
+        hasFinancialMatch: hasFinancialAnalysis,
+        hasBudgetMatch: hasBudgetContext,
+        hasRedTeamMatch: likelyRedTeamTurn,
+        hasPhysicsMatch: hasPhysicsContext,
+        hasPlotMatch: hasPhysicsPlotContext,
+        hasChemistryCalcMatch: hasChemistryContext,
+        hasMoleculeViewMatch: hasMoleculeViewContext,
+        hasBiologyMatch: hasBioRagContext,
+        hasElectronicsMatch: hasElectronicsContext,
+        hasMcuMatch: hasMcuContext,
+        hasLiveCodeMatch: hasLiveSandboxContext,
+        hasAlgoLabMatch: hasAlgoLabContext,
+        hasRepoMatch: isRepoContextTurn,
+      });
+
+      if (paperRouteMatch) {
+        let fetchedPapers: AcademicPaper[] = [];
+        let s2RateLimited = false;
+
+        try {
+          onStatusTextChange?.('📚 ArXiv & Semantic Scholar • Đang tra cứu bài báo...');
+          if (paperRouteMatch.identifier?.primaryId) {
+            const detailRes = await fetchAcademicPaperDetail(paperRouteMatch.identifier.primaryId, {
+              timeoutMs: 6500,
+            });
+            if (detailRes.ok && detailRes.paper) {
+              fetchedPapers = [detailRes.paper];
+            }
+            s2RateLimited = Boolean(detailRes.s2RateLimited);
+          } else {
+            const searchRes = await searchAcademicPapers(paperRouteMatch.mappedQuery, {
+              limit: 5,
+              sort: paperRouteMatch.sort,
+              source: paperRouteMatch.sourcePreference,
+              timeoutMs: 6500,
+            });
+            if (searchRes.ok && searchRes.papers.length > 0) {
+              fetchedPapers = searchRes.papers;
+            }
+            s2RateLimited = Boolean(searchRes.s2RateLimited);
+          }
+        } catch (paperErr: any) {
+          console.warn('[PaperRAG] Lỗi tra cứu ArXiv/Semantic Scholar:', paperErr?.message || paperErr);
+        } finally {
+          onStatusTextChange?.(undefined);
+        }
+
+        resolvedPaperRagMeta = buildPaperRagCompactMeta({
+          mode: paperRouteMatch.mode,
+          query: paperRouteMatch.query,
+          mappedQuery: paperRouteMatch.mappedQuery,
+          explainMode: paperRouteMatch.explainMode,
+          s2RateLimited,
+          papers: fetchedPapers,
+        });
+
+        paperContextTag = buildPaperRagContextTag({
+          mode: paperRouteMatch.mode,
+          query: paperRouteMatch.query,
+          mappedQuery: paperRouteMatch.mappedQuery,
+          explainMode: paperRouteMatch.explainMode,
+          s2RateLimited,
+          papers: fetchedPapers,
+        });
+        hasPaperRagContext = true;
+
+        const srcList: WebSource[] = [];
+        const evidenceChunks: string[] = [];
+        for (const p of fetchedPapers.slice(0, 3)) {
+          if (p.absUrl) {
+            srcList.push({
+              title: p.arxivId ? `arXiv:${p.arxivId} — ${p.title}` : p.title,
+              url: p.absUrl,
+              domain: 'arxiv.org',
+              source: 'arXiv',
+              snippet: (p.tldr || p.abstract || '').slice(0, 220),
+            });
+          } else if (p.doi) {
+            srcList.push({
+              title: `DOI:${p.doi} — ${p.title}`,
+              url: `https://doi.org/${p.doi}`,
+              domain: 'doi.org',
+              source: p.venue || 'DOI',
+              snippet: (p.tldr || p.abstract || '').slice(0, 220),
+            });
+          } else if (p.s2Url) {
+            srcList.push({
+              title: p.title,
+              url: p.s2Url,
+              domain: 'semanticscholar.org',
+              source: 'Semantic Scholar',
+              snippet: (p.tldr || p.abstract || '').slice(0, 220),
+            });
+          }
+          evidenceChunks.push(
+            `${p.title} (${p.year ?? ''}) ${p.arxivId ? `arXiv:${p.arxivId}` : ''} ${
+              typeof p.citationCount === 'number' ? `citations=${p.citationCount}` : ''
+            } ${p.tldr || ''} ${p.abstract.slice(0, 600)}`
+          );
+        }
+        paperWebSources = srcList;
+        paperEvidenceText = evidenceChunks.join('\n').slice(0, 2500);
+
+        // Fast-path 0-token cho /cite hoặc yêu cầu chỉ xuất trích dẫn BibTeX/APA/IEEE
+        if (paperRouteMatch.explainMode === 'cite_only' && fetchedPapers.length > 0) {
+          const directCiteReply = buildPaperCitationDirectReply(fetchedPapers, paperRouteMatch.query);
+          const directVerification = verifyAssistantResponse({
+            scope: 'SCIENCE',
+            userMessage: userText,
+            assistantText: directCiteReply,
+            evidenceText: `${paperContextTag}\n${paperEvidenceText}`,
+            sources: paperWebSources,
+            basisHint: 'SCIENCE_REFERENCE',
+            now: customNow,
+          });
+
+          return {
+            replies: [directCiteReply],
+            reply: directCiteReply,
+            session_title: `Trích dẫn: ${fetchedPapers[0].title.slice(0, 32)}`,
+            should_update_title: recentChats.length === 0,
+            conversation_state: 'expert_guidance',
+            memory_note: '',
+            jarvis_intent: 'system_command',
+            paperRagMeta: resolvedPaperRagMeta,
+            sources: paperWebSources,
+            factVerification: directVerification,
+          };
+        }
+      }
+    }
+
     // 0E-STEM. CẦU NỐI PHÒNG LAB STEM PYODIDE WASM (Ngày 31 — v4.27, nạp lười 0 MB RAM khi chưa dùng)
     let stemComputeOutput: StemComputeRunOutput | null = null;
     let hasPyodideContext = false;
@@ -5481,8 +5695,11 @@ async function doSendMessageToTomorrow(
       !hasMcuContext &&
       !hasLiveSandboxContext &&
       !hasAlgoLabContext &&
+      !hasPaperRagContext &&
       !isExplicitLiveCodeCmd &&
       !isExplicitAlgoLabCmd &&
+      !isExplicitPaperCmd &&
+      !hasDirectAcademicPaperTarget &&
       !isEarlyFastPsychBypass &&
       !hasQuantContext &&
       !hasFinancialAnalysis &&
@@ -5573,6 +5790,7 @@ async function doSendMessageToTomorrow(
       (hasMcuContext && !forceWebSearch) ||
       (hasLiveSandboxContext && !forceWebSearch) ||
       (hasAlgoLabContext && !forceWebSearch) ||
+      (hasPaperRagContext && !forceWebSearch) ||
       (hasPyodideContext && !forceWebSearch) ||
       (isDeepReaderTurn && !deepRoute.alsoNeedsExternalWeb && !forceWebSearch) ||
       (isRepoContextTurn && !repoRoute.alsoNeedsExternalWeb && !forceWebSearch) ||
@@ -5816,6 +6034,14 @@ async function doSendMessageToTomorrow(
       directive.temperature = Math.min(directive.temperature ?? 0.25, 0.25);
       directive.intentMode = 'EXPERT_JARVIS';
       directive.domain = 'CODE_CS';
+    } else if (hasPaperRagContext) {
+      directive.dynamicMaxTokens = Math.max(directive.dynamicMaxTokens, 2000);
+      directive.dynamicTimeout = Math.max(directive.dynamicTimeout || 25000, 32000);
+      directive.temperature = Math.min(directive.temperature ?? 0.25, 0.25);
+      directive.intentMode = 'EXPERT_JARVIS';
+      if (!directive.domain || directive.domain === 'GENERAL') {
+        directive.domain = 'CODE_CS';
+      }
     } else if (hasPyodideContext) {
       directive.dynamicMaxTokens = Math.max(directive.dynamicMaxTokens, 1800);
       directive.temperature = Math.min(directive.temperature ?? 0.25, 0.25);
@@ -5919,6 +6145,15 @@ async function doSendMessageToTomorrow(
           hasImage,
           userText,
         })
+      : hasPaperRagContext
+      ? resolveDualPersona({
+          intentMode: 'EXPERT_JARVIS',
+          expertDomain: directive.domain || 'CODE_CS',
+          psychProfile: directive.psych,
+          chrono,
+          hasImage,
+          userText,
+        })
       : hasQuantContext
       ? resolveDualPersona({
           intentMode: 'EXPERT_JARVIS',
@@ -6003,7 +6238,7 @@ async function doSendMessageToTomorrow(
           hasLiveMarketData: isLiveMarketData || Boolean(redTeamEvidence && redTeamEvidence.marketSnapshots.length > 0),
           hasPdfContext: isDeepReaderTurn,
           hasWebResearch: Boolean(webSearchContext.searched) || Boolean(redTeamEvidence && redTeamEvidence.sources.length > 0),
-          hasScienceContext: hasPyodideContext || hasPhysicsContext || hasPhysicsPlotContext || hasChemistryContext || hasMoleculeViewContext || hasBioRagContext || hasElectronicsContext || hasMcuContext || hasLiveSandboxContext || hasAlgoLabContext,
+          hasScienceContext: hasPyodideContext || hasPhysicsContext || hasPhysicsPlotContext || hasChemistryContext || hasMoleculeViewContext || hasBioRagContext || hasElectronicsContext || hasMcuContext || hasLiveSandboxContext || hasAlgoLabContext || hasPaperRagContext,
           hasLocalStemEngine: hasPyodideContext || hasPhysicsContext || hasPhysicsPlotContext || hasChemistryContext || hasMoleculeViewContext || hasElectronicsContext || hasMcuContext || hasLiveSandboxContext || hasAlgoLabContext || Boolean(hasBioRagContext && (bioRouteMatch?.mode === 'dna' || bioRouteMatch?.mode === 'hardy_weinberg')),
         });
 
@@ -6028,6 +6263,7 @@ async function doSendMessageToTomorrow(
       !hasMcuContext &&
       !hasLiveSandboxContext &&
       !hasAlgoLabContext &&
+      !hasPaperRagContext &&
       !hasPyodideContext &&
       (!webSearchContext.searched || forceWebSearch);
 
@@ -6214,6 +6450,16 @@ async function doSendMessageToTomorrow(
       verificationRawSources.push(ALGORITHM_LAB_EVIDENCE_SOURCE);
     }
 
+    if (hasPaperRagContext && paperContextTag) {
+      verificationEvidenceParts.push(paperContextTag);
+      if (paperEvidenceText) {
+        verificationEvidenceParts.push(paperEvidenceText);
+      }
+      if (paperWebSources.length > 0) {
+        verificationRawSources.push(...paperWebSources);
+      }
+    }
+
     if (hasPyodideContext && stemComputeOutput) {
       verificationEvidenceParts.push(stemComputeOutput.contextTag);
       verificationRawSources.push(stemComputeOutput.evidenceSource);
@@ -6226,7 +6472,7 @@ async function doSendMessageToTomorrow(
           : 'LOCAL_COMPUTE'
         : isDeepReaderTurn && (attachedPdf || getSessionDocuments(effectiveSessionId).some((d) => d.kind === 'pdf'))
           ? 'PDF_DOCUMENT'
-          : scienceRefBundle.ok || (hasBioRagContext && Boolean(bioRagBundle?.ok))
+          : scienceRefBundle.ok || (hasBioRagContext && Boolean(bioRagBundle?.ok)) || (hasPaperRagContext && paperWebSources.length > 0)
             ? 'SCIENCE_REFERENCE'
             : verificationRawSources.length > 0
               ? 'LIVE_SOURCE'
@@ -6331,12 +6577,16 @@ async function doSendMessageToTomorrow(
       hasAlgoLabContext && algoLabContextTag
         ? `${algoLabContextTag}\n[ALGO_LAB_RULE: Trả lời trọn vẹn trong ĐÚNG 1 bong bóng sạch sẽ (mảng "replies" có đúng 1 phần tử). Thẻ trực quan hóa Algorithm Lab đã gắn sẵn bên dưới; giữ nguyên chính xác kết quả Big-O, hotspots, số bước trace hoặc cấu trúc dữ liệu trong [ALGORITHM_LAB_RESULT], kèm gợi ý tối ưu ngắn gọn.]\n\n`
         : '';
+    const paperRagPrefix =
+      hasPaperRagContext && paperContextTag
+        ? `${paperContextTag}\n[PAPER_RAG_RULE: Trả lời trọn vẹn trong ĐÚNG 1 bong bóng sạch sẽ (mảng "replies" có đúng 1 phần tử). Thẻ bài báo khoa học ArXiv/Semantic Scholar (kèm Abstract, BibTeX/APA/IEEE & link PDF) đã gắn ngay bên dưới; chỉ trích dẫn đúng arXiv ID, DOI, tác giả, năm, số trích dẫn và nội dung thật có trong [ACADEMIC_PAPER_RAG_CONTEXT].]\n\n`
+        : '';
     const pyodidePrefix =
       hasPyodideContext && stemComputeOutput?.contextTag
         ? `${stemComputeOutput.contextTag}\n[PYODIDE_RULE: Trả lời trọn vẹn trong ĐÚNG 1 bong bóng sạch sẽ (mảng "replies" có đúng 1 phần tử). Trình bày lời giải từng bước mạch lạc khớp 100% với kết quả đã kiểm chứng trong [PYODIDE_STEM_RESULT].]\n\n`
         : '';
 
-    let finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${redTeamPrefix}${physicsPrefix}${physicsPlotPrefix}${chemistryPrefix}${moleculePrefix}${bioRagPrefix}${electronicsPrefix}${mcuPrefix}${liveSandboxPrefix}${algoLabPrefix}${pyodidePrefix}${briefingPrefix}${quantPrefix}${financialPrefix}${chartPrefix}${budgetPrefix}${sciencePrefix}${quotePrefix}${safeUserText}\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
+    let finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${redTeamPrefix}${physicsPrefix}${physicsPlotPrefix}${chemistryPrefix}${moleculePrefix}${bioRagPrefix}${electronicsPrefix}${mcuPrefix}${liveSandboxPrefix}${algoLabPrefix}${paperRagPrefix}${pyodidePrefix}${briefingPrefix}${quantPrefix}${financialPrefix}${chartPrefix}${budgetPrefix}${sciencePrefix}${quotePrefix}${safeUserText}\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
     if (isRepoContextTurn && repoPromptBlock) {
       const extraWebBlock =
         webSearchContext.searched && webSearchContext.formattedContext
@@ -6522,6 +6772,7 @@ async function doSendMessageToTomorrow(
       (hasMcuContext ? 1 : 0) +
       (hasLiveSandboxContext ? 1 : 0) +
       (hasAlgoLabContext ? 1 : 0) +
+      (hasPaperRagContext ? 1 : 0) +
       (hasPyodideContext ? 1 : 0) +
       (isDeepReaderTurn ? 1 : 0) +
       (webSearchContext.searched ? 1 : 0) +
@@ -6558,6 +6809,9 @@ async function doSendMessageToTomorrow(
             : []),
           ...(algoLabPrefix
             ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: algoLabPrefix }]
+            : []),
+          ...(paperRagPrefix
+            ? [{ priority: 'PRIMARY_EVIDENCE' as const, content: paperRagPrefix }]
             : []),
           ...(pyodidePrefix ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: pyodidePrefix }] : []),
           ...(quantPrefix ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: quantPrefix }] : []),
@@ -6864,12 +7118,17 @@ async function doSendMessageToTomorrow(
           if (resolvedRepoSummaryCard) {
             parsed.repoSummaryCard = resolvedRepoSummaryCard;
           }
+          if (resolvedPaperRagMeta) {
+            parsed.paperRagMeta = resolvedPaperRagMeta;
+          }
           if (isEmotionalChitChatTurn) {
             parsed.sources = [];
           } else if (webSearchContext.searched) {
             parsed.sources = webSearchContext.sources;
             parsed.searchQuery = webSearchContext.query;
             parsed.isWebSearched = true;
+          } else if (paperWebSources.length > 0) {
+            parsed.sources = paperWebSources;
           } else if (bioWebSources.length > 0) {
             parsed.sources = bioWebSources;
           } else if (chemistryPubChemSources.length > 0) {
@@ -7014,6 +7273,9 @@ async function doSendMessageToTomorrow(
           if (resolvedRepoSummaryCard) {
             parsed.repoSummaryCard = resolvedRepoSummaryCard;
           }
+          if (resolvedPaperRagMeta) {
+            parsed.paperRagMeta = resolvedPaperRagMeta;
+          }
           if (isEmotionalChitChatTurn) {
             parsed.sources = [];
           } else if (webSearchContext.searched) {
@@ -7024,6 +7286,8 @@ async function doSendMessageToTomorrow(
             parsed.sources = allSources.slice(0, isLiveMarketData ? 6 : 4);
             parsed.searchQuery = webSearchContext.query;
             parsed.isWebSearched = true;
+          } else if (paperWebSources.length > 0) {
+            parsed.sources = paperWebSources;
           } else if (bioWebSources.length > 0) {
             parsed.sources = bioWebSources;
           } else if (chemistryPubChemSources.length > 0) {
@@ -7120,6 +7384,12 @@ async function doSendMessageToTomorrow(
     }
     if (resolvedRepoSummaryCard) {
       fallbackRes.repoSummaryCard = resolvedRepoSummaryCard;
+    }
+    if (resolvedPaperRagMeta) {
+      fallbackRes.paperRagMeta = resolvedPaperRagMeta;
+    }
+    if (paperWebSources.length > 0 && (!fallbackRes.sources || fallbackRes.sources.length === 0)) {
+      fallbackRes.sources = paperWebSources;
     }
     if (bioWebSources.length > 0 && (!fallbackRes.sources || fallbackRes.sources.length === 0)) {
       fallbackRes.sources = bioWebSources;

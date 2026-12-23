@@ -13984,8 +13984,444 @@ async function runAllTests() {
     });
   }
 
+  // ==================== NGÀY 43: ARXIV & SEMANTIC SCHOLAR HYBRID RAG (V4.39 — PHASE 3 STEM LAB) ====================
+  const paperProxyMod = await import(path.join(__dirname, 'api/_lib/paperProxy.js'));
+  const securityModDay43 = await import(path.join(__dirname, 'api/_lib/security.js'));
+  const paperSvc = loadTsModule(path.resolve(__dirname, 'services/arxivSemanticScholarService.ts'));
+  const paperRouter = loadTsModule(path.resolve(__dirname, 'services/paperRagRouter.ts'));
+  const factVerifyDay43 = loadTsModule(path.resolve(__dirname, 'services/factVerificationService.ts'));
+
+  // TEST 218: Test_Day43_ArxivXmlParser_And_IdExtraction
+  {
+    const sampleAtomXml = `<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:arxiv="http://arxiv.org/schemas/atom">
+  <entry>
+    <id>http://arxiv.org/abs/1706.03762v7</id>
+    <published>2017-06-12T17:57:34Z</published>
+    <title>Attention Is All You Need &amp; Scaling &lt;Transformers&gt;</title>
+    <summary>  The dominant sequence transduction models are based on complex recurrent or
+    convolutional neural networks &amp; attention mechanisms.  </summary>
+    <author><name>Ashish Vaswani</name></author>
+    <author><name>Noam Shazeer</name></author>
+    <author><name>Niki Parmar</name></author>
+    <arxiv:doi>10.48550/arXiv.1706.03762</arxiv:doi>
+    <arxiv:primary_category term="cs.CL" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.CL" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.LG" scheme="http://arxiv.org/schemas/atom"/>
+  </entry>
+</feed>`;
+
+    const parsedPapers = paperSvc.parseArxivAtomXml(sampleAtomXml);
+    const serverParsed = paperProxyMod.parseArxivAtomXmlServer(sampleAtomXml);
+    const p0 = parsedPapers[0];
+    const xmlOk =
+      parsedPapers.length === 1 &&
+      serverParsed.length === 1 &&
+      p0.id === 'arxiv:1706.03762' &&
+      p0.arxivId === '1706.03762v7' &&
+      p0.title === 'Attention Is All You Need & Scaling <Transformers>' &&
+      p0.authors.length === 3 &&
+      p0.authors[0] === 'Ashish Vaswani' &&
+      p0.year === 2017 &&
+      p0.publishedDate === '2017-06-12' &&
+      p0.categories.includes('cs.CL') &&
+      p0.categories.includes('cs.LG') &&
+      p0.doi === '10.48550/arXiv.1706.03762' &&
+      p0.absUrl === 'https://arxiv.org/abs/1706.03762v7' &&
+      p0.pdfUrl === 'https://arxiv.org/pdf/1706.03762v7.pdf' &&
+      !p0.abstract.includes('&amp;') &&
+      !p0.abstract.includes('\n');
+
+    const id1 = paperSvc.extractAcademicIdentifiers('arXiv:1706.03762');
+    const id2 = paperSvc.extractAcademicIdentifiers('https://arxiv.org/pdf/2303.08774v2.pdf');
+    const id3 = paperSvc.extractAcademicIdentifiers(
+      'https://www.semanticscholar.org/paper/Attention/204e3073870fae3d05bcbc2f6a8e263d9b72e776'
+    );
+    const id4 = paperSvc.extractAcademicIdentifiers('10.48550/arXiv.1706.03762');
+
+    const idsOk =
+      id1.arxivId === '1706.03762' &&
+      id1.baseArxivId === '1706.03762' &&
+      id2.arxivId === '2303.08774v2' &&
+      id2.baseArxivId === '2303.08774' &&
+      id2.pdfUrl === 'https://arxiv.org/pdf/2303.08774v2.pdf' &&
+      id3.s2PaperId === '204e3073870fae3d05bcbc2f6a8e263d9b72e776' &&
+      id3.idKind === 's2' &&
+      id4.doi === '10.48550/arXiv.1706.03762' &&
+      id4.arxivId === '1706.03762';
+
+    const viMap = paperSvc.normalizeAcademicQuery('tìm paper về cơ chế chú ý trong mô hình ngôn ngữ lớn');
+    const viMapOk =
+      viMap.wasTranslated &&
+      viMap.mappedQuery.toLowerCase().includes('attention mechanism') &&
+      viMap.mappedQuery.toLowerCase().includes('large language model');
+
+    const passed = xmlOk && idsOk && viMapOk;
+    results.push({
+      name: 'Test_Day43_ArxivXmlParser_And_IdExtraction',
+      input: 'Atom XML multi-author/&amp;/&lt;/DOI + arXiv:1706.03762 + pdf/2303.08774v2 + S2 URL + ArXiv DOI + VI->EN mapping',
+      mode: 'DAY43_ARXIV_XML_AND_IDS',
+      output: [
+        `xmlOk=${xmlOk}`,
+        `idsOk=${idsOk}`,
+        `viMapOk=${viMapOk}(${viMap.mappedQuery})`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `parseArxivAtomXml tách đúng ${p0.authors.length} tác giả, giải mã &amp;/&lt;, lấy đủ DOI & categories; extractAcademicIdentifiers khớp 4/4 chuẩn ID/URL; ánh xạ VI->EN "${viMap.mappedQuery}"`
+        : `Thất bại: xmlOk=${xmlOk}, idsOk=${idsOk}, viMapOk=${viMapOk}`,
+    });
+  }
+
+  // TEST 219: Test_Day43_MergeDeduplicate_And_CitationFormats
+  {
+    const arxivPaper = {
+      id: 'arxiv:1706.03762',
+      arxivId: '1706.03762v7',
+      title: 'Attention Is All You Need',
+      authors: ['Ashish Vaswani', 'Noam Shazeer', 'Niki Parmar'],
+      year: 2017,
+      publishedDate: '2017-06-12',
+      venue: 'cs.CL',
+      categories: ['cs.CL', 'cs.LG'],
+      abstract: 'The dominant sequence transduction models are based on complex recurrent or convolutional neural networks that include an encoder and a decoder.',
+      absUrl: 'https://arxiv.org/abs/1706.03762v7',
+      pdfUrl: 'https://arxiv.org/pdf/1706.03762v7.pdf',
+      sources: ['arxiv'],
+    };
+
+    const s2Raw = {
+      paperId: '204e3073870fae3d05bcbc2f6a8e263d9b72e776',
+      title: 'Attention is All you Need',
+      abstract: 'Short abstract.',
+      year: 2017,
+      venue: 'NeurIPS',
+      citationCount: 128400,
+      influentialCitationCount: 16200,
+      externalIds: { ArXiv: '1706.03762', DOI: '10.48550/arXiv.1706.03762' },
+      url: 'https://www.semanticscholar.org/paper/204e3073870fae3d05bcbc2f6a8e263d9b72e776',
+      tldr: { text: 'Introduces the Transformer architecture relying solely on attention mechanisms.' },
+      authors: [{ name: 'Ashish Vaswani' }, { name: 'Noam Shazeer' }],
+    };
+
+    const s2Norm = paperSvc.normalizeS2Paper(s2Raw);
+    const merged = paperSvc.mergeAndRankPapers([arxivPaper], s2Norm ? [s2Norm] : [], {
+      query: 'attention transformer',
+      sort: 'relevance',
+      limit: 5,
+    });
+
+    const dedupOk =
+      merged.length === 1 &&
+      merged[0].id === 'arxiv:1706.03762' &&
+      merged[0].pdfUrl === 'https://arxiv.org/pdf/1706.03762v7.pdf' &&
+      merged[0].citationCount === 128400 &&
+      Boolean(merged[0].tldr && merged[0].tldr.includes('Transformer')) &&
+      merged[0].venue === 'NeurIPS' &&
+      merged[0].sources.includes('arxiv') &&
+      merged[0].sources.includes('semantic_scholar') &&
+      merged[0].abstract.length >= arxivPaper.abstract.length;
+
+    // Graceful degradation when Semantic Scholar returns 429 (empty S2 list)
+    const fallbackOnlyArxiv = paperSvc.mergeAndRankPapers([arxivPaper], [], {
+      query: 'attention',
+      sort: 'relevance',
+      limit: 5,
+    });
+    const fallback429Ok =
+      fallbackOnlyArxiv.length === 1 &&
+      fallbackOnlyArxiv[0].arxivId === '1706.03762v7' &&
+      fallbackOnlyArxiv[0].sources.length === 1 &&
+      fallbackOnlyArxiv[0].sources[0] === 'arxiv';
+
+    const bibtex = paperSvc.formatPaperCitation(merged[0], 'bibtex');
+    const apa = paperSvc.formatPaperCitation(merged[0], 'apa');
+    const ieee = paperSvc.formatPaperCitation(merged[0], 'ieee');
+
+    const citationsOk =
+      bibtex.includes('@article{vaswani2017attention,') &&
+      bibtex.includes('eprint={1706.03762}') &&
+      bibtex.includes('archivePrefix={arXiv}') &&
+      bibtex.includes('primaryClass={cs.CL}') &&
+      apa.includes('Vaswani, A.') &&
+      apa.includes('(2017)') &&
+      apa.includes('Attention Is All You Need') &&
+      ieee.includes('A. Vaswani') &&
+      ieee.includes('"Attention Is All You Need,"') &&
+      ieee.includes('2017');
+
+    const passed = dedupOk && fallback429Ok && citationsOk;
+    results.push({
+      name: 'Test_Day43_MergeDeduplicate_And_CitationFormats',
+      input: 'Merge ArXiv + S2 duplicate + S2 429 fallback + BibTeX / APA / IEEE citation generator',
+      mode: 'DAY43_MERGE_AND_CITATIONS',
+      output: [
+        `dedupOk=${dedupOk}(count=${merged.length}, cites=${merged[0]?.citationCount})`,
+        `fallback429Ok=${fallback429Ok}`,
+        `citationsOk=${citationsOk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Hợp nhất 2 nguồn thành 1 bài duy nhất (giữ PDF ArXiv + gắn 128.4k trích dẫn & TLDR S2), giữ luồng ArXiv mượt khi S2 429, sinh đủ BibTeX/APA/IEEE 0-token'
+        : `Thất bại: dedupOk=${dedupOk}, fallback429Ok=${fallback429Ok}, citationsOk=${citationsOk}`,
+    });
+  }
+
+  // TEST 220: Test_Day43_ZeroCollision_PaperRouter
+  {
+    const rPaperCmd = paperRouter.analyzePaperRagIntent('/paper 1706.03762 giải thích kiến trúc');
+    const rArxivCmd = paperRouter.analyzePaperRagIntent('/arxiv diffusion models');
+    const rS2Cmd = paperRouter.analyzePaperRagIntent('/s2 flash attention');
+    const rCiteCmd = paperRouter.analyzePaperRagIntent('/cite 1706.03762');
+    const rUrlPaste = paperRouter.analyzePaperRagIntent('https://arxiv.org/abs/2106.09685 giải thích giúp mình');
+    const rViNatural = paperRouter.analyzePaperRagIntent('tóm tắt paper Attention Is All You Need');
+
+    const positiveOk =
+      Boolean(rPaperCmd && rPaperCmd.mode === 'detail' && rPaperCmd.explainMode === 'deep_math_method') &&
+      Boolean(rArxivCmd && rArxivCmd.sourcePreference === 'arxiv' && rArxivCmd.mode === 'search') &&
+      Boolean(rS2Cmd && rS2Cmd.sourcePreference === 'semantic_scholar') &&
+      Boolean(rCiteCmd && rCiteCmd.explainMode === 'cite_only' && rCiteCmd.mode === 'cite_only') &&
+      Boolean(rUrlPaste && rUrlPaste.trigger === 'identifier_url' && rUrlPaste.identifier?.arxivId === '2106.09685') &&
+      Boolean(rViNatural && rViNatural.trigger === 'natural_language');
+
+    const negPubmed = paperRouter.analyzePaperRagIntent('/pubmed CRISPR');
+    const negGene = paperRouter.analyzePaperRagIntent('/gene BRCA1');
+    const negGithub = paperRouter.analyzePaperRagIntent('https://github.com/facebook/react');
+    const negPlot = paperRouter.analyzePaperRagIntent('/plot sin(x)');
+    const negMol = paperRouter.analyzePaperRagIntent('/mol caffeine');
+    const negFinance = paperRouter.analyzePaperRagIntent('tính lãi kép 100 triệu lãi suất 10%/năm trong 5 năm');
+    const negCompanion = paperRouter.analyzePaperRagIntent('hôm nay học mệt như đọc paper 100 trang', {
+      personaMode: 'COMPANION_MIRROR',
+    });
+    const negTabloid = paperRouter.analyzePaperRagIntent('bài báo lá cải sáng nay viết gì thế');
+    const negStop = paperRouter.analyzePaperRagIntent('okk', { intentMode: 'STOP_SIGNAL' });
+
+    const zeroCollisionOk =
+      negPubmed === null &&
+      negGene === null &&
+      negGithub === null &&
+      negPlot === null &&
+      negMol === null &&
+      negFinance === null &&
+      negCompanion === null &&
+      negTabloid === null &&
+      negStop === null;
+
+    const passed = positiveOk && zeroCollisionOk;
+    results.push({
+      name: 'Test_Day43_ZeroCollision_PaperRouter',
+      input: '/paper, /arxiv, /s2, /cite, arxiv URL, VI NL vs /pubmed, /gene, github URL, /plot, /mol, Finance, COMPANION_MIRROR, STOP_SIGNAL',
+      mode: 'DAY43_ZERO_COLLISION_ROUTER',
+      output: [
+        `positiveOk=${positiveOk}`,
+        `zeroCollisionOk=${zeroCollisionOk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? '6/6 kênh kích hoạt (/paper, /arxiv, /s2, /cite, URL arXiv, NL tiếng Việt) khớp chuẩn; 9/9 rào chắn miễn nhiễm (PubMed, Gene, GitHub, Plot, Mol, Finance, Companion, Tabloid, STOP) trả null 0 xung đột'
+        : `Thất bại: positiveOk=${positiveOk}, zeroCollisionOk=${zeroCollisionOk}`,
+    });
+  }
+
+  // TEST 221: Test_Day43_ContextBudget_And_FactVerification
+  {
+    const samplePapers = [
+      {
+        id: 'arxiv:1706.03762',
+        arxivId: '1706.03762',
+        doi: '10.48550/arXiv.1706.03762',
+        title: 'Attention Is All You Need — A Very Long Academic Benchmark Subtitle For Testing Budget Enforcement Safely',
+        authors: ['Ashish Vaswani', 'Noam Shazeer', 'Niki Parmar', 'Jakob Uszkoreit', 'Llion Jones'],
+        year: 2017,
+        venue: 'NeurIPS',
+        categories: ['cs.CL', 'cs.LG'],
+        abstract: 'A'.repeat(1600),
+        tldr: 'Introduces the Transformer network architecture based solely on attention mechanisms, dispensing with recurrence and convolutions entirely for sequence transduction tasks.',
+        citationCount: 128400,
+        absUrl: 'https://arxiv.org/abs/1706.03762',
+        pdfUrl: 'https://arxiv.org/pdf/1706.03762.pdf',
+        s2Url: 'https://www.semanticscholar.org/paper/204e3073870fae3d05bcbc2f6a8e263d9b72e776',
+        sources: ['arxiv', 'semantic_scholar'],
+      },
+      {
+        id: 'arxiv:2106.09685',
+        arxivId: '2106.09685',
+        title: 'LoRA: Low-Rank Adaptation of Large Language Models',
+        authors: ['Edward J. Hu', 'Yelong Shen', 'Phillip Wallis'],
+        year: 2021,
+        venue: 'ICLR',
+        categories: ['cs.CL'],
+        abstract: 'B'.repeat(1200),
+        tldr: 'Freezes pretrained model weights and injects trainable rank decomposition matrices into each layer.',
+        citationCount: 19200,
+        absUrl: 'https://arxiv.org/abs/2106.09685',
+        pdfUrl: 'https://arxiv.org/pdf/2106.09685.pdf',
+        sources: ['arxiv', 'semantic_scholar'],
+      },
+      {
+        id: 'arxiv:1512.03385',
+        arxivId: '1512.03385',
+        title: 'Deep Residual Learning for Image Recognition',
+        authors: ['Kaiming He', 'Xiangyu Zhang', 'Shaoqing Ren', 'Jian Sun'],
+        year: 2015,
+        venue: 'CVPR',
+        categories: ['cs.CV'],
+        abstract: 'C'.repeat(1200),
+        tldr: 'Residual learning framework eases training of substantially deeper neural networks.',
+        citationCount: 230000,
+        absUrl: 'https://arxiv.org/abs/1512.03385',
+        pdfUrl: 'https://arxiv.org/pdf/1512.03385.pdf',
+        sources: ['arxiv', 'semantic_scholar'],
+      },
+    ];
+
+    const compactMeta = paperRouter.buildPaperRagCompactMeta({
+      mode: 'search',
+      query: 'transformer lora resnet',
+      mappedQuery: 'transformer lora resnet',
+      explainMode: 'deep_math_method',
+      papers: samplePapers,
+    });
+    const metaBytes = Buffer.byteLength(JSON.stringify(compactMeta), 'utf8');
+    const metaBudgetOk = metaBytes <= 1400 && compactMeta.papers.length >= 1;
+
+    const ctxTag = paperRouter.buildPaperRagContextTag({
+      mode: 'search',
+      query: 'transformer lora resnet',
+      mappedQuery: 'transformer lora resnet',
+      explainMode: 'deep_math_method',
+      papers: samplePapers,
+    });
+    const ctxTagOk =
+      ctxTag.length <= 1250 &&
+      ctxTag.startsWith('[ACADEMIC_PAPER_RAG_CONTEXT:') &&
+      ctxTag.includes('1706.03762');
+
+    const compoundOut = aiService.composeBoundedPhase2Context(
+      [
+        { priority: 'CRITICAL_LOCAL_COMPUTE', content: 'C'.repeat(1200) },
+        { priority: 'PRIMARY_EVIDENCE', content: ctxTag },
+        { priority: 'VERIFICATION_DIRECTIVE', content: 'V'.repeat(350) },
+        { priority: 'PERSONAL_MEMORY', content: 'M'.repeat(3500) },
+      ],
+      4800
+    );
+    const compoundOk = compoundOut.length <= 4800 && compoundOut.includes('[ACADEMIC_PAPER_RAG_CONTEXT:');
+
+    const sysWords = (aiService.SYSTEM_INSTRUCTION || '').trim().split(/\s+/).filter(Boolean).length;
+    const promptBudgetOk = sysWords > 0 && sysWords < 450;
+
+    const verifyReport = factVerifyDay43.verifyAssistantResponse({
+      scope: 'SCIENCE',
+      userMessage: '/paper 1706.03762',
+      assistantText: 'Bài báo Attention Is All You Need (arXiv:1706.03762, 2017) giới thiệu kiến trúc Transformer dựa hoàn toàn trên cơ chế attention.',
+      evidenceText: ctxTag,
+      sources: [
+        {
+          title: 'arXiv:1706.03762 — Attention Is All You Need',
+          url: 'https://arxiv.org/abs/1706.03762',
+          domain: 'arxiv.org',
+          source: 'arXiv',
+        },
+      ],
+      basisHint: 'SCIENCE_REFERENCE',
+    });
+    const tier1Ok =
+      verifyReport.level === 'VERIFIED_HIGH' &&
+      verifyReport.sources.some((s) => s.tier === 'TIER_1_PRIMARY' && s.domain === 'arxiv.org');
+
+    const passed = metaBudgetOk && ctxTagOk && compoundOk && promptBudgetOk && tier1Ok;
+    results.push({
+      name: 'Test_Day43_ContextBudget_And_FactVerification',
+      input: 'PaperRagCompactMeta <= 1400B + [ACADEMIC_PAPER_RAG_CONTEXT] <= 1250c + Compound Cap <= 4800c + SYSTEM_INSTRUCTION < 450w + ArXiv Tier 1',
+      mode: 'DAY43_BUDGET_AND_VERIFICATION',
+      output: [
+        `metaBytes=${metaBytes}(<=1400)`,
+        `ctxTagLen=${ctxTag.length}(<=1250)`,
+        `compoundLen=${compoundOut.length}(<=4800)`,
+        `sysWords=${sysWords}(<450)`,
+        `verifyLevel=${verifyReport.level}(tier1=${tier1Ok})`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `PaperRagCompactMeta=${metaBytes}B (<=1400B), [ACADEMIC_PAPER_RAG_CONTEXT]=${ctxTag.length}c (<=1250c), Compound Cap=${compoundOut.length}c (<=4800c), SYSTEM_INSTRUCTION=${sysWords} từ (<450), nguồn ArXiv đạt Tier 1 (${verifyReport.level})`
+        : `Thất bại: meta=${metaBudgetOk}(${metaBytes}B), ctx=${ctxTagOk}(${ctxTag.length}c), cap=${compoundOk}, prompt=${promptBudgetOk}(${sysWords}w), tier1=${tier1Ok}`,
+    });
+  }
+
+  // TEST 222: Test_Day43_InfraInvariants_Storage_And_Slots
+  {
+    const prevCount = results.length;
+    const prevAllPassed = results.every((r) => r.passed);
+
+    // 1) Exact 5 immutable AsyncStorage keys
+    const immutableKeys = backupService.IMMUTABLE_STORAGE_KEYS || [];
+    const exact5Keys =
+      immutableKeys.length === 5 &&
+      ['CHAT_SESSIONS_V2', 'USER_MEMORY_PROFILE_V1', 'TOMORROW_THEME_MODE', 'TOMORROW_QUOTA_STATS_V1', 'TOMORROW_NOTEBOOKS_V1'].every(
+        (k) => immutableKeys.includes(k)
+      );
+
+    // 2) Zero new Vercel Serverless Function files in ./api/ (existing 5/12 slots preserved, paper mounted in proxy.js)
+    const apiFiles = fs
+      .readdirSync(path.join(__dirname, 'api'))
+      .filter((f) => f.endsWith('.js') && !f.startsWith('_'))
+      .sort();
+    const proxySource = fs.readFileSync(path.join(__dirname, 'api/proxy.js'), 'utf8');
+    const zeroNewApiSlots =
+      apiFiles.length === 5 &&
+      apiFiles.includes('proxy.js') &&
+      apiFiles.includes('search.js') &&
+      apiFiles.includes('news.js') &&
+      apiFiles.includes('market.js') &&
+      apiFiles.includes('research.js') &&
+      proxySource.includes("action === 'paper'") &&
+      proxySource.includes('./_lib/paperProxy.js');
+
+    // 3) security.js allowlist contains export.arxiv.org, arxiv.org, api.semanticscholar.org
+    const scienceDomains = securityModDay43.ALLOWED_PROXY_DOMAINS?.science || [];
+    const allowlistOk =
+      scienceDomains.includes('export.arxiv.org') &&
+      scienceDomains.includes('arxiv.org') &&
+      scienceDomains.includes('api.semanticscholar.org');
+
+    // 4) UI & Version Guard (Online • v4.39, PaperEvidenceCard, PaperExplorerModal, Cmd+K act-paper-explorer without Footer)
+    const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
+    const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
+    const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
+    const day43UiWired =
+      /Online • v4\.39/.test(appSource) &&
+      appSource.includes('PaperExplorerModal') &&
+      bubbleSource.includes('PaperEvidenceCard') &&
+      paletteSource.includes('act-paper-explorer') &&
+      !paletteSource.includes('API hôm nay:');
+
+    const passed = prevAllPassed && exact5Keys && zeroNewApiSlots && allowlistOk && day43UiWired;
+    results.push({
+      name: 'Test_Day43_InfraInvariants_Storage_And_Slots',
+      input: `5 AsyncStorage keys + 0 new ./api/ slots (${apiFiles.length}/12) + security allowlist + v4.39 UI + regression ${prevCount}/${prevCount}`,
+      mode: 'DAY43_INFRA_INVARIANTS',
+      output: [
+        `prevPassed=${prevAllPassed}(${prevCount})`,
+        `exact5Keys=${exact5Keys}`,
+        `apiSlots=${apiFiles.length}/12`,
+        `allowlistOk=${allowlistOk}`,
+        `day43UiWired=${day43UiWired}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Hồi quy ${prevCount}/${prevCount} PASS, bảo toàn đúng 5 khóa AsyncStorage, 0 endpoint mới trong ./api/ (${apiFiles.length}/12, action=paper trong proxy.js), ALLOWED_PROXY_DOMAINS đủ export.arxiv.org + arxiv.org + api.semanticscholar.org, Online • v4.39 chuẩn DESIGN.md`
+        : `Thất bại: prev=${prevAllPassed}, 5keys=${exact5Keys}, api=${zeroNewApiSlots}, allowlist=${allowlistOk}, ui=${day43UiWired}`,
+    });
+  }
+
 // ==================== BÁO CÁO BẢNG TỔNG KẾT VÀ GHI FILE JSON ====================
-console.log(`\n📊 BẢNG ĐIỂM KIỂM THỬ ${results.length} SCENARIOS (TOMORROW V4.38 — ONLINE • V4.38 — DAY 42 GITHUB REPO & MULTI-FILE CONTEXT READER):`);
+console.log(`\n📊 BẢNG ĐIỂM KIỂM THỬ ${results.length} SCENARIOS (TOMORROW V4.39 — ONLINE • V4.39 — DAY 43 ARXIV & SEMANTIC SCHOLAR HYBRID RAG):`);
 console.log('-'.repeat(75));
 results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
@@ -14308,10 +14744,20 @@ console.log('='.repeat(75));
 
 console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 42 (PHASE 3 STEM LAB: GITHUB REPO & MULTI-FILE CONTEXT READER — V4.38):');
 console.log('='.repeat(75));
-const day42Results = results.slice(212);
+const day42Results = results.slice(212, 217);
 day42Results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
   console.log(`${icon} [DAY42  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
+  console.log(`   Chi tiết: ${r.details}`);
+});
+console.log('='.repeat(75));
+
+console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 43 (PHASE 3 STEM LAB: ARXIV & SEMANTIC SCHOLAR HYBRID RAG — V4.39):');
+console.log('='.repeat(75));
+const day43Results = results.slice(217);
+day43Results.forEach((r, idx) => {
+  const icon = r.passed ? '✅' : '❌';
+  console.log(`${icon} [DAY43  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
   console.log(`   Chi tiết: ${r.details}`);
 });
 console.log('='.repeat(75));
@@ -14325,9 +14771,9 @@ console.log('='.repeat(75));
 
 // Ghi file training_results.json
 const reportData = {
-  version: 'v4.38',
+  version: 'v4.39',
   timestamp: new Date().toISOString(),
-  architecture: 'Tomorrow v4.38 — Day 42 Phase 3 STEM Lab (GitHub Repo & Multi-File Context Reader: Zero-Slot /api/proxy?action=github & github_file via api/_lib/githubReader.js with raw-fallback, Local Multi-File & Folder webkitGetAsEntry Ingestion with Secret Firewall & Inline Secret Scrubbing, BM25 + 1-Hop Dependency Context Slicer <=14000c, RAM-Only LRU sessionRepoStore, Compact <=1.5KB repoSummaryCard, RepoContextCard + 2-Tab 0-Token Cmd+K RepoContextModal)',
+  architecture: 'Tomorrow v4.39 — Day 43 Phase 3 STEM Lab (ArXiv & Semantic Scholar Hybrid Academic RAG: Zero-Slot /api/proxy?action=paper via api/_lib/paperProxy.js with SCIENCE_STATIC cache & 429 graceful degradation, Pure TS ArXiv Atom XML Parser + S2 JSON Normalizer + Cross-Source Deduplication & Ranking, 50+ VI->EN Academic Query Mapping, 0-Token BibTeX/APA/IEEE Citations, Zero-Collision Paper Router, Compact <=1400B paperRagMeta & <=1250c [ACADEMIC_PAPER_RAG_CONTEXT] within 4800c Compound Cap, Tier 1 ArXiv Fact Verification, PaperEvidenceCard + 2-Tab 0-Token Cmd+K PaperExplorerModal)',
   totalScore,
   maxScore,
   allPassed,
@@ -14363,6 +14809,7 @@ const reportData = {
   day40Scenarios: day40Results,
   day41Scenarios: day41Results,
   day42Scenarios: day42Results,
+  day43Scenarios: day43Results,
   liveEvaluations: liveEvaluations.length > 0 ? liveEvaluations : undefined,
 };
 

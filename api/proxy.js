@@ -21,6 +21,10 @@ import {
   isSafeRepoFilePath,
   parseGitHubRepoUrl,
 } from './_lib/githubReader.js';
+import {
+  handlePaperDetail,
+  handlePaperSearch,
+} from './_lib/paperProxy.js';
 
 const DEFAULT_PROFILE_BY_CATEGORY = {
   weather: 'WEATHER',
@@ -88,7 +92,7 @@ export default async function handler(req, res) {
       ok: true,
       service: 'tomorrow-edge-proxy-hub',
       version: 'v4.12',
-      actions: ['health', 'proxy', 'read', 'github', 'github_file'],
+      actions: ['health', 'proxy', 'read', 'github', 'github_file', 'paper'],
       cacheProfiles: Object.keys(CACHE_PROFILES).filter((p) => p !== 'NO_STORE'),
       allowedCategories: Object.keys(ALLOWED_PROXY_DOMAINS),
       timestamp: new Date().toISOString(),
@@ -278,6 +282,130 @@ export default async function handler(req, res) {
       ...fileResult,
       cached: false,
       latencyMs: Date.now() - startedAt,
+    });
+  }
+
+  // 2.8 Academic Paper Proxy Mode (GET /api/proxy?action=paper&mode=search|detail&...)
+  if (action === 'paper') {
+    const mode = typeof query.mode === 'string' ? query.mode.trim().toLowerCase() : 'search';
+    const paperProfile = 'SCIENCE_STATIC';
+    const paperTtlMs = getProfileTtlMs(paperProfile);
+
+    if (mode === 'detail') {
+      const rawPaperId = typeof query.id === 'string' ? query.id.trim().slice(0, 180) : '';
+      if (!rawPaperId) {
+        applyCacheHeaders(res, 'NO_STORE', 'BYPASS');
+        return res.status(400).json({
+          ok: false,
+          error: 'MISSING_PAPER_ID',
+          reason: 'Parameter "id" is required when mode=detail',
+        });
+      }
+
+      const paperCacheKey = `paper:detail:${rawPaperId.toLowerCase()}`;
+      if (paperTtlMs > 0) {
+        const cachedPaper = getWarmCache(paperCacheKey);
+        if (cachedPaper) {
+          applyCacheHeaders(res, paperProfile, 'HIT');
+          return res.status(200).json({
+            ...cachedPaper,
+            cached: true,
+            latencyMs: Date.now() - startedAt,
+          });
+        }
+      }
+
+      const detailRes = await handlePaperDetail({ id: rawPaperId, timeoutMs: 4500 });
+      if (!detailRes.ok) {
+        applyCacheHeaders(res, 'NO_STORE', 'BYPASS');
+        return res.status(detailRes.status || 502).json({
+          ok: false,
+          error: detailRes.error || 'PAPER_DETAIL_FAILED',
+          reason: detailRes.reason || 'Failed to fetch paper details',
+          arxivStatus: detailRes.arxivStatus,
+          s2Status: detailRes.s2Status,
+        });
+      }
+
+      if (paperTtlMs > 0) {
+        setWarmCache(paperCacheKey, detailRes, paperTtlMs);
+      }
+
+      applyCacheHeaders(res, paperProfile, paperTtlMs > 0 ? 'MISS' : 'BYPASS');
+      return res.status(200).json({
+        ...detailRes,
+        cached: false,
+        latencyMs: Date.now() - startedAt,
+      });
+    }
+
+    if (mode === 'search') {
+      const qStr = typeof query.q === 'string' ? query.q.trim().slice(0, 220) : '';
+      if (!qStr) {
+        applyCacheHeaders(res, 'NO_STORE', 'BYPASS');
+        return res.status(400).json({
+          ok: false,
+          error: 'MISSING_PAPER_QUERY',
+          reason: 'Parameter "q" is required when mode=search',
+        });
+      }
+
+      const parsedLimit = Number(query.limit);
+      const limit = Number.isFinite(parsedLimit) && parsedLimit > 0 ? Math.min(8, Math.floor(parsedLimit)) : 5;
+      const sort = typeof query.sort === 'string' ? query.sort.trim().toLowerCase() : 'relevance';
+      const category = typeof query.category === 'string' ? query.category.trim().slice(0, 24) : '';
+      const source = typeof query.source === 'string' ? query.source.trim().toLowerCase() : 'hybrid';
+
+      const paperCacheKey = `paper:search:q=${qStr.toLowerCase()}:l=${limit}:s=${sort}:c=${category.toLowerCase()}:src=${source}`;
+      if (paperTtlMs > 0) {
+        const cachedSearch = getWarmCache(paperCacheKey);
+        if (cachedSearch) {
+          applyCacheHeaders(res, paperProfile, 'HIT');
+          return res.status(200).json({
+            ...cachedSearch,
+            cached: true,
+            latencyMs: Date.now() - startedAt,
+          });
+        }
+      }
+
+      const searchRes = await handlePaperSearch({
+        q: qStr,
+        limit,
+        sort,
+        category,
+        source,
+        timeoutMs: 4500,
+      });
+
+      if (!searchRes.ok) {
+        applyCacheHeaders(res, 'NO_STORE', 'BYPASS');
+        return res.status(searchRes.status || 502).json({
+          ok: false,
+          error: searchRes.error || 'PAPER_SEARCH_FAILED',
+          reason: searchRes.reason || 'Failed to search academic papers',
+          arxivStatus: searchRes.arxivStatus,
+          s2Status: searchRes.s2Status,
+        });
+      }
+
+      if (paperTtlMs > 0) {
+        setWarmCache(paperCacheKey, searchRes, paperTtlMs);
+      }
+
+      applyCacheHeaders(res, paperProfile, paperTtlMs > 0 ? 'MISS' : 'BYPASS');
+      return res.status(200).json({
+        ...searchRes,
+        cached: false,
+        latencyMs: Date.now() - startedAt,
+      });
+    }
+
+    applyCacheHeaders(res, 'NO_STORE', 'BYPASS');
+    return res.status(400).json({
+      ok: false,
+      error: 'INVALID_PAPER_MODE',
+      reason: 'Supported paper modes are "search" and "detail"',
     });
   }
 
