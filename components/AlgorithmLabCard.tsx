@@ -74,6 +74,7 @@ export interface AlgorithmLabCardProps {
   isDesktop?: boolean;
   onOpenInAlgoLab?: (seed: AlgorithmLabModalSeed) => void;
   onRunInSandbox?: (language: SandboxLanguage, code: string) => void;
+  onSaveToLab?: () => void;
 }
 
 const MONO_FONT = Platform.select({
@@ -722,6 +723,7 @@ export const AlgorithmLabCard: React.FC<AlgorithmLabCardProps> = ({
   isDesktop = true,
   onOpenInAlgoLab,
   onRunInSandbox,
+  onSaveToLab,
 }) => {
   const isDark = theme.mode === 'dark';
   const surfaceBg = isDark ? '#18181B' : '#F7F7F8';
@@ -734,6 +736,7 @@ export const AlgorithmLabCard: React.FC<AlgorithmLabCardProps> = ({
 
   const [diagramMode, setDiagramMode] = useState<'svg' | 'mermaid'>('svg');
   const [copied, setCopied] = useState(false);
+  const [savedLab, setSavedLab] = useState(false);
 
   // Re-hydrate heavy visual data deterministically on RAM (< 1ms) from compact metadata
   const hydrated = useMemo(() => {
@@ -826,16 +829,37 @@ export const AlgorithmLabCard: React.FC<AlgorithmLabCardProps> = ({
             {meta.title}
           </Text>
         </View>
-        <View style={[styles.pillBadge, { borderColor: borderCol, backgroundColor: innerBg }]}>
-          <Text style={[styles.pillText, { color: textSecondary }]}>
-            {meta.kind === 'bigo'
-              ? meta.dominantClass || 'Big-O'
-              : meta.kind === 'trace'
-                ? 'Debug Trace'
-                : meta.kind === 'ds'
-                  ? (meta.dsKind || 'DS').toUpperCase()
-                  : 'Flowchart'}
-          </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          {onSaveToLab ? (
+            <Pressable
+              onPress={() => {
+                onSaveToLab();
+                setSavedLab(true);
+                setTimeout(() => setSavedLab(false), 1500);
+              }}
+              style={({ pressed }) => [
+                styles.pillBadge,
+                { borderColor: borderCol, backgroundColor: innerBg },
+                pressed && { opacity: 0.72 },
+                Platform.OS === 'web' && ({ cursor: 'pointer' } as any),
+              ]}
+            >
+              <Text style={[styles.pillText, { color: savedLab ? textPrimary : textSecondary }]}>
+                {savedLab ? '✓ Đã lưu' : '+ Sổ tay Lab'}
+              </Text>
+            </Pressable>
+          ) : null}
+          <View style={[styles.pillBadge, { borderColor: borderCol, backgroundColor: innerBg }]}>
+            <Text style={[styles.pillText, { color: textSecondary }]}>
+              {meta.kind === 'bigo'
+                ? meta.dominantClass || 'Big-O'
+                : meta.kind === 'trace'
+                  ? 'Debug Trace'
+                  : meta.kind === 'ds'
+                    ? (meta.dsKind || 'DS').toUpperCase()
+                    : 'Flowchart'}
+            </Text>
+          </View>
         </View>
       </View>
 

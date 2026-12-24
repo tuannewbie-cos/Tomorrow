@@ -41,6 +41,7 @@ import {
 } from './studentBudgetService';
 import { mergeKnowledgeGraphs } from './knowledgeGraphService';
 import { normalizePrivacySettings, sanitizeForMemoryStorage } from './piiMaskerService';
+import { mergeLabFormulaVaults, normalizeLabFormulaVault } from './labFormulaNotebookService';
 
 export const BACKUP_APP_NAME = 'Tomorrow' as const;
 export const BACKUP_SCHEMA_VERSION = 1 as const;
@@ -215,6 +216,7 @@ function buildProfileFromVault(
     ...(vault.budgetTracker ? { budgetTracker: vault.budgetTracker } : {}),
     ...(vault.knowledgeGraph ? { knowledgeGraph: vault.knowledgeGraph } : {}),
     ...(vault.privacySettings ? { privacySettings: normalizePrivacySettings(vault.privacySettings) } : {}),
+    ...(vault.labFormulaVault ? { labFormulaVault: normalizeLabFormulaVault(vault.labFormulaVault) } : {}),
   };
 }
 
@@ -570,6 +572,11 @@ function mergeVaults(
     ),
   });
 
+  const mergedLabFormulaVault =
+    currentVault.labFormulaVault || backupVault.labFormulaVault
+      ? mergeLabFormulaVaults(currentVault.labFormulaVault, backupVault.labFormulaVault)
+      : undefined;
+
   return {
     schemaVersion: 2,
     pronouns,
@@ -583,6 +590,7 @@ function mergeVaults(
     ...(mergedBudgetTracker ? { budgetTracker: mergedBudgetTracker } : {}),
     knowledgeGraph: mergedKnowledgeGraph,
     privacySettings: mergedPrivacySettings,
+    ...(mergedLabFormulaVault ? { labFormulaVault: mergedLabFormulaVault } : {}),
     updatedAt: Math.max(currentVault.updatedAt || 0, backupVault.updatedAt || 0, Date.now()),
   };
 }

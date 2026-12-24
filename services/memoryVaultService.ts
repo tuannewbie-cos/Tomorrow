@@ -36,6 +36,11 @@ import {
   sanitizeForMemoryStorage,
   type PiiPrivacySettings,
 } from './piiMaskerService';
+import {
+  createEmptyLabFormulaVault,
+  normalizeLabFormulaVault,
+  type LabFormulaVaultState,
+} from './labFormulaNotebookService';
 
 export const VAULT_STORAGE_KEY = 'USER_MEMORY_PROFILE_V1';
 
@@ -139,6 +144,7 @@ export function migrateAndNormalizeVault(raw: any, chrono?: any): StructuredMemo
       budgetTracker: v.budgetTracker ?? src.budgetTracker,
       knowledgeGraph: v.knowledgeGraph ?? src.knowledgeGraph,
       privacySettings: v.privacySettings ?? src.privacySettings,
+      labFormulaVault: v.labFormulaVault ?? src.labFormulaVault,
     };
   }
 
@@ -286,6 +292,9 @@ export function migrateAndNormalizeVault(raw: any, chrono?: any): StructuredMemo
   }
 
   const privacySettings = normalizePrivacySettings(src.privacySettings);
+  const labFormulaVault = src.labFormulaVault
+    ? normalizeLabFormulaVault(src.labFormulaVault)
+    : undefined;
 
   return {
     schemaVersion: 2,
@@ -300,6 +309,7 @@ export function migrateAndNormalizeVault(raw: any, chrono?: any): StructuredMemo
     ...(budgetTracker ? { budgetTracker } : {}),
     knowledgeGraph,
     privacySettings,
+    ...(labFormulaVault ? { labFormulaVault } : {}),
     updatedAt: typeof src.updatedAt === 'number' ? src.updatedAt : Date.now(),
   };
 }
@@ -353,6 +363,7 @@ export function mergeMemoryIntoVault(
     moodHistory: [...current.moodHistory],
     ...(current.budgetTracker ? { budgetTracker: current.budgetTracker } : {}),
     ...(current.knowledgeGraph ? { knowledgeGraph: current.knowledgeGraph } : {}),
+    ...(current.labFormulaVault ? { labFormulaVault: current.labFormulaVault } : {}),
     privacySettings: normalizePrivacySettings(current.privacySettings),
     updatedAt: Date.now(),
   };
@@ -806,6 +817,11 @@ export async function saveStructuredVault(vault: StructuredMemoryVault): Promise
           })),
         }
       : undefined;
+    const normalizedLabFormulaVault = vault.labFormulaVault
+      ? normalizeLabFormulaVault(vault.labFormulaVault)
+      : existingProfile?.labFormulaVault
+      ? normalizeLabFormulaVault(existingProfile.labFormulaVault)
+      : undefined;
     const normalizedVaultToSave: StructuredMemoryVault = {
       ...vault,
       favorites: (vault.favorites || []).map((f) => sanitizeForMemoryStorage(f)),
@@ -826,6 +842,7 @@ export async function saveStructuredVault(vault: StructuredMemoryVault): Promise
       ...(sanitizedBudget ? { budgetTracker: sanitizedBudget } : {}),
       knowledgeGraph: prunedGraph,
       privacySettings: normalizePrivacySettings(vault.privacySettings),
+      ...(normalizedLabFormulaVault ? { labFormulaVault: normalizedLabFormulaVault } : {}),
     };
 
     const updatedProfile: UserMemoryProfile = {
@@ -847,6 +864,7 @@ export async function saveStructuredVault(vault: StructuredMemoryVault): Promise
       ...(normalizedVaultToSave.budgetTracker ? { budgetTracker: normalizedVaultToSave.budgetTracker } : {}),
       knowledgeGraph: prunedGraph,
       privacySettings: normalizedVaultToSave.privacySettings,
+      ...(normalizedLabFormulaVault ? { labFormulaVault: normalizedLabFormulaVault } : {}),
     };
 
     await AsyncStorage.setItem(VAULT_STORAGE_KEY, JSON.stringify(updatedProfile));
@@ -939,6 +957,39 @@ export async function savePrivacySettings(
     await saveStructuredVault(updatedVault);
   } catch (err) {
     console.warn('[MemoryVaultService] Lỗi lưu Privacy Settings:', err);
+  }
+  return normalized;
+}
+
+/**
+ * 7. SỔ TAY CÔNG THỨC STEM & TIẾN ĐỘ SM-2 (NGÀY 44) — LƯU TRONG USER_MEMORY_PROFILE_V1 (0 KHÓA MỚI, 0 BƠM PROMPT)
+ */
+export async function loadLabFormulaVault(): Promise<LabFormulaVaultState> {
+  try {
+    const vault = await loadStructuredVault();
+    return vault.labFormulaVault
+      ? normalizeLabFormulaVault(vault.labFormulaVault)
+      : createEmptyLabFormulaVault();
+  } catch (err) {
+    console.warn('[MemoryVaultService] Lỗi tải Lab Formula Vault:', err);
+    return createEmptyLabFormulaVault();
+  }
+}
+
+export async function saveLabFormulaVault(
+  nextVault: LabFormulaVaultState
+): Promise<LabFormulaVaultState> {
+  const normalized = normalizeLabFormulaVault(nextVault);
+  try {
+    const vault = await loadStructuredVault();
+    const updatedVault: StructuredMemoryVault = {
+      ...vault,
+      labFormulaVault: normalized,
+      updatedAt: Date.now(),
+    };
+    await saveStructuredVault(updatedVault);
+  } catch (err) {
+    console.warn('[MemoryVaultService] Lỗi lưu Lab Formula Vault:', err);
   }
   return normalized;
 }

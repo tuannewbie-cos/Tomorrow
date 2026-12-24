@@ -1380,6 +1380,7 @@ interface CodeBlockViewProps {
   onOpenCodeInLab?: (language: SandboxLanguage, code: string) => void;
   onFixCodeWithJarvis?: (debugPrompt: string) => void;
   onAnalyzeCodeComplexity?: (language: string, code: string) => void;
+  onSaveFormulaLatex?: (latex: string) => void;
 }
 
 const ALGO_ANALYZABLE_LANGS = new Set([
@@ -1405,6 +1406,7 @@ const CodeBlockView: React.FC<CodeBlockViewProps> = ({
   onOpenCodeInLab,
   onFixCodeWithJarvis,
   onAnalyzeCodeComplexity,
+  onSaveFormulaLatex,
 }) => {
   const [copied, setCopied] = useState(false);
   const [runnerOpen, setRunnerOpen] = useState(false);
@@ -2112,6 +2114,7 @@ interface RichMarkdownViewProps {
   onOpenCodeInLab?: (language: SandboxLanguage, code: string) => void;
   onFixCodeWithJarvis?: (debugPrompt: string) => void;
   onAnalyzeCodeComplexity?: (language: string, code: string) => void;
+  onSaveFormulaLatex?: (latex: string) => void;
 }
 
 export const RichMarkdownView: React.FC<RichMarkdownViewProps> = ({
@@ -2124,6 +2127,7 @@ export const RichMarkdownView: React.FC<RichMarkdownViewProps> = ({
   onOpenCodeInLab,
   onFixCodeWithJarvis,
   onAnalyzeCodeComplexity,
+  onSaveFormulaLatex,
 }) => {
   const textColor = defaultTextColor || (theme.mode === 'dark' ? theme.textAI : theme.textUser);
   const isDark = theme.mode === 'dark';
@@ -2271,6 +2275,7 @@ export const RichMarkdownView: React.FC<RichMarkdownViewProps> = ({
               displayMode
               theme={theme}
               compact={compact}
+              onSaveToLab={!isUser ? onSaveFormulaLatex : undefined}
             />
           );
         }

@@ -102,10 +102,14 @@ export function ensureKatexStylesLoaded(): void {
         background: rgba(128, 128, 128, 0.32);
         border-radius: 999px;
       }
+      .tmr-math-block-shell .tmr-math-actions,
       .tmr-math-block-shell .tmr-math-copy-btn {
         opacity: 0;
         transition: opacity 140ms ease;
       }
+      .tmr-math-block-shell:hover .tmr-math-actions,
+      .tmr-math-block-shell:focus-within .tmr-math-actions,
+      .tmr-math-block-shell .tmr-math-actions.is-active,
       .tmr-math-block-shell:hover .tmr-math-copy-btn,
       .tmr-math-block-shell:focus-within .tmr-math-copy-btn,
       .tmr-math-block-shell .tmr-math-copy-btn.is-copied {

@@ -48,6 +48,7 @@ import {
   Code2,
   FolderGit2,
   BookOpen,
+  BookMarked,
 } from 'lucide-react-native';
 import { ChatSession, UserMemoryProfile } from '../types/chat';
 import { ThemeColors, ThemeMode } from '../constants/theme';
@@ -105,6 +106,7 @@ export interface CommandPaletteProps {
   onOpenAlgorithmLab?: () => void;
   onOpenRepoContext?: () => void;
   onOpenPaperExplorer?: () => void;
+  onOpenLabFormulaNotebook?: () => void;
   isSplitPanes?: boolean;
   theme: ThemeColors;
   themeMode: ThemeMode;
@@ -159,6 +161,7 @@ export interface PaletteItem {
     | 'algorithm_lab'
     | 'repo_context'
     | 'paper_explorer'
+    | 'lab_formula_notebook'
     | 'recall_turn';
   sessionId?: string;
   notebookId?: string;
@@ -262,6 +265,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onOpenAlgorithmLab,
   onOpenRepoContext,
   onOpenPaperExplorer,
+  onOpenLabFormulaNotebook,
   isSplitPanes = false,
   theme,
   themeMode,
@@ -790,8 +794,21 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           onOpenPaperExplorer?.();
         },
       },
+      {
+        id: 'act-lab-formula-notebook',
+        type: 'action',
+        title: '🗂️ Sổ tay Công thức STEM & Ôn Flashcards (Ngoại tuyến • 0-token)',
+        subtitle: 'Cheatsheet 6 môn STEM ngoại tuyến, ôn tập Spaced Repetition SM-2 & lưu công thức KaTeX 1 chạm',
+        badge: 'Cheatsheet',
+        iconType: 'lab_formula_notebook',
+        group: 'stem_lab',
+        action: () => {
+          onClose();
+          onOpenLabFormulaNotebook?.();
+        },
+      },
     ],
-    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onOpenKnowledgeGraph, onOpenRedTeam, onOpenPrivacyCache, onOpenPhase2Audit, onOpenPyodideLab, onOpenMathLatexStudio, onOpenPhysicsLab, onOpenPhysicsPlotStudio, onOpenChemistryLab, onOpenPeriodicMolecule, onOpenBiologyLab, onOpenElectronicsLab, onOpenMcuLab, onOpenLiveCodeSandbox, onOpenAlgorithmLab, onOpenRepoContext, onOpenPaperExplorer, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
+    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onOpenKnowledgeGraph, onOpenRedTeam, onOpenPrivacyCache, onOpenPhase2Audit, onOpenPyodideLab, onOpenMathLatexStudio, onOpenPhysicsLab, onOpenPhysicsPlotStudio, onOpenChemistryLab, onOpenPeriodicMolecule, onOpenBiologyLab, onOpenElectronicsLab, onOpenMcuLab, onOpenLiveCodeSandbox, onOpenAlgorithmLab, onOpenRepoContext, onOpenPaperExplorer, onOpenLabFormulaNotebook, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
   );
 
   // Nhóm Các Phiên Gần Đây (hiển thị khi chưa tìm kiếm)
@@ -1439,6 +1456,26 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       }
     }
 
+    if (
+      'cheatsheet'.includes(q) ||
+      'công thức'.includes(q) ||
+      'cong thuc'.includes(q) ||
+      'sổ tay'.includes(q) ||
+      'so tay'.includes(q) ||
+      'flashcard'.includes(q) ||
+      'flashcards'.includes(q) ||
+      'ôn tập'.includes(q) ||
+      'on tap'.includes(q) ||
+      'stem'.includes(q) ||
+      'formula'.includes(q) ||
+      'lab'.includes(q)
+    ) {
+      const labNotebookAction = quickActions.find((a) => a.id === 'act-lab-formula-notebook');
+      if (labNotebookAction && !matchedActions.includes(labNotebookAction)) {
+        matchedActions.push(labNotebookAction);
+      }
+    }
+
     const matchedSessions: PaletteItem[] = [];
 
     for (const sess of sessions) {
@@ -1668,6 +1705,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         return <FolderGit2 size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'paper_explorer':
         return <BookOpen size={16} color={isSelected ? activeColor : theme.textPrimary} />;
+      case 'lab_formula_notebook':
+        return <BookMarked size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'recall_turn':
         return <Clock size={15} color={isSelected ? activeColor : theme.textSecondary} />;
       case 'session':

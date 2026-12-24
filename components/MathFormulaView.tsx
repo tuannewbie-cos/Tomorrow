@@ -19,6 +19,8 @@ export interface MathFormulaViewProps {
   label?: string;
   textColor?: string;
   showCopyButton?: boolean;
+  onSaveToLab?: (latex: string) => void;
+  savedToLab?: boolean;
 }
 
 const MONO_FONT = Platform.select({
@@ -65,8 +67,12 @@ export const MathFormulaView: React.FC<MathFormulaViewProps> = ({
   label,
   textColor,
   showCopyButton = true,
+  onSaveToLab,
+  savedToLab = false,
 }) => {
   const [copied, setCopied] = useState(false);
+  const [savedFlash, setSavedFlash] = useState(false);
+  const isSavedState = savedToLab || savedFlash;
 
   useEffect(() => {
     if (Platform.OS === 'web') {
@@ -96,6 +102,14 @@ export const MathFormulaView: React.FC<MathFormulaViewProps> = ({
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     }
+  };
+
+  const handleSaveLatex = () => {
+    const clean = (latex || '').trim();
+    if (!clean || !onSaveToLab) return;
+    onSaveToLab(clean);
+    setSavedFlash(true);
+    setTimeout(() => setSavedFlash(false), 1500);
   };
 
   // ==================== INLINE MODE ====================
@@ -180,33 +194,70 @@ export const MathFormulaView: React.FC<MathFormulaViewProps> = ({
           </span>
         ) : null}
 
-        {showCopyButton ? (
-          <button
-            type="button"
-            className={`tmr-math-copy-btn${copied ? ' is-copied' : ''}`}
-            onClick={handleCopyLatex}
-            title="Sao chép mã nguồn LaTeX"
+        {showCopyButton || onSaveToLab ? (
+          <div
+            className={`tmr-math-actions${copied || isSavedState ? ' is-active' : ''}`}
             style={{
               position: 'absolute',
               top: 6,
               right: 8,
               zIndex: 2,
-              backgroundColor: copyBg,
-              border: `1px solid ${copyBorder}`,
-              borderRadius: 5,
-              padding: '2px 7px',
-              fontSize: 10.5,
-              fontWeight: 600,
-              letterSpacing: 0.2,
-              color: copied ? resolvedTextColor : mutedColor,
-              cursor: 'pointer',
-              fontFamily:
-                "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
-              lineHeight: '15px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 4,
             }}
           >
-            {copied ? '✓ Đã chép' : 'TeX'}
-          </button>
+            {onSaveToLab ? (
+              <button
+                type="button"
+                className={`tmr-math-save-btn${isSavedState ? ' is-saved' : ''}`}
+                onClick={handleSaveLatex}
+                title="Lưu công thức vào Sổ tay Lab"
+                style={{
+                  backgroundColor: copyBg,
+                  border: `1px solid ${copyBorder}`,
+                  borderRadius: 5,
+                  padding: '2px 7px',
+                  fontSize: 10.5,
+                  fontWeight: 600,
+                  letterSpacing: 0.2,
+                  color: isSavedState ? resolvedTextColor : mutedColor,
+                  cursor: 'pointer',
+                  fontFamily:
+                    "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+                  lineHeight: '15px',
+                }}
+              >
+                {isSavedState ? '✓ Đã lưu' : 'Lưu Lab'}
+              </button>
+            ) : null}
+
+            {showCopyButton ? (
+              <button
+                type="button"
+                className={`tmr-math-copy-btn${copied ? ' is-copied' : ''}`}
+                onClick={handleCopyLatex}
+                title="Sao chép mã nguồn LaTeX"
+                style={{
+                  opacity: 1,
+                  backgroundColor: copyBg,
+                  border: `1px solid ${copyBorder}`,
+                  borderRadius: 5,
+                  padding: '2px 7px',
+                  fontSize: 10.5,
+                  fontWeight: 600,
+                  letterSpacing: 0.2,
+                  color: copied ? resolvedTextColor : mutedColor,
+                  cursor: 'pointer',
+                  fontFamily:
+                    "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+                  lineHeight: '15px',
+                }}
+              >
+                {copied ? '✓ Đã chép' : 'TeX'}
+              </button>
+            ) : null}
+          </div>
         ) : null}
 
         <div
@@ -244,25 +295,46 @@ export const MathFormulaView: React.FC<MathFormulaViewProps> = ({
         ) : (
           <View />
         )}
-        {showCopyButton ? (
-          <Pressable
-            onPress={handleCopyLatex}
-            hitSlop={6}
-            style={[
-              styles.nativeCopyBtn,
-              { backgroundColor: copyBg, borderColor: copyBorder },
-            ]}
-          >
-            <Text
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+          {onSaveToLab ? (
+            <Pressable
+              onPress={handleSaveLatex}
+              hitSlop={6}
               style={[
-                styles.nativeCopyText,
-                { color: copied ? resolvedTextColor : mutedColor, fontFamily: MONO_FONT },
+                styles.nativeCopyBtn,
+                { backgroundColor: copyBg, borderColor: copyBorder },
               ]}
             >
-              {copied ? '✓ Đã chép' : 'TeX'}
-            </Text>
-          </Pressable>
-        ) : null}
+              <Text
+                style={[
+                  styles.nativeCopyText,
+                  { color: isSavedState ? resolvedTextColor : mutedColor, fontFamily: MONO_FONT },
+                ]}
+              >
+                {isSavedState ? '✓ Đã lưu' : 'Lưu Lab'}
+              </Text>
+            </Pressable>
+          ) : null}
+          {showCopyButton ? (
+            <Pressable
+              onPress={handleCopyLatex}
+              hitSlop={6}
+              style={[
+                styles.nativeCopyBtn,
+                { backgroundColor: copyBg, borderColor: copyBorder },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.nativeCopyText,
+                  { color: copied ? resolvedTextColor : mutedColor, fontFamily: MONO_FONT },
+                ]}
+              >
+                {copied ? '✓ Đã chép' : 'TeX'}
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
       </View>
       <ScrollView
         horizontal

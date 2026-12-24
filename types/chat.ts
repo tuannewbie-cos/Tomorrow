@@ -22,6 +22,8 @@ import type { McuSchematicResult } from '../services/mcuPinoutService';
 import type { AlgorithmLabCompactMeta } from '../services/algorithmLabRouter';
 import type { CompactRepoSummaryCard } from '../services/repoContextService';
 import type { PaperRagCompactMeta } from '../services/paperRagRouter';
+import type { LabFormulaVaultState } from '../services/labFormulaNotebookService';
+import type { LabNotebookCompactMeta } from '../services/labNotebookRouter';
 
 export interface EmotionData {
   emoji: string;
@@ -106,6 +108,7 @@ export interface ChatMessage {
   algorithmLabMeta?: AlgorithmLabCompactMeta;
   repoSummaryCard?: CompactRepoSummaryCard;
   paperRagMeta?: PaperRagCompactMeta;
+  labNotebookMeta?: LabNotebookCompactMeta;
 }
 
 export interface StudySubject {
@@ -148,6 +151,7 @@ export interface StructuredMemoryVault {
   budgetTracker?: StudentBudgetState; // Ngày 25: Sổ chi tiêu sinh viên (lưu trong USER_MEMORY_PROFILE_V1)
   knowledgeGraph?: KnowledgeGraphState; // Ngày 27: Đồ thị Tri thức cá nhân cục bộ (lưu trong USER_MEMORY_PROFILE_V1)
   privacySettings?: PiiPrivacySettings; // Ngày 29: Cấu hình ẩn danh PII cục bộ (lưu trong USER_MEMORY_PROFILE_V1)
+  labFormulaVault?: LabFormulaVaultState; // Ngày 44: Sổ tay công thức STEM & tiến độ SM-2 (0-token, tách biệt khỏi prompt memory)
   updatedAt: number;
 }
 
@@ -164,6 +168,7 @@ export interface UserMemoryVault {
   budgetTracker?: StudentBudgetState;
   knowledgeGraph?: KnowledgeGraphState;
   privacySettings?: PiiPrivacySettings;
+  labFormulaVault?: LabFormulaVaultState;
   updatedAt?: number;
 }
 
@@ -187,6 +192,7 @@ export interface UserMemoryProfile {
   budgetTracker?: StudentBudgetState;
   knowledgeGraph?: KnowledgeGraphState;
   privacySettings?: PiiPrivacySettings;
+  labFormulaVault?: LabFormulaVaultState;
 }
 
 export interface ChatSession {

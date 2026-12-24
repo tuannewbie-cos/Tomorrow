@@ -14389,12 +14389,12 @@ async function runAllTests() {
       scienceDomains.includes('arxiv.org') &&
       scienceDomains.includes('api.semanticscholar.org');
 
-    // 4) UI & Version Guard (Online • v4.39, PaperEvidenceCard, PaperExplorerModal, Cmd+K act-paper-explorer without Footer)
+    // 4) UI & Version Guard (Online • v4.39+, PaperEvidenceCard, PaperExplorerModal, Cmd+K act-paper-explorer without Footer)
     const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
     const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
     const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
     const day43UiWired =
-      /Online • v4\.39/.test(appSource) &&
+      /Online • v4\.(?:39|[4-9]\d)/.test(appSource) &&
       appSource.includes('PaperExplorerModal') &&
       bubbleSource.includes('PaperEvidenceCard') &&
       paletteSource.includes('act-paper-explorer') &&
@@ -14420,8 +14420,524 @@ async function runAllTests() {
     });
   }
 
+  // ==================== NGÀY 44: SỔ TAY CÔNG THỨC STEM NGOẠI TUYẾN & FLASHCARDS SM-2 (V4.40 — PHASE 3 STEM LAB) ====================
+  const labFormulaSvc = loadTsModule(path.resolve(__dirname, 'services/labFormulaNotebookService.ts'));
+  const labNotebookRouter = loadTsModule(path.resolve(__dirname, 'services/labNotebookRouter.ts'));
+  const memVaultDay44 = loadTsModule(path.resolve(__dirname, 'services/memoryVaultService.ts'));
+
+  // TEST 223: Test_Day44_BuiltinCheatsheet_Search_And_Deduplication
+  {
+    const builtins = labFormulaSvc.BUILTIN_STEM_CHEATSHEET || [];
+    const domainCounts = {};
+    for (const d of labFormulaSvc.LAB_DOMAINS) domainCounts[d] = 0;
+    for (const item of builtins) {
+      domainCounts[item.domain] = (domainCounts[item.domain] || 0) + 1;
+    }
+    const all6DomainsOk =
+      builtins.length >= 30 &&
+      labFormulaSvc.LAB_DOMAINS.length === 6 &&
+      labFormulaSvc.LAB_DOMAINS.every((d) => domainCounts[d] >= 5);
+
+    const allEntries = labFormulaSvc.getAllLabFormulaEntries(labFormulaSvc.createEmptyLabFormulaVault());
+    const q1 = labFormulaSvc.searchLabCheatsheet(allEntries, 'nem xien');
+    const q2 = labFormulaSvc.searchLabCheatsheet(allEntries, 'tan so cat rc');
+    const q3 = labFormulaSvc.searchLabCheatsheet(allEntries, 'hardy weinberg');
+    const q4 = labFormulaSvc.searchLabCheatsheet(allEntries, 'master theorem');
+    const q5 = labFormulaSvc.searchLabCheatsheet(allEntries, 'khi ly tuong');
+    const searchOk =
+      q1.some((e) => e.id === 'builtin-phys-projectile') &&
+      q2.some((e) => e.id === 'builtin-elec-rc-cutoff') &&
+      q3.some((e) => e.id === 'builtin-bio-hardy-weinberg') &&
+      q4.some((e) => e.id === 'builtin-algo-master-theorem') &&
+      q5.some((e) => e.id === 'builtin-chem-ideal-gas');
+
+    let vault = labFormulaSvc.createEmptyLabFormulaVault(1000);
+    const firstSave = labFormulaSvc.upsertLabFormulaEntry(
+      vault,
+      {
+        domain: 'physics_mech',
+        title: 'Động năng',
+        formula: 'E_k = \\frac{1}{2} m v^2',
+        formulaKind: 'latex',
+        note: 'Đơn vị Joule',
+      },
+      2000
+    );
+    vault = firstSave.vault;
+    const dupSave = labFormulaSvc.upsertLabFormulaEntry(
+      vault,
+      {
+        domain: 'physics_mech',
+        title: 'Động năng (cập nhật)',
+        formula: '$$ E_k=\\frac{1}{2}mv^2 $$',
+        formulaKind: 'latex',
+        variables: 'm (kg), v (m/s)',
+      },
+      3000
+    );
+    vault = dupSave.vault;
+    const dedupOk =
+      firstSave.status === 'created' &&
+      dupSave.status === 'updated' &&
+      vault.entries.length === 1 &&
+      vault.entries[0].variables === 'm (kg), v (m/s)' &&
+      vault.entries[0].note === 'Đơn vị Joule';
+
+    // Cap <= 150 custom entries while preserving pinned entries
+    let capVault = labFormulaSvc.createEmptyLabFormulaVault(1000);
+    capVault = labFormulaSvc.upsertLabFormulaEntry(
+      capVault,
+      {
+        id: 'pinned-keep-1',
+        domain: 'math_general',
+        title: 'Công thức ghim giữ nguyên',
+        formula: 'a^2 + b^2 = c^2',
+        formulaKind: 'latex',
+        pinned: true,
+      },
+      1001
+    ).vault;
+    for (let i = 0; i < 165; i++) {
+      capVault = labFormulaSvc.upsertLabFormulaEntry(
+        capVault,
+        {
+          domain: 'math_general',
+          title: `Công thức test #${i}`,
+          formula: `f_${i}(x) = ${i}x + 1`,
+          formulaKind: 'latex',
+        },
+        2000 + i
+      ).vault;
+    }
+    const capOk =
+      capVault.entries.length === 150 &&
+      capVault.entries.some((e) => e.id === 'pinned-keep-1');
+
+    const passed = all6DomainsOk && searchOk && dedupOk && capOk;
+    results.push({
+      name: 'Test_Day44_BuiltinCheatsheet_Search_And_Deduplication',
+      input: '30 builtin formulas (6x5) + Vietnamese accent-folded search + upsert deduplication + cap <= 150 (preserve pinned)',
+      mode: 'DAY44_CHEATSHEET_DEDUP',
+      output: [
+        `builtins=${builtins.length}`,
+        `searchOk=${searchOk}`,
+        `dedupOk=${dedupOk}`,
+        `capEntries=${capVault.entries.length}(pinnedKept=${capOk})`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Kho cốt lõi đủ ${builtins.length} công thức (6 môn × 5), tìm không dấu 5/5 chuẩn xác, upsert khử trùng lặp (created→updated) & khóa trần ${capVault.entries.length}/150 bảo toàn mục ghim`
+        : `Thất bại: all6=${all6DomainsOk}, search=${searchOk}, dedup=${dedupOk}, cap=${capOk}`,
+    });
+  }
+
+  // TEST 224: Test_Day44_SM2_SpacedRepetition_And_DueQueue
+  {
+    const t0 = 1760000000000;
+    const s0 = labFormulaSvc.createInitialSrsState(0);
+    const s1 = labFormulaSvc.reviewFlashcardSM2(s0, 'good', t0);
+    const s2 = labFormulaSvc.reviewFlashcardSM2(s1, 'good', t0 + 86400000);
+    const s3 = labFormulaSvc.reviewFlashcardSM2(s2, 'easy', t0 + 7 * 86400000);
+    const s4 = labFormulaSvc.reviewFlashcardSM2(s3, 'again', t0 + 20 * 86400000);
+    const s5 = labFormulaSvc.reviewFlashcardSM2(s4, 'hard', t0 + 20 * 86400000 + 600000);
+
+    // Stress floor EF >= 1.3
+    let floorState = s5;
+    for (let i = 0; i < 12; i++) {
+      floorState = labFormulaSvc.reviewFlashcardSM2(floorState, 'again', t0 + 30 * 86400000 + i * 1000);
+    }
+
+    const sm2Ok =
+      s1.intervalDays === 1 &&
+      s1.repetitions === 1 &&
+      s2.intervalDays === 6 &&
+      s2.repetitions === 2 &&
+      s3.intervalDays > 6 &&
+      s3.repetitions === 3 &&
+      s3.easeFactor === 2.65 &&
+      s4.repetitions === 0 &&
+      s4.lapses === 1 &&
+      s4.intervalDays === 0 &&
+      s4.dueAt === t0 + 20 * 86400000 + 600000 &&
+      s4.easeFactor >= 1.3 &&
+      s5.intervalDays === 1 &&
+      s5.repetitions === 1 &&
+      floorState.easeFactor >= 1.3;
+
+    // Due queue priority: custom overdue first, future-due excluded
+    let qVault = labFormulaSvc.createEmptyLabFormulaVault(t0);
+    qVault = labFormulaSvc.upsertLabFormulaEntry(
+      qVault,
+      {
+        id: 'custom-due-old',
+        domain: 'physics_mech',
+        title: 'Custom quá hạn cũ',
+        formula: 'F = ma',
+        formulaKind: 'latex',
+      },
+      t0
+    ).vault;
+    qVault = labFormulaSvc.upsertLabFormulaEntry(
+      qVault,
+      {
+        id: 'custom-future',
+        domain: 'physics_mech',
+        title: 'Custom chưa đến hạn',
+        formula: 'p = mv',
+        formulaKind: 'latex',
+      },
+      t0
+    ).vault;
+    qVault = labFormulaSvc.applyFlashcardReviewToVault(qVault, 'custom-due-old', 'again', t0 - 900000).vault;
+    qVault = labFormulaSvc.applyFlashcardReviewToVault(qVault, 'custom-future', 'good', t0).vault;
+
+    const allQ = labFormulaSvc.getAllLabFormulaEntries(qVault);
+    const duePhys = labFormulaSvc.getDueFlashcards(allQ, 'physics_mech', t0);
+    const dueQueueOk =
+      duePhys.length >= 6 &&
+      duePhys[0].id === 'custom-due-old' &&
+      !duePhys.some((e) => e.id === 'custom-future');
+
+    const passed = sm2Ok && dueQueueOk;
+    results.push({
+      name: 'Test_Day44_SM2_SpacedRepetition_And_DueQueue',
+      input: 'reviewFlashcardSM2(good → good → easy → again → hard + floor >= 1.3) + getDueFlashcards priority',
+      mode: 'DAY44_SM2_ENGINE',
+      output: [
+        `intervals=${s1.intervalDays}→${s2.intervalDays}→${s3.intervalDays}→${s4.intervalDays}→${s5.intervalDays}`,
+        `floorEF=${floorState.easeFactor}`,
+        `dueTop=${duePhys[0]?.id}(count=${duePhys.length})`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `SM-2 chuẩn xác (${s1.intervalDays}d→${s2.intervalDays}d→${s3.intervalDays}d, again đặt rep=0/lapses=1/dueAt+10p, sàn EF=${floorState.easeFactor}>=1.3); hàng đợi ưu tiên thẻ cá nhân quá hạn (${duePhys[0]?.id}) và loại bỏ thẻ chưa đến hạn`
+        : `Thất bại: sm2Ok=${sm2Ok}, dueQueueOk=${dueQueueOk}`,
+    });
+  }
+
+  // TEST 225: Test_Day44_AutoExtract_And_BackupMerge
+  {
+    const extDollar = labFormulaSvc.extractSaveableFormulaFromMessage({
+      text: 'Định luật bảo toàn động lượng:\n$$\\vec{p}_1 + \\vec{p}_2 = \\text{const}$$\nÁp dụng cho hệ cô lập không có ngoại lực tác dụng.',
+    });
+    const extChem = labFormulaSvc.extractSaveableFormulaFromMessage({
+      text: 'Phản ứng trung hòa chuẩn:\n\\ce{HCl + NaOH -> NaCl + H2O}\nTạo muối ăn và nước với tỷ lệ mol 1:1.',
+    });
+    const extPyodide = labFormulaSvc.extractSaveableFormulaFromMessage({
+      text: 'Kết quả tích phân từng phần bằng SymPy.',
+      pyodideMeta: {
+        latex: '\\int x e^x\\,dx = (x - 1)e^x + C',
+        resultText: '(x - 1)*exp(x)',
+      },
+    });
+    const extractOk =
+      Boolean(extDollar && extDollar.formula.includes('\\vec{p}_1') && extDollar.note) &&
+      Boolean(extChem && extChem.domain === 'chemistry' && extChem.formula.includes('\\ce{HCl + NaOH')) &&
+      Boolean(extPyodide && extPyodide.sourceLabel === 'Pyodide' && extPyodide.formula.includes('\\int x e^x'));
+
+    const sampleMd = labFormulaSvc.exportLabCheatsheetMarkdown(
+      labFormulaSvc.BUILTIN_STEM_CHEATSHEET.slice(0, 6),
+      'Test Export STEM'
+    );
+    const mdOk =
+      sampleMd.includes('# Test Export STEM') &&
+      sampleMd.includes('## Vật lý & Cơ học') &&
+      sampleMd.includes('$$');
+
+    // Test backupService Export/Import JSON (MERGE & REPLACE) preserving labFormulaVault
+    const savedAsyncMapSnapshot = { ...asyncStorageMap };
+    for (const k of Object.keys(asyncStorageMap)) delete asyncStorageMap[k];
+
+    let backupMergeOk = false;
+    let backupReplaceOk = false;
+    try {
+      const tBase = 1760000000000;
+      let vCurrent = labFormulaSvc.createEmptyLabFormulaVault(tBase);
+      vCurrent = labFormulaSvc.upsertLabFormulaEntry(
+        vCurrent,
+        { id: 'lab-a', domain: 'physics_mech', title: 'Công thức A cũ', formula: 'F = ma', formulaKind: 'latex' },
+        tBase
+      ).vault;
+      vCurrent = labFormulaSvc.upsertLabFormulaEntry(
+        vCurrent,
+        { id: 'lab-local-only', domain: 'electronics', title: 'Local Ohm', formula: 'V = IR', formulaKind: 'latex' },
+        tBase
+      ).vault;
+      vCurrent = labFormulaSvc.applyFlashcardReviewToVault(vCurrent, 'builtin-phys-projectile', 'good', tBase).vault;
+      vCurrent = labFormulaSvc.togglePinLabFormula(vCurrent, 'builtin-phys-projectile', tBase);
+
+      let vIncoming = labFormulaSvc.createEmptyLabFormulaVault(tBase + 5000);
+      vIncoming = labFormulaSvc.upsertLabFormulaEntry(
+        vIncoming,
+        { id: 'lab-a', domain: 'physics_mech', title: 'Công thức A mới hơn', formula: 'F = ma', formulaKind: 'latex' },
+        tBase + 5000
+      ).vault;
+      vIncoming = labFormulaSvc.upsertLabFormulaEntry(
+        vIncoming,
+        { id: 'lab-backup-only', domain: 'chemistry', title: 'Khí lý tưởng Backup', formula: 'PV = nRT', formulaKind: 'latex' },
+        tBase + 5000
+      ).vault;
+      vIncoming = labFormulaSvc.applyFlashcardReviewToVault(vIncoming, 'builtin-phys-projectile', 'easy', tBase + 5000).vault;
+      vIncoming = labFormulaSvc.togglePinLabFormula(vIncoming, 'builtin-chem-ideal-gas', tBase + 5000);
+
+      // Export incoming bundle first
+      await memVaultDay44.saveStructuredVault({
+        ...memVaultDay44.EMPTY_STRUCTURED_VAULT,
+        labFormulaVault: vIncoming,
+        updatedAt: tBase + 5000,
+      });
+      const exportedBundle = await backupService.buildBackupBundle('v4.40');
+      const validation = backupService.validateAndPreviewBackup(JSON.stringify(exportedBundle));
+
+      // Now populate local machine with vCurrent and MERGE the bundle
+      await memVaultDay44.saveStructuredVault({
+        ...memVaultDay44.EMPTY_STRUCTURED_VAULT,
+        labFormulaVault: vCurrent,
+        updatedAt: tBase,
+      });
+      const mergedRes = await backupService.restoreBackupBundle(validation.bundle, 'MERGE');
+      const mLab = mergedRes.memoryVault.labFormulaVault;
+      const entryA = mLab?.entries?.find((e) => e.id === 'lab-a');
+      backupMergeOk =
+        Boolean(validation.valid && validation.checksumValid) &&
+        Boolean(mLab) &&
+        mLab.entries.length === 3 &&
+        entryA?.title === 'Công thức A mới hơn' &&
+        mLab.builtinSrsMap['builtin-phys-projectile']?.lastReviewedAt === tBase + 5000 &&
+        mLab.builtinPinnedIds.includes('builtin-phys-projectile') &&
+        mLab.builtinPinnedIds.includes('builtin-chem-ideal-gas');
+
+      // Test REPLACE mode
+      const replacedRes = await backupService.restoreBackupBundle(validation.bundle, 'REPLACE');
+      const rLab = replacedRes.memoryVault.labFormulaVault;
+      backupReplaceOk =
+        Boolean(rLab) &&
+        rLab.entries.length === 2 &&
+        rLab.entries.some((e) => e.id === 'lab-backup-only') &&
+        !rLab.entries.some((e) => e.id === 'lab-local-only');
+    } finally {
+      for (const k of Object.keys(asyncStorageMap)) delete asyncStorageMap[k];
+      Object.assign(asyncStorageMap, savedAsyncMapSnapshot);
+    }
+
+    const passed = extractOk && mdOk && backupMergeOk && backupReplaceOk;
+    results.push({
+      name: 'Test_Day44_AutoExtract_And_BackupMerge',
+      input: 'extractSaveableFormulaFromMessage ($$, \\ce, pyodideMeta) + exportLabCheatsheetMarkdown + backupService MERGE & REPLACE',
+      mode: 'DAY44_EXTRACT_AND_BACKUP',
+      output: [
+        `extractOk=${extractOk}`,
+        `mdOk=${mdOk}`,
+        `backupMergeOk=${backupMergeOk}`,
+        `backupReplaceOk=${backupReplaceOk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Trích xuất chuẩn từ $$, \\ce{...} và pyodideMeta.latex; xuất Markdown đúng khối $$; backupService MERGE & REPLACE bảo toàn toàn vẹn labFormulaVault (entries + builtinSrsMap + builtinPinnedIds)'
+        : `Thất bại: extract=${extractOk}, md=${mdOk}, merge=${backupMergeOk}, replace=${backupReplaceOk}`,
+    });
+  }
+
+  // TEST 226: Test_Day44_ZeroCollision_LabNotebookRouter
+  {
+    const rCheatPhys = labNotebookRouter.analyzeLabNotebookIntent('/cheatsheet vật lý', { personaMode: 'JARVIS_LAB' });
+    const rFormulaOhm = labNotebookRouter.analyzeLabNotebookIntent('/formula ohm', { personaMode: 'JARVIS_LAB' });
+    const rSave = labNotebookRouter.analyzeLabNotebookIntent(
+      '/saveformula Động năng :: E_k = \\frac{1}{2}mv^2 :: Đơn vị Joule',
+      { personaMode: 'JARVIS_LAB' }
+    );
+    const rFlashChem = labNotebookRouter.analyzeLabNotebookIntent('/flashcards hóa', { personaMode: 'JARVIS_LAB' });
+    const rNlElec = labNotebookRouter.analyzeLabNotebookIntent('ôn flashcard điện tử', { personaMode: 'JARVIS_LAB' });
+
+    const positiveOk =
+      rCheatPhys?.mode === 'cheatsheet' &&
+      rCheatPhys.domain === 'physics_mech' &&
+      rCheatPhys.isZeroToken === true &&
+      rFormulaOhm?.mode === 'cheatsheet' &&
+      rFormulaOhm.query === 'ohm' &&
+      rSave?.mode === 'save' &&
+      rSave.saveDraft?.title === 'Động năng' &&
+      rSave.saveDraft?.formula === 'E_k = \\frac{1}{2}mv^2' &&
+      rSave.saveDraft?.note === 'Đơn vị Joule' &&
+      rFlashChem?.mode === 'flashcards' &&
+      rFlashChem.domain === 'chemistry' &&
+      rNlElec?.mode === 'flashcards' &&
+      rNlElec.domain === 'electronics';
+
+    const negativeInputs = [
+      ['/physics ném xiên v0=20m/s goc=45', { personaMode: 'JARVIS_LAB' }],
+      ['/plot sin(x)', { personaMode: 'JARVIS_LAB' }],
+      ['/chem Fe + O2 -> Fe3O4', { personaMode: 'JARVIS_LAB' }],
+      ['/mol H2O', { personaMode: 'JARVIS_LAB' }],
+      ['/pubmed CRISPR', { personaMode: 'JARVIS_LAB' }],
+      ['/gene TP53', { personaMode: 'JARVIS_LAB' }],
+      ['/ohm V=12V R=1k', { personaMode: 'JARVIS_LAB' }],
+      ['/pinout esp32', { personaMode: 'JARVIS_LAB' }],
+      ['/run print(1+1)', { personaMode: 'JARVIS_LAB' }],
+      ['/algo quicksort', { personaMode: 'JARVIS_LAB' }],
+      ['/repo https://github.com/facebook/react', { personaMode: 'JARVIS_LAB' }],
+      ['/paper 1706.03762', { personaMode: 'JARVIS_LAB' }],
+      ['/arxiv attention is all you need', { personaMode: 'JARVIS_LAB' }],
+      ['tính lãi kép 100 triệu 10%/năm trong 5 năm', { personaMode: 'JARVIS_LAB' }],
+      ['hôm nay học công thức đau đầu quá', { personaMode: 'COMPANION_MIRROR' }],
+      ['quên hết kiến thức lý rồi :(', { personaMode: 'JARVIS_LAB', psychState: 'MASKED_SADNESS' }],
+      ['okk', { intentMode: 'STOP_SIGNAL' }],
+    ];
+    const zeroCollisionOk = negativeInputs.every(
+      ([txt, opts]) => labNotebookRouter.analyzeLabNotebookIntent(txt, opts) === null
+    );
+
+    // Compact metadata size <= 1200 bytes
+    const sampleZeroRes = labNotebookRouter.executeZeroTokenLabNotebookRoute(
+      rCheatPhys,
+      labFormulaSvc.createEmptyLabFormulaVault()
+    );
+    const metaBytes = Buffer.byteLength(JSON.stringify(sampleZeroRes.meta), 'utf8');
+    const metaSizeOk = metaBytes <= 1200 && sampleZeroRes.meta.items.length >= 1;
+
+    const passed = positiveOk && zeroCollisionOk && metaSizeOk;
+    results.push({
+      name: 'Test_Day44_ZeroCollision_LabNotebookRouter',
+      input: '/cheatsheet, /formula, /saveformula, /flashcards, NL vs 17 other-domain & emotional guards',
+      mode: 'DAY44_ZERO_COLLISION_ROUTER',
+      output: [
+        `positiveOk=${positiveOk}`,
+        `zeroCollisionOk=${zeroCollisionOk}(17/17)`,
+        `metaBytes=${metaBytes}(<=1200)`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `5/5 kênh định tuyến Day 44 khớp chuẩn 0-token; 17/17 rào chắn miễn nhiễm (Physics/Plot/Chem/Mol/PubMed/Gene/Ohm/Pinout/Run/Algo/Repo/Paper/ArXiv/Finance/Companion/MaskedSadness/STOP) trả null; LabNotebookCompactMeta=${metaBytes}B (<=1200B)`
+        : `Thất bại: positiveOk=${positiveOk}, zeroCollisionOk=${zeroCollisionOk}, metaSizeOk=${metaSizeOk}(${metaBytes}B)`,
+    });
+  }
+
+  // TEST 227: Test_Day44_InfraInvariants_Storage_Slots_And_PromptBudget
+  {
+    const prevCount = results.length;
+    const prevAllPassed = results.every((r) => r.passed);
+
+    // 1) Exact 5 immutable AsyncStorage keys
+    const immutableKeys = backupService.IMMUTABLE_STORAGE_KEYS || [];
+    const exact5Keys =
+      immutableKeys.length === 5 &&
+      ['CHAT_SESSIONS_V2', 'USER_MEMORY_PROFILE_V1', 'TOMORROW_THEME_MODE', 'TOMORROW_QUOTA_STATS_V1', 'TOMORROW_NOTEBOOKS_V1'].every(
+        (k) => immutableKeys.includes(k)
+      );
+
+    // 2) buildMemoryContextSlice MUST NOT inject labFormulaVault (0 tokens leaked to chat)
+    let vaultWithSecretFormula = labFormulaSvc.createEmptyLabFormulaVault();
+    vaultWithSecretFormula = labFormulaSvc.upsertLabFormulaEntry(
+      vaultWithSecretFormula,
+      {
+        domain: 'physics_mech',
+        title: 'SECRET_FORMULA_MARKER_999',
+        formula: 'SECRET_LATEX_TOKEN_XYZ',
+        formulaKind: 'latex',
+      }
+    ).vault;
+    const memorySliceStem = memVaultDay44.buildMemoryContextSlice(
+      {
+        ...memVaultDay44.DEFAULT_STRUCTURED_VAULT,
+        labFormulaVault: vaultWithSecretFormula,
+      },
+      { persona: 'JARVIS_LAB', domain: 'STEM_PHYSICS_MECH', userText: 'giải bài vật lý' }
+    );
+    const memorySliceCasual = memVaultDay44.buildMemoryContextSlice(
+      {
+        ...memVaultDay44.DEFAULT_STRUCTURED_VAULT,
+        labFormulaVault: vaultWithSecretFormula,
+      },
+      { persona: 'COMPANION_MIRROR', userText: 'hôm nay sao rồi' }
+    );
+    const zeroPromptLeakOk =
+      !memorySliceStem.includes('SECRET_FORMULA_MARKER_999') &&
+      !memorySliceStem.includes('SECRET_LATEX_TOKEN_XYZ') &&
+      !memorySliceCasual.includes('SECRET_FORMULA_MARKER_999') &&
+      !memorySliceCasual.includes('SECRET_LATEX_TOKEN_XYZ');
+
+    // 3) Zero new files in ./api/ (existing slots preserved untouched)
+    const apiFiles = fs
+      .readdirSync(path.join(__dirname, 'api'))
+      .filter((f) => f.endsWith('.js') && !f.startsWith('_'))
+      .sort();
+    const zeroNewApiSlots =
+      apiFiles.length <= 5 &&
+      ['proxy.js', 'search.js', 'news.js', 'market.js'].every((f) => apiFiles.includes(f));
+
+    // 4) SYSTEM_INSTRUCTION < 450 words & Compound Context Cap <= 4800 chars
+    const sysWords = (aiService.SYSTEM_INSTRUCTION || '').trim().split(/\s+/).filter(Boolean).length;
+    const promptBudgetOk = sysWords > 0 && sysWords < 450;
+
+    const aiTag = labNotebookRouter.buildLabFlashcardAiContextTag({
+      mode: 'generate_ai',
+      domain: 'physics_mech',
+      query: 'tạo flashcard cơ học',
+      isZeroToken: false,
+    });
+    const compoundOut = aiService.composeBoundedPhase2Context(
+      [
+        { priority: 'CRITICAL_LOCAL_COMPUTE', content: 'C'.repeat(1200) },
+        { priority: 'PRIMARY_EVIDENCE', content: aiTag },
+        { priority: 'VERIFICATION_DIRECTIVE', content: 'V'.repeat(350) },
+        { priority: 'PERSONAL_MEMORY', content: 'M'.repeat(3500) },
+      ],
+      4800
+    );
+    const compoundCapOk =
+      aiTag.length <= 900 &&
+      compoundOut.length <= 4800 &&
+      compoundOut.includes('[LAB_FLASHCARD_CONTEXT:');
+
+    // 5) UI & Version Guard (Online • v4.40, LabCheatsheetCard, LabFormulaNotebookModal, MathFormulaView onSaveToLab, Cmd+K act-lab-formula-notebook without Footer)
+    const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
+    const bubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
+    const mathViewSource = fs.readFileSync(path.join(__dirname, 'components/MathFormulaView.tsx'), 'utf8');
+    const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
+    const day44UiWired =
+      /Online • v4\.40/.test(appSource) &&
+      appSource.includes('LabFormulaNotebookModal') &&
+      bubbleSource.includes('LabCheatsheetCard') &&
+      mathViewSource.includes('onSaveToLab') &&
+      paletteSource.includes('act-lab-formula-notebook') &&
+      !paletteSource.includes('API hôm nay:');
+
+    const passed =
+      prevAllPassed &&
+      exact5Keys &&
+      zeroPromptLeakOk &&
+      zeroNewApiSlots &&
+      promptBudgetOk &&
+      compoundCapOk &&
+      day44UiWired;
+
+    results.push({
+      name: 'Test_Day44_InfraInvariants_Storage_Slots_And_PromptBudget',
+      input: `5 AsyncStorage keys + 0-token labFormulaVault isolation + 0 new ./api/ slots (${apiFiles.length}/12) + SYSTEM_INSTRUCTION < 450w + Compound Cap <= 4800c + v4.40 UI + regression ${prevCount}/${prevCount}`,
+      mode: 'DAY44_INFRA_INVARIANTS',
+      output: [
+        `prevPassed=${prevAllPassed}(${prevCount})`,
+        `exact5Keys=${exact5Keys}`,
+        `zeroPromptLeak=${zeroPromptLeakOk}`,
+        `apiSlots=${apiFiles.length}/12`,
+        `sysWords=${sysWords}(<450)`,
+        `compoundLen=${compoundOut.length}(<=4800)`,
+        `day44UiWired=${day44UiWired}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Hồi quy ${prevCount}/${prevCount} PASS, bảo toàn đúng 5 khóa AsyncStorage, labFormulaVault cách ly 100% khỏi buildMemoryContextSlice (0 token), 0 endpoint mới trong ./api/ (${apiFiles.length}/12), SYSTEM_INSTRUCTION=${sysWords} từ (<450), Compound Cap=${compoundOut.length}c (<=4800c), Online • v4.40 chuẩn DESIGN.md`
+        : `Thất bại: prev=${prevAllPassed}, 5keys=${exact5Keys}, leak=${zeroPromptLeakOk}, api=${zeroNewApiSlots}, prompt=${promptBudgetOk}(${sysWords}w), cap=${compoundCapOk}, ui=${day44UiWired}`,
+    });
+  }
+
 // ==================== BÁO CÁO BẢNG TỔNG KẾT VÀ GHI FILE JSON ====================
-console.log(`\n📊 BẢNG ĐIỂM KIỂM THỬ ${results.length} SCENARIOS (TOMORROW V4.39 — ONLINE • V4.39 — DAY 43 ARXIV & SEMANTIC SCHOLAR HYBRID RAG):`);
+console.log(`\n📊 BẢNG ĐIỂM KIỂM THỬ ${results.length} SCENARIOS (TOMORROW V4.40 — ONLINE • V4.40 — DAY 44 OFFLINE STEM FORMULA CHEATSHEET & SM-2 FLASHCARDS):`);
 console.log('-'.repeat(75));
 results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
@@ -14754,10 +15270,20 @@ console.log('='.repeat(75));
 
 console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 43 (PHASE 3 STEM LAB: ARXIV & SEMANTIC SCHOLAR HYBRID RAG — V4.39):');
 console.log('='.repeat(75));
-const day43Results = results.slice(217);
+const day43Results = results.slice(217, 222);
 day43Results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
   console.log(`${icon} [DAY43  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
+  console.log(`   Chi tiết: ${r.details}`);
+});
+console.log('='.repeat(75));
+
+console.log('\n📊 BẢNG ĐIỂM 5 KỊCH BẢN NGÀY 44 (PHASE 3 STEM LAB: FORMULA CHEATSHEET & SM-2 FLASHCARDS — V4.40):');
+console.log('='.repeat(75));
+const day44Results = results.slice(222);
+day44Results.forEach((r, idx) => {
+  const icon = r.passed ? '✅' : '❌';
+  console.log(`${icon} [DAY44  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
   console.log(`   Chi tiết: ${r.details}`);
 });
 console.log('='.repeat(75));
@@ -14771,9 +15297,9 @@ console.log('='.repeat(75));
 
 // Ghi file training_results.json
 const reportData = {
-  version: 'v4.39',
+  version: 'v4.40',
   timestamp: new Date().toISOString(),
-  architecture: 'Tomorrow v4.39 — Day 43 Phase 3 STEM Lab (ArXiv & Semantic Scholar Hybrid Academic RAG: Zero-Slot /api/proxy?action=paper via api/_lib/paperProxy.js with SCIENCE_STATIC cache & 429 graceful degradation, Pure TS ArXiv Atom XML Parser + S2 JSON Normalizer + Cross-Source Deduplication & Ranking, 50+ VI->EN Academic Query Mapping, 0-Token BibTeX/APA/IEEE Citations, Zero-Collision Paper Router, Compact <=1400B paperRagMeta & <=1250c [ACADEMIC_PAPER_RAG_CONTEXT] within 4800c Compound Cap, Tier 1 ArXiv Fact Verification, PaperEvidenceCard + 2-Tab 0-Token Cmd+K PaperExplorerModal)',
+  architecture: 'Tomorrow v4.40 — Day 44 Phase 3 STEM Lab (Offline 6-Domain STEM Formula Cheatsheet & SM-2 Spaced Repetition Flashcards: 30 Built-in Core Formulas across 6 STEM Domains, Pure-TS SM-2 Algorithm & Priority Due Queue, Accent-Folded Vietnamese Search & Smart Fingerprint Deduplication <=150 Custom Entries, Auto-Extract from KaTeX & STEM Cards + 0-Token Markdown Export, Stored Isolated in USER_MEMORY_PROFILE_V1 with Full Backup MERGE/REPLACE Support & 0 Prompt Token Leak, Zero-Collision /cheatsheet /formula /saveformula /flashcards /quizme Router, Compact <=1200B LabNotebookCompactMeta, 1-Click Save to Lab on MathFormulaView & STEM Cards, LabCheatsheetCard + 3-Tab 0-Token Cmd+K LabFormulaNotebookModal)',
   totalScore,
   maxScore,
   allPassed,
@@ -14810,6 +15336,7 @@ const reportData = {
   day41Scenarios: day41Results,
   day42Scenarios: day42Results,
   day43Scenarios: day43Results,
+  day44Scenarios: day44Results,
   liveEvaluations: liveEvaluations.length > 0 ? liveEvaluations : undefined,
 };
 

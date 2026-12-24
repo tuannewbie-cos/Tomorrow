@@ -31,6 +31,14 @@ import { McuSchematicCard } from './McuSchematicCard';
 import { AlgorithmLabCard, type AlgorithmLabModalSeed } from './AlgorithmLabCard';
 import { RepoContextCard } from './RepoContextCard';
 import { PaperEvidenceCard } from './PaperEvidenceCard';
+import { LabCheatsheetCard, type LabNotebookModalSeed } from './LabCheatsheetCard';
+import {
+  extractSaveableFormulaFromMessage,
+  inferLabDomainFromText,
+  LAB_DOMAIN_META,
+  type LabFormulaDraft,
+  type SrsRating,
+} from '../services/labFormulaNotebookService';
 import type { MorningBriefingPayload } from '../services/morningBriefingService';
 import type { ChartRange, MarketChartHudPayload } from '../services/technicalIndicatorService';
 import type { RedTeamMessageMeta } from '../services/redTeamStrategyService';
@@ -77,6 +85,9 @@ interface ChatBubbleProps {
   onSendRepoQuickPrompt?: (promptText: string) => void;
   onOpenRepoContextModal?: () => void;
   onExplainPaperDeeply?: (promptText: string) => void;
+  onSaveFormulaToLab?: (draft: LabFormulaDraft) => void;
+  onOpenLabNotebookModal?: (seed?: LabNotebookModalSeed) => void;
+  onRateLabFlashcard?: (entryId: string, rating: SrsRating) => void;
 }
 
 const QUANT_CALCULATOR_LABELS: Record<string, string> = {
@@ -121,6 +132,9 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
   onSendRepoQuickPrompt,
   onOpenRepoContextModal,
   onExplainPaperDeeply,
+  onSaveFormulaToLab,
+  onOpenLabNotebookModal,
+  onRateLabFlashcard,
 }) => {
   const { width } = useWindowDimensions();
   const isDesktop = propIsDesktop ?? width >= 768;
@@ -171,7 +185,8 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
   const hasRedTeamCard = Boolean(isAI && message.redTeamMeta);
   const hasRepoCard = Boolean(isAI && message.repoSummaryCard);
   const hasPaperCard = Boolean(isAI && message.paperRagMeta && message.paperRagMeta.papers.length > 0);
-  const isCodeOrTable = isAI && (hasCodeBlock || hasTable || hasBriefingCard || hasChartCard || hasBudgetCard || hasRedTeamCard || hasRepoCard || hasPaperCard);
+  const hasLabNotebookCard = Boolean(isAI && message.labNotebookMeta);
+  const isCodeOrTable = isAI && (hasCodeBlock || hasTable || hasBriefingCard || hasChartCard || hasBudgetCard || hasRedTeamCard || hasRepoCard || hasPaperCard || hasLabNotebookCard);
   const codeTableBubbleStyle = isCodeOrTable
     ? hasTable
       ? {
@@ -397,6 +412,28 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
                 ? (language, code) => onOpenAlgorithmLab({ tab: 'bigo', language, code })
                 : undefined
             }
+            onSaveFormulaLatex={
+              isAI && onSaveFormulaToLab
+                ? (latex) => {
+                    const domain = inferLabDomainFromText(`${latex} ${messageText}`);
+                    const extracted = extractSaveableFormulaFromMessage({
+                      text: messageText,
+                    });
+                    onSaveFormulaToLab({
+                      domain,
+                      title:
+                        extracted?.title && extracted.formula === latex
+                          ? extracted.title
+                          : `Công thức ${LAB_DOMAIN_META[domain].shortLabel}`,
+                      formula: latex,
+                      formulaKind: 'latex',
+                      note: extracted?.note,
+                      tags: [LAB_DOMAIN_META[domain].shortLabel.toLowerCase(), 'katex'],
+                      sourceLabel: 'Chat',
+                    });
+                  }
+                : undefined
+            }
           />
         ) : null}
 
@@ -451,6 +488,17 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
           theme={theme}
           compact={compact}
           isDesktop={isDesktop}
+          onSaveToLab={
+            onSaveFormulaToLab
+              ? () => {
+                  const draft = extractSaveableFormulaFromMessage({
+                    text: messageText,
+                    pyodideResult: message.pyodideResult,
+                  });
+                  if (draft) onSaveFormulaToLab(draft);
+                }
+              : undefined
+          }
         />
       ) : null}
 
@@ -483,6 +531,17 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
           compact={compact}
           isDesktop={isDesktop}
           onOpenMoleculeView={onOpenMoleculeView}
+          onSaveToLab={
+            onSaveFormulaToLab
+              ? () => {
+                  const draft = extractSaveableFormulaFromMessage({
+                    text: messageText,
+                    chemistryResult: message.chemistryResult,
+                  });
+                  if (draft) onSaveFormulaToLab(draft);
+                }
+              : undefined
+          }
         />
       ) : null}
 
@@ -535,6 +594,17 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
           theme={theme}
           compact={compact}
           isDesktop={isDesktop}
+          onSaveToLab={
+            onSaveFormulaToLab
+              ? () => {
+                  const draft = extractSaveableFormulaFromMessage({
+                    text: messageText,
+                    electronicsResult: message.electronicsResult,
+                  });
+                  if (draft) onSaveFormulaToLab(draft);
+                }
+              : undefined
+          }
         />
       ) : null}
 
@@ -557,6 +627,17 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
           isDesktop={isDesktop}
           onOpenInAlgoLab={onOpenAlgorithmLab}
           onRunInSandbox={onOpenCodeInLab}
+          onSaveToLab={
+            onSaveFormulaToLab
+              ? () => {
+                  const draft = extractSaveableFormulaFromMessage({
+                    text: messageText,
+                    algorithmLabMeta: message.algorithmLabMeta,
+                  });
+                  if (draft) onSaveFormulaToLab(draft);
+                }
+              : undefined
+          }
         />
       ) : null}
 
@@ -580,6 +661,29 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
           compact={compact}
           isDesktop={isDesktop}
           onExplainPaperDeeply={onExplainPaperDeeply}
+          onSaveToLab={
+            onSaveFormulaToLab
+              ? () => {
+                  const draft = extractSaveableFormulaFromMessage({
+                    text: messageText,
+                    paperRagMeta: message.paperRagMeta,
+                  });
+                  if (draft) onSaveFormulaToLab(draft);
+                }
+              : undefined
+          }
+        />
+      ) : null}
+
+      {/* Thẻ Sổ tay Công thức STEM & Ôn Flashcards Ngoại tuyến (Ngày 44 — 0-token) */}
+      {isAI && message.labNotebookMeta ? (
+        <LabCheatsheetCard
+          meta={message.labNotebookMeta}
+          theme={theme}
+          compact={compact}
+          isDesktop={isDesktop}
+          onOpenLabNotebookModal={onOpenLabNotebookModal}
+          onRateFlashcard={onRateLabFlashcard}
         />
       ) : null}
 
@@ -681,6 +785,7 @@ export const ChatBubble = React.memo(ChatBubbleBase, (prevProps, nextProps) => {
     prevProps.message.algorithmLabMeta === nextProps.message.algorithmLabMeta &&
     prevProps.message.repoSummaryCard === nextProps.message.repoSummaryCard &&
     prevProps.message.paperRagMeta === nextProps.message.paperRagMeta &&
+    prevProps.message.labNotebookMeta === nextProps.message.labNotebookMeta &&
     prevProps.forceExpandFactCheck === nextProps.forceExpandFactCheck &&
     prevProps.isRefreshingBriefing === nextProps.isRefreshingBriefing &&
     prevProps.isUpdatingChart === nextProps.isUpdatingChart &&

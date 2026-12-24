@@ -40,6 +40,7 @@ export interface PaperEvidenceCardProps {
   compact?: boolean;
   isDesktop?: boolean;
   onExplainPaperDeeply?: (promptText: string) => void;
+  onSaveToLab?: () => void;
 }
 
 const MONO_FONT = Platform.select({
@@ -99,6 +100,7 @@ export const PaperEvidenceCard: React.FC<PaperEvidenceCardProps> = ({
   compact = false,
   isDesktop = true,
   onExplainPaperDeeply,
+  onSaveToLab,
 }) => {
   const isDark = theme.mode === 'dark';
   const surfaceBg = isDark ? '#18181B' : '#F7F7F8';
@@ -117,6 +119,7 @@ export const PaperEvidenceCard: React.FC<PaperEvidenceCardProps> = ({
   const [loadingId, setLoadingId] = useState<Record<string, boolean>>({});
   const [citeStyleById, setCiteStyleById] = useState<Record<string, PaperCitationStyle>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [savedLab, setSavedLab] = useState(false);
 
   const papers: AcademicPaper[] = useMemo(() => {
     return (meta.papers || []).slice(0, 3).map((item) => {
@@ -236,11 +239,31 @@ export const PaperEvidenceCard: React.FC<PaperEvidenceCardProps> = ({
             ArXiv & Semantic Scholar ({papers.length})
           </Text>
         </View>
-        {meta.s2RateLimited ? (
-          <Text style={[styles.rateLimitNote, { color: textMuted }]} numberOfLines={1}>
-            Semantic Scholar tạm bận • Đang hiển thị nguồn trực tiếp từ ArXiv
-          </Text>
-        ) : null}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          {meta.s2RateLimited ? (
+            <Text style={[styles.rateLimitNote, { color: textMuted }]} numberOfLines={1}>
+              Semantic Scholar tạm bận • Đang hiển thị nguồn trực tiếp từ ArXiv
+            </Text>
+          ) : null}
+          {onSaveToLab ? (
+            <Pressable
+              onPress={() => {
+                onSaveToLab();
+                setSavedLab(true);
+                setTimeout(() => setSavedLab(false), 1500);
+              }}
+              style={({ pressed }) => [
+                styles.linkChip,
+                { borderColor: borderCol, backgroundColor: innerBg, opacity: pressed ? 0.75 : 1 },
+                Platform.OS === 'web' && ({ cursor: 'pointer' } as any),
+              ]}
+            >
+              <Text style={[styles.linkChipText, { color: savedLab ? textPrimary : textSecondary }]}>
+                {savedLab ? '✓ Đã lưu' : '+ Sổ tay Lab'}
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
       </View>
 
       {/* Paper Items */}

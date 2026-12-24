@@ -20,6 +20,7 @@ export interface ElectronicsCalcCardProps {
   compact?: boolean;
   isDesktop?: boolean;
   inModal?: boolean;
+  onSaveToLab?: () => void;
 }
 
 const MONO_FONT = Platform.select({
@@ -66,6 +67,7 @@ export const ElectronicsCalcCard: React.FC<ElectronicsCalcCardProps> = ({
   compact = false,
   isDesktop = true,
   inModal = false,
+  onSaveToLab,
 }) => {
   const isDark = theme.mode === 'dark';
   const surfaceBg = isDark ? '#18181B' : '#F7F7F8';
@@ -81,6 +83,7 @@ export const ElectronicsCalcCard: React.FC<ElectronicsCalcCardProps> = ({
   const resistorBodyFill = isDark ? '#27272A' : '#E4E4E7';
 
   const [copied, setCopied] = useState(false);
+  const [savedLab, setSavedLab] = useState(false);
 
   const handleCopySummary = useCallback(async () => {
     const lines = [
@@ -434,20 +437,41 @@ export const ElectronicsCalcCard: React.FC<ElectronicsCalcCardProps> = ({
             ELECTRONICS LAB • {TOOL_LABEL_MAP[result.kind] || result.kind}
           </Text>
         </View>
-        <Pressable
-          onPress={handleCopySummary}
-          style={({ pressed }) => [
-            styles.copyBtn,
-            { borderColor: subtleBorder, backgroundColor: innerBg },
-            pressed && { opacity: 0.72 },
-            Platform.OS === 'web' && ({ cursor: 'pointer' } as any),
-          ]}
-        >
-          {copied ? <Check size={11} color={textPrimary} /> : <Copy size={11} color={textSecondary} />}
-          <Text style={[styles.copyBtnText, { color: copied ? textPrimary : textSecondary }]}>
-            {copied ? 'Đã chép' : 'Sao chép'}
-          </Text>
-        </Pressable>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          {onSaveToLab && result.ok ? (
+            <Pressable
+              onPress={() => {
+                onSaveToLab();
+                setSavedLab(true);
+                setTimeout(() => setSavedLab(false), 1500);
+              }}
+              style={({ pressed }) => [
+                styles.copyBtn,
+                { borderColor: subtleBorder, backgroundColor: innerBg },
+                pressed && { opacity: 0.72 },
+                Platform.OS === 'web' && ({ cursor: 'pointer' } as any),
+              ]}
+            >
+              <Text style={[styles.copyBtnText, { color: savedLab ? textPrimary : textSecondary }]}>
+                {savedLab ? '✓ Đã lưu' : '+ Sổ tay Lab'}
+              </Text>
+            </Pressable>
+          ) : null}
+          <Pressable
+            onPress={handleCopySummary}
+            style={({ pressed }) => [
+              styles.copyBtn,
+              { borderColor: subtleBorder, backgroundColor: innerBg },
+              pressed && { opacity: 0.72 },
+              Platform.OS === 'web' && ({ cursor: 'pointer' } as any),
+            ]}
+          >
+            {copied ? <Check size={11} color={textPrimary} /> : <Copy size={11} color={textSecondary} />}
+            <Text style={[styles.copyBtnText, { color: copied ? textPrimary : textSecondary }]}>
+              {copied ? 'Đã chép' : 'Sao chép'}
+            </Text>
+          </Pressable>
+        </View>
       </View>
 
       <View style={styles.contentStack}>

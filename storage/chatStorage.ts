@@ -5,9 +5,10 @@ import type { MoleculeViewCompactMeta } from '../services/moleculeViewRouter';
 import type { BioRagCompactMeta } from '../services/biologyRouter';
 import type { CompactRepoSummaryCard } from '../services/repoContextService';
 import type { PaperRagCompactMeta } from '../services/paperRagRouter';
+import type { LabNotebookCompactMeta } from '../services/labNotebookRouter';
 import { migrateAndNormalizeVault, DEFAULT_STRUCTURED_VAULT } from '../services/memoryVaultService';
 
-export type { ChatMessage, RedTeamMessageMeta, MoleculeViewCompactMeta, BioRagCompactMeta, CompactRepoSummaryCard, PaperRagCompactMeta };
+export type { ChatMessage, RedTeamMessageMeta, MoleculeViewCompactMeta, BioRagCompactMeta, CompactRepoSummaryCard, PaperRagCompactMeta, LabNotebookCompactMeta };
 
 export const STORAGE_KEYS = {
   CHAT_SESSIONS: 'CHAT_SESSIONS_V2',
@@ -219,7 +220,7 @@ export function updateProfileWithVault(
     ...(normVault.budgetTracker ? { budgetTracker: normVault.budgetTracker } : {}),
     ...(normVault.knowledgeGraph ? { knowledgeGraph: normVault.knowledgeGraph } : {}),
     ...(normVault.privacySettings ? { privacySettings: normVault.privacySettings } : {}),
-    ...(normVault.knowledgeGraph ? { knowledgeGraph: normVault.knowledgeGraph } : {}),
+    ...(normVault.labFormulaVault ? { labFormulaVault: normVault.labFormulaVault } : {}),
     schemaVersion: 2,
     lastActiveDate: new Date().toISOString(),
   };
@@ -634,6 +635,9 @@ export async function loadUserMemoryProfile(): Promise<UserMemoryProfile> {
     parsed.moodHistory = normVault.moodHistory;
     if (normVault.budgetTracker) {
       parsed.budgetTracker = normVault.budgetTracker;
+    }
+    if (normVault.labFormulaVault) {
+      parsed.labFormulaVault = normVault.labFormulaVault;
     }
     parsed.schemaVersion = 2;
     const cleaned = cleanNightNotesFromMemory(parsed);

@@ -29,6 +29,8 @@ import {
   saveStructuredVault,
   loadKnowledgeGraph,
   saveKnowledgeGraph,
+  loadLabFormulaVault,
+  saveLabFormulaVault,
   recordKnowledgeGraphFromInteraction,
   DEFAULT_STRUCTURED_VAULT,
 } from './memoryVaultService';
@@ -150,6 +152,13 @@ import {
   type PaperRagCompactMeta,
   type PaperRagRouteResult,
 } from './paperRagRouter';
+import {
+  analyzeLabNotebookIntent,
+  buildLabFlashcardAiContextTag,
+  executeZeroTokenLabNotebookRoute,
+  type LabNotebookCompactMeta,
+  type LabNotebookRouteMatch,
+} from './labNotebookRouter';
 import {
   runLocalQuantPipeline,
   detectAndParseQuantQuery,
@@ -1017,6 +1026,7 @@ export interface AIResponsePayload {
   algorithmLabMeta?: AlgorithmLabCompactMeta;
   repoSummaryCard?: CompactRepoSummaryCard;
   paperRagMeta?: PaperRagCompactMeta;
+  labNotebookMeta?: LabNotebookCompactMeta;
   // Các trường tương thích ngược nếu module cũ có tham chiếu
   reply?: string;
   emotion?: EmotionData;
@@ -4455,10 +4465,40 @@ async function doSendMessageToTomorrow(
     }
 
     const isExplicitPaperCmd = isExplicitPaperCommand(userText);
+    const isExplicitLabNotebookCmd = /^\/(?:cheatsheet|formula|saveformula|flashcards?|quizme)\b/i.test(
+      (userText || '').trim()
+    );
+    if (isExplicitLabNotebookCmd) {
+      const directLabMatch = analyzeLabNotebookIntent(userText, {
+        personaMode: 'JARVIS_LAB',
+      });
+      if (directLabMatch && directLabMatch.isZeroToken) {
+        const currentLabVault = initialVault.labFormulaVault || (await loadLabFormulaVault());
+        const zeroRes = executeZeroTokenLabNotebookRoute(
+          directLabMatch,
+          currentLabVault,
+          effectiveSessionId,
+          customNow ? customNow.getTime() : Date.now()
+        );
+        if (zeroRes.updatedVault) {
+          await saveLabFormulaVault(zeroRes.updatedVault);
+        }
+        return {
+          replies: [zeroRes.replyText],
+          reply: zeroRes.replyText,
+          session_title: zeroRes.sessionTitle,
+          should_update_title: recentChats.length === 0,
+          conversation_state: 'expert_guidance',
+          memory_note: '',
+          jarvis_intent: 'system_command',
+          labNotebookMeta: zeroRes.meta,
+        };
+      }
+    }
     const hasDirectAcademicPaperTarget = !isRepoContextTurn && !attachedPdf && isAcademicPaperUrlOrId(userText);
 
     const deepRoute =
-      isRepoContextTurn || isExplicitPaperCmd || hasDirectAcademicPaperTarget
+      isRepoContextTurn || isExplicitPaperCmd || isExplicitLabNotebookCmd || hasDirectAcademicPaperTarget
         ? {
             route: 'NONE' as const,
             explicitUrls: [] as string[],
@@ -5678,6 +5718,92 @@ async function doSendMessageToTomorrow(
       }
     }
 
+    // 0E-LAB-NOTEBOOK. SỔ TAY CÔNG THỨC STEM & FLASHCARDS NGOẠI TUYẾN 0-TOKEN (Ngày 44 — v4.40)
+    let labNotebookRouteMatch: LabNotebookRouteMatch | null = null;
+    let labFlashcardAiContextTag = '';
+    let hasLabFlashcardAiContext = false;
+    if (
+      !hasPhysicsContext &&
+      !hasPhysicsPlotContext &&
+      !hasChemistryContext &&
+      !hasMoleculeViewContext &&
+      !hasBioRagContext &&
+      !hasElectronicsContext &&
+      !hasMcuContext &&
+      !hasLiveSandboxContext &&
+      !hasAlgoLabContext &&
+      !hasPaperRagContext &&
+      !isExplicitPaperCmd &&
+      !hasDirectAcademicPaperTarget &&
+      !hasQuantContext &&
+      !hasFinancialAnalysis &&
+      !hasBudgetContext &&
+      !hasChartContext &&
+      !hasBriefingContext &&
+      !isDeepReaderTurn &&
+      !isRepoContextTurn &&
+      !likelyRedTeamTurn &&
+      !attachedPdf &&
+      !imageBase64
+    ) {
+      labNotebookRouteMatch = analyzeLabNotebookIntent(userText, {
+        personaMode: isExplicitLabNotebookCmd
+          ? 'JARVIS_LAB'
+          : earlyLocalCheck?.dualPersona?.persona,
+        psychState: earlyLocalCheck?.psych?.psychState,
+        intentMode: earlyLocalCheck?.intentMode,
+        hasQuantMatch: hasQuantContext,
+        hasFinancialMatch: hasFinancialAnalysis,
+        hasBudgetMatch: hasBudgetContext,
+        hasRedTeamMatch: likelyRedTeamTurn,
+        hasPhysicsMatch: hasPhysicsContext,
+        hasPlotMatch: hasPhysicsPlotContext,
+        hasChemistryCalcMatch: hasChemistryContext,
+        hasMoleculeViewMatch: hasMoleculeViewContext,
+        hasBiologyMatch: hasBioRagContext,
+        hasElectronicsMatch: hasElectronicsContext,
+        hasMcuMatch: hasMcuContext,
+        hasLiveCodeMatch: hasLiveSandboxContext,
+        hasAlgoLabMatch: hasAlgoLabContext,
+        hasRepoMatch: isRepoContextTurn,
+        hasPaperMatch: hasPaperRagContext,
+      });
+
+      if (labNotebookRouteMatch && labNotebookRouteMatch.isZeroToken) {
+        const currentLabVault = initialVault.labFormulaVault || (await loadLabFormulaVault());
+        const zeroRes = executeZeroTokenLabNotebookRoute(
+          labNotebookRouteMatch,
+          currentLabVault,
+          effectiveSessionId,
+          customNow ? customNow.getTime() : Date.now()
+        );
+        if (zeroRes.updatedVault) {
+          await saveLabFormulaVault(zeroRes.updatedVault);
+        }
+        return {
+          replies: [zeroRes.replyText],
+          reply: zeroRes.replyText,
+          session_title: zeroRes.sessionTitle,
+          should_update_title: recentChats.length === 0,
+          conversation_state: 'expert_guidance',
+          memory_note: '',
+          jarvis_intent: 'system_command',
+          labNotebookMeta: zeroRes.meta,
+        };
+      }
+
+      if (labNotebookRouteMatch && labNotebookRouteMatch.mode === 'generate_ai') {
+        const lastAiTurn = [...recentChats]
+          .reverse()
+          .find((m) => m.role === 'model' || m.sender === 'ai');
+        labFlashcardAiContextTag = buildLabFlashcardAiContextTag(
+          labNotebookRouteMatch,
+          lastAiTurn?.text?.slice(0, 260)
+        );
+        hasLabFlashcardAiContext = Boolean(labFlashcardAiContextTag);
+      }
+    }
+
     // 0E-STEM. CẦU NỐI PHÒNG LAB STEM PYODIDE WASM (Ngày 31 — v4.27, nạp lười 0 MB RAM khi chưa dùng)
     let stemComputeOutput: StemComputeRunOutput | null = null;
     let hasPyodideContext = false;
@@ -6581,12 +6707,16 @@ async function doSendMessageToTomorrow(
       hasPaperRagContext && paperContextTag
         ? `${paperContextTag}\n[PAPER_RAG_RULE: Trả lời trọn vẹn trong ĐÚNG 1 bong bóng sạch sẽ (mảng "replies" có đúng 1 phần tử). Thẻ bài báo khoa học ArXiv/Semantic Scholar (kèm Abstract, BibTeX/APA/IEEE & link PDF) đã gắn ngay bên dưới; chỉ trích dẫn đúng arXiv ID, DOI, tác giả, năm, số trích dẫn và nội dung thật có trong [ACADEMIC_PAPER_RAG_CONTEXT].]\n\n`
         : '';
+    const labFlashcardPrefix =
+      hasLabFlashcardAiContext && labFlashcardAiContextTag
+        ? `${labFlashcardAiContextTag}\n[LAB_FLASHCARD_RULE: Trả lời trọn vẹn trong ĐÚNG 1 bong bóng sạch sẽ (mảng "replies" có đúng 1 phần tử). Dùng công thức bọc chuẩn $$...$$ hoặc \\ce{...} để người dùng bấm "Lưu Lab" 1 chạm ngay trên từng công thức.]\n\n`
+        : '';
     const pyodidePrefix =
       hasPyodideContext && stemComputeOutput?.contextTag
         ? `${stemComputeOutput.contextTag}\n[PYODIDE_RULE: Trả lời trọn vẹn trong ĐÚNG 1 bong bóng sạch sẽ (mảng "replies" có đúng 1 phần tử). Trình bày lời giải từng bước mạch lạc khớp 100% với kết quả đã kiểm chứng trong [PYODIDE_STEM_RESULT].]\n\n`
         : '';
 
-    let finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${redTeamPrefix}${physicsPrefix}${physicsPlotPrefix}${chemistryPrefix}${moleculePrefix}${bioRagPrefix}${electronicsPrefix}${mcuPrefix}${liveSandboxPrefix}${algoLabPrefix}${paperRagPrefix}${pyodidePrefix}${briefingPrefix}${quantPrefix}${financialPrefix}${chartPrefix}${budgetPrefix}${sciencePrefix}${quotePrefix}${safeUserText}\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
+    let finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${redTeamPrefix}${physicsPrefix}${physicsPlotPrefix}${chemistryPrefix}${moleculePrefix}${bioRagPrefix}${electronicsPrefix}${mcuPrefix}${liveSandboxPrefix}${algoLabPrefix}${paperRagPrefix}${labFlashcardPrefix}${pyodidePrefix}${briefingPrefix}${quantPrefix}${financialPrefix}${chartPrefix}${budgetPrefix}${sciencePrefix}${quotePrefix}${safeUserText}\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
     if (isRepoContextTurn && repoPromptBlock) {
       const extraWebBlock =
         webSearchContext.searched && webSearchContext.formattedContext
@@ -6812,6 +6942,9 @@ async function doSendMessageToTomorrow(
             : []),
           ...(paperRagPrefix
             ? [{ priority: 'PRIMARY_EVIDENCE' as const, content: paperRagPrefix }]
+            : []),
+          ...(labFlashcardPrefix
+            ? [{ priority: 'PRIMARY_EVIDENCE' as const, content: labFlashcardPrefix }]
             : []),
           ...(pyodidePrefix ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: pyodidePrefix }] : []),
           ...(quantPrefix ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: quantPrefix }] : []),

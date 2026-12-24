@@ -15,6 +15,7 @@ export interface PyodideResultCardProps {
   theme?: ThemeColors;
   compact?: boolean;
   isDesktop?: boolean;
+  onSaveToLab?: () => void;
 }
 
 const MONO_FONT = Platform.select({
@@ -28,9 +29,11 @@ export const PyodideResultCard: React.FC<PyodideResultCardProps> = ({
   theme = DARK_THEME,
   compact = false,
   isDesktop = true,
+  onSaveToLab,
 }) => {
   const [expanded, setExpanded] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [savedLab, setSavedLab] = useState(false);
 
   const isDark = theme.mode === 'dark';
   const surfaceBg = isDark ? '#18181B' : '#F7F7F8';
@@ -104,25 +107,48 @@ export const PyodideResultCard: React.FC<PyodideResultCardProps> = ({
           </View>
         </View>
 
-        <Pressable
-          onPress={handleCopy}
-          hitSlop={6}
-          style={({ pressed }) => [
-            styles.copyBtn,
-            { backgroundColor: pillBg },
-            pressed && { opacity: 0.72 },
-            Platform.OS === 'web' && ({ cursor: 'pointer' } as any),
-          ]}
-        >
-          {copied ? (
-            <Check size={11} color={textPrimary} />
-          ) : (
-            <Copy size={11} color={textSecondary} />
-          )}
-          <Text style={[styles.copyBtnText, { color: copied ? textPrimary : textSecondary }]}>
-            {copied ? 'Đã chép' : 'Sao chép'}
-          </Text>
-        </Pressable>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          {onSaveToLab && result.ok ? (
+            <Pressable
+              onPress={() => {
+                onSaveToLab();
+                setSavedLab(true);
+                setTimeout(() => setSavedLab(false), 1500);
+              }}
+              hitSlop={6}
+              style={({ pressed }) => [
+                styles.copyBtn,
+                { backgroundColor: pillBg },
+                pressed && { opacity: 0.72 },
+                Platform.OS === 'web' && ({ cursor: 'pointer' } as any),
+              ]}
+            >
+              <Text style={[styles.copyBtnText, { color: savedLab ? textPrimary : textSecondary }]}>
+                {savedLab ? '✓ Đã lưu' : '+ Sổ tay Lab'}
+              </Text>
+            </Pressable>
+          ) : null}
+
+          <Pressable
+            onPress={handleCopy}
+            hitSlop={6}
+            style={({ pressed }) => [
+              styles.copyBtn,
+              { backgroundColor: pillBg },
+              pressed && { opacity: 0.72 },
+              Platform.OS === 'web' && ({ cursor: 'pointer' } as any),
+            ]}
+          >
+            {copied ? (
+              <Check size={11} color={textPrimary} />
+            ) : (
+              <Copy size={11} color={textSecondary} />
+            )}
+            <Text style={[styles.copyBtnText, { color: copied ? textPrimary : textSecondary }]}>
+              {copied ? 'Đã chép' : 'Sao chép'}
+            </Text>
+          </Pressable>
+        </View>
       </View>
 
       {/* Main Result Block or Monochrome Warning Alert */}

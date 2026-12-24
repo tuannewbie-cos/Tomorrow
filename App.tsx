@@ -93,6 +93,18 @@ import type { AlgorithmLabModalSeed } from './components/AlgorithmLabCard';
 import { analyzeAlgorithmLabIntent } from './services/algorithmLabRouter';
 import { RepoContextModal } from './components/RepoContextModal';
 import { PaperExplorerModal } from './components/PaperExplorerModal';
+import { LabFormulaNotebookModal } from './components/LabFormulaNotebookModal';
+import type { LabNotebookModalSeed } from './components/LabCheatsheetCard';
+import {
+  applyFlashcardReviewToVault,
+  createEmptyLabFormulaVault,
+  normalizeLabFormulaVault,
+  upsertLabFormulaEntry,
+  type LabFormulaDraft,
+  type LabFormulaVaultState,
+  type SrsRating,
+} from './services/labFormulaNotebookService';
+import { loadLabFormulaVault, saveLabFormulaVault } from './services/memoryVaultService';
 import {
   extractGitHubRepoUrls,
   ingestLocalCodeFiles,
@@ -251,6 +263,9 @@ interface ChatPaneViewProps {
   onFixCodeWithJarvis?: (paneId: string, debugPrompt: string) => void;
   onOpenAlgorithmLab?: (seed: AlgorithmLabModalSeed) => void;
   onOpenRepoContextModal?: () => void;
+  onSaveFormulaToLab?: (draft: LabFormulaDraft) => void;
+  onOpenLabNotebookModal?: (seed?: LabNotebookModalSeed) => void;
+  onRateLabFlashcard?: (entryId: string, rating: SrsRating) => void;
   onScroll: (e: any) => void;
   onScrollDownPress: () => void;
   setFlatListRef: (r: FlatList<ChatMessage> | null) => void;
@@ -301,6 +316,9 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
   onFixCodeWithJarvis,
   onOpenAlgorithmLab,
   onOpenRepoContextModal,
+  onSaveFormulaToLab,
+  onOpenLabNotebookModal,
+  onRateLabFlashcard,
   statusText,
   isDropdownOpen,
   showScrollDown,
@@ -904,6 +922,9 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
                   onExplainPaperDeeply={(promptText) =>
                     handleSendMessageInPane(pane.id, promptText, undefined, undefined, false)
                   }
+                  onSaveFormulaToLab={onSaveFormulaToLab}
+                  onOpenLabNotebookModal={onOpenLabNotebookModal}
+                  onRateLabFlashcard={onRateLabFlashcard}
                 />
               )}
               style={styles.flatListStyle}
@@ -1049,6 +1070,13 @@ export default function App() {
   const [algorithmLabSeed, setAlgorithmLabSeed] = useState<AlgorithmLabModalSeed | null>(null);
   const [isRepoContextModalOpen, setIsRepoContextModalOpen] = useState<boolean>(false);
   const [isPaperExplorerOpen, setIsPaperExplorerOpen] = useState<boolean>(false);
+  const [isLabNotebookOpen, setIsLabNotebookOpen] = useState<boolean>(false);
+  const [labNotebookSeed, setLabNotebookSeed] = useState<LabNotebookModalSeed | null>(null);
+  const [labFormulaVault, setLabFormulaVault] = useState<LabFormulaVaultState>(() =>
+    createEmptyLabFormulaVault()
+  );
+  const labFormulaVaultRef = useRef<LabFormulaVaultState>(labFormulaVault);
+  labFormulaVaultRef.current = labFormulaVault;
   const [periodicModalTab, setPeriodicModalTab] = useState<PeriodicModalTab>('ptable');
   const [periodicModalSeed, setPeriodicModalSeed] = useState<
     MoleculeViewCompactMeta['moleculeSeed'] | undefined
@@ -1423,6 +1451,11 @@ export default function App() {
         if (savedMemory) {
           const cleaned = cleanNightNotesFromMemory(savedMemory);
           setUserMemory(cleaned);
+          const hydratedLabVault = normalizeLabFormulaVault(
+            cleaned.labFormulaVault || (cleaned.vault as StructuredMemoryVault | undefined)?.labFormulaVault
+          );
+          labFormulaVaultRef.current = hydratedLabVault;
+          setLabFormulaVault(hydratedLabVault);
         }
         if (savedTheme === 'light' || savedTheme === 'dark') {
           setThemeMode(savedTheme);
@@ -2584,6 +2617,7 @@ export default function App() {
           algorithmLabMeta: index === 0 ? aiResponse.algorithmLabMeta : undefined,
           repoSummaryCard: index === 0 ? aiResponse.repoSummaryCard : undefined,
           paperRagMeta: index === 0 ? aiResponse.paperRagMeta : undefined,
+          labNotebookMeta: index === 0 ? aiResponse.labNotebookMeta : undefined,
           factVerification: isLastReply ? aiResponse.factVerification : undefined,
           piiShield: isLastReply ? aiResponse.piiShield : undefined,
         };
@@ -2625,6 +2659,13 @@ export default function App() {
             return copy;
           });
         }
+      }
+
+      if (aiResponse.labNotebookMeta?.mode === 'save') {
+        void loadLabFormulaVault().then((freshLabVault) => {
+          labFormulaVaultRef.current = freshLabVault;
+          setLabFormulaVault(freshLabVault);
+        });
       }
 
       if (aiResponse.memoryUpdate || aiResponse.memory_note) {
@@ -3161,6 +3202,9 @@ export default function App() {
     activePaneIdRef.current = 'pane-1';
     setUserMemory(DEFAULT_USER_MEMORY);
     userMemoryRef.current = DEFAULT_USER_MEMORY;
+    const emptyLabVault = createEmptyLabFormulaVault();
+    labFormulaVaultRef.current = emptyLabVault;
+    setLabFormulaVault(emptyLabVault);
   };
 
   // 6.5. ĐỒNG BỘ STATE NGAY SAU KHI KHÔI PHỤC TỪ JSON BACKUP (NGÀY 15)
@@ -3173,6 +3217,12 @@ export default function App() {
 
     setUserMemory(restored.memoryProfile);
     userMemoryRef.current = restored.memoryProfile;
+
+    const restoredLabVault = normalizeLabFormulaVault(
+      restored.memoryVault?.labFormulaVault || restored.memoryProfile?.labFormulaVault
+    );
+    labFormulaVaultRef.current = restoredLabVault;
+    setLabFormulaVault(restoredLabVault);
 
     setThemeMode(restored.themeMode);
     themeModeRef.current = restored.themeMode;
@@ -3562,7 +3612,7 @@ export default function App() {
               <Text style={[styles.headerTitle, { color: themeMode === 'dark' ? '#FFFFFF' : '#09090B' }]}>Tomorrow</Text>
               <View style={[styles.liveBadge, { backgroundColor: theme.liveBadgeBg }]}>
                 <Dot size={18} color={theme.liveBadgeText} />
-                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.39</Text>
+                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.40</Text>
               </View>
             </View>
           </View>
@@ -3828,6 +3878,30 @@ export default function App() {
                       setIsAlgorithmLabOpen(true);
                     }}
                     onOpenRepoContextModal={() => setIsRepoContextModalOpen(true)}
+                    onSaveFormulaToLab={(draft) => {
+                      const activeSessId = pane.sessionId || undefined;
+                      const { vault: nextVault } = upsertLabFormulaEntry(
+                        labFormulaVaultRef.current,
+                        { ...draft, ...(activeSessId ? { sourceSessionId: activeSessId } : {}) }
+                      );
+                      labFormulaVaultRef.current = nextVault;
+                      setLabFormulaVault(nextVault);
+                      void saveLabFormulaVault(nextVault);
+                    }}
+                    onOpenLabNotebookModal={(seed) => {
+                      setLabNotebookSeed(seed || null);
+                      setIsLabNotebookOpen(true);
+                    }}
+                    onRateLabFlashcard={(entryId, rating) => {
+                      const { vault: nextVault } = applyFlashcardReviewToVault(
+                        labFormulaVaultRef.current,
+                        entryId,
+                        rating
+                      );
+                      labFormulaVaultRef.current = nextVault;
+                      setLabFormulaVault(nextVault);
+                      void saveLabFormulaVault(nextVault);
+                    }}
                     statusText={statusText}
                     isDropdownOpen={openDropdownPaneId === pane.id}
                     showScrollDown={!!scrollDownByPane[pane.id]}
@@ -3943,6 +4017,10 @@ export default function App() {
           }}
           onOpenRepoContext={() => setIsRepoContextModalOpen(true)}
           onOpenPaperExplorer={() => setIsPaperExplorerOpen(true)}
+          onOpenLabFormulaNotebook={() => {
+            setLabNotebookSeed(null);
+            setIsLabNotebookOpen(true);
+          }}
           onTriggerFactCheck={() => {
             setIsCommandPaletteOpen(false);
             const targetId = activePaneIdRef.current || panesRef.current[0]?.id || 'pane-1';
@@ -4383,6 +4461,30 @@ export default function App() {
           }}
         />
 
+        {/* Modal Sổ tay Công thức STEM & Ôn Flashcards SM-2 (Ngày 44 — Ngoại tuyến 0-token) */}
+        <LabFormulaNotebookModal
+          visible={isLabNotebookOpen}
+          onClose={() => setIsLabNotebookOpen(false)}
+          vault={labFormulaVault}
+          onUpdateVault={(nextVault) => {
+            const norm = normalizeLabFormulaVault(nextVault);
+            labFormulaVaultRef.current = norm;
+            setLabFormulaVault(norm);
+            void saveLabFormulaVault(norm);
+          }}
+          onInsertFormulaToChat={(promptText) => {
+            handleSendMessageInPane(
+              activePaneIdRef.current,
+              promptText,
+              undefined,
+              undefined,
+              false
+            );
+          }}
+          initialSeed={labNotebookSeed}
+          theme={theme}
+        />
+
         {/* Modal Quản lý Hồ sơ Tri thức Đa chiều (Memory Vault) */}
         <MemoryVaultModal
           visible={isMemoryVaultOpen}
@@ -4403,11 +4505,17 @@ export default function App() {
               updatedVault.privacySettings ??
               (userMemory.vault as StructuredMemoryVault | undefined)?.privacySettings ??
               userMemory.privacySettings;
+            const preservedLabVault =
+              updatedVault.labFormulaVault ??
+              (userMemory.vault as StructuredMemoryVault | undefined)?.labFormulaVault ??
+              userMemory.labFormulaVault ??
+              labFormulaVaultRef.current;
             const mergedVault: StructuredMemoryVault = {
               ...updatedVault,
               ...(preservedBudget ? { budgetTracker: preservedBudget } : {}),
               ...(preservedGraph ? { knowledgeGraph: preservedGraph } : {}),
               ...(preservedPrivacy ? { privacySettings: preservedPrivacy } : {}),
+              ...(preservedLabVault ? { labFormulaVault: preservedLabVault } : {}),
             };
             const newProfile: UserMemoryProfile = {
               ...userMemory,
@@ -4420,6 +4528,7 @@ export default function App() {
               financeGoals: mergedVault.financeGoals,
               moodHistory: mergedVault.moodHistory,
               ...(preservedBudget ? { budgetTracker: preservedBudget } : {}),
+              ...(preservedLabVault ? { labFormulaVault: preservedLabVault } : {}),
               lastActiveDate: new Date().toISOString(),
             };
             setUserMemory(newProfile);

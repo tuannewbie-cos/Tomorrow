@@ -34,6 +34,7 @@ export interface ChemistryResultCardProps {
     smiles?: string;
     preferredMode?: '2d' | '3d';
   }) => void;
+  onSaveToLab?: () => void;
 }
 
 const MONO_FONT = Platform.select({
@@ -48,10 +49,12 @@ export const ChemistryResultCard: React.FC<ChemistryResultCardProps> = ({
   compact = false,
   isDesktop = true,
   onOpenMoleculeView,
+  onSaveToLab,
 }) => {
   const [stepsExpanded, setStepsExpanded] = useState(false);
   const [copiedCe, setCopiedCe] = useState(false);
   const [copiedSmiles, setCopiedSmiles] = useState(false);
+  const [savedLab, setSavedLab] = useState(false);
 
   const isDark = theme.mode === 'dark';
   const surfaceBg = isDark ? '#18181B' : '#F7F7F8';
@@ -132,6 +135,26 @@ export const ChemistryResultCard: React.FC<ChemistryResultCardProps> = ({
         </View>
 
         <View style={styles.headerActions}>
+          {onSaveToLab ? (
+            <Pressable
+              onPress={() => {
+                onSaveToLab();
+                setSavedLab(true);
+                setTimeout(() => setSavedLab(false), 1500);
+              }}
+              style={({ pressed }) => [
+                styles.miniBtn,
+                { backgroundColor: pillBg, borderColor: subtleBorder },
+                pressed && { opacity: 0.72 },
+                Platform.OS === 'web' && ({ cursor: 'pointer' } as any),
+              ]}
+            >
+              <Text style={[styles.miniBtnText, { color: savedLab ? textPrimary : textSecondary }]}>
+                {savedLab ? '✓ Đã lưu' : '+ Sổ tay Lab'}
+              </Text>
+            </Pressable>
+          ) : null}
+
           {result.latexCe ? (
             <Pressable
               onPress={handleCopyCe}
