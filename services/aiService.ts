@@ -328,9 +328,13 @@ function inferPhase2BlockPriority(content: string): Phase2ContextPriority {
     upper.includes('[STUDENT_BUDGET_CONTEXT') ||
     upper.includes('[RED_TEAM_STRATEGY_CONTEXT') ||
     upper.includes('[PYODIDE_STEM_RESULT') ||
+    upper.includes('[PHYSICS_SOLVER_RESULT') ||
+    upper.includes('[PHYSICS_PLOT_SPEC') ||
     upper.includes('[CHEM_LAB_RESULT') ||
+    upper.includes('[CHEMISTRY_LAB_RESULT') ||
     upper.includes('[MOLECULE_PTABLE_CONTEXT') ||
-    upper.includes('[BIOLOGY_RAG_CONTEXT') ||
+    upper.includes('[ELECTRONICS_CIRCUIT_RESULT') ||
+    upper.includes('[MCU_SCHEMATIC_RESULT') ||
     upper.includes('[ALGORITHM_LAB_RESULT') ||
     upper.includes('[LIVE_SANDBOX_RESULT')
   ) {
@@ -338,6 +342,7 @@ function inferPhase2BlockPriority(content: string): Phase2ContextPriority {
   }
   if (
     upper.includes('[FACT_VERIFICATION') ||
+    upper.includes('[FACT_GUARD') ||
     upper.includes('[VERIFY_RULE') ||
     upper.includes('VERIFICATION_DIRECTIVE')
   ) {
@@ -345,6 +350,7 @@ function inferPhase2BlockPriority(content: string): Phase2ContextPriority {
   }
   if (
     upper.includes('[MEMORY_SLICE') ||
+    upper.includes('[MEMORY_VAULT') ||
     upper.includes('[KNOWLEDGE_GRAPH_SLICE') ||
     upper.includes('[KNOWLEDGE_GRAPH_FOCUS') ||
     upper.includes('[SEMANTIC_RECALL') ||
@@ -464,6 +470,222 @@ export function composeBoundedPhase2Context(
 
   const combined = selected.join('\n\n');
   return combined.length <= budget ? combined : combined.slice(0, budget);
+}
+
+/**
+ * Day 45 Alias: Generalized Compound Context Budget Cap across Phase 2 + Phase 3 (<= 4800 chars).
+ */
+export const composeBoundedSystemContext = composeBoundedPhase2Context;
+
+export type CrossPhasePrimaryRoute =
+  | 'FAST_COMPANION_PSYCH'
+  | 'LAB_NOTEBOOK'
+  | 'PAPER_RAG'
+  | 'GITHUB_REPO'
+  | 'ALGORITHM_LAB'
+  | 'LIVE_CODE_SANDBOX'
+  | 'MCU_PINOUT'
+  | 'ELECTRONICS_CALC'
+  | 'BIOLOGY_LAB'
+  | 'MOLECULE_PTABLE'
+  | 'CHEMISTRY_LAB'
+  | 'PHYSICS_PLOT'
+  | 'PHYSICS_SOLVER'
+  | 'PYODIDE_STEM'
+  | 'DEEP_URL_READER'
+  | 'KNOWLEDGE_GRAPH_CMD'
+  | 'STUDENT_BUDGET'
+  | 'MORNING_BRIEFING'
+  | 'INTERACTIVE_CHART'
+  | 'QUANT_CALCULATOR'
+  | 'FINANCIAL_ANALYZER'
+  | 'RED_TEAM_STRATEGY'
+  | 'CONCEPT_OR_GENERAL';
+
+export interface CrossPhaseRouteResolution {
+  route: CrossPhasePrimaryRoute;
+  tier: 'TIER_0_PSYCH' | 'TIER_1_SLASH' | 'TIER_2_URL' | 'TIER_3_NATURAL';
+  phase: 'PHASE_1' | 'PHASE_2' | 'PHASE_3';
+  intentMode: ReflexDirective['intentMode'];
+  psychState: PsychState;
+  bypassedFinanceAndStem: boolean;
+}
+
+/**
+ * Day 45 Zero-Collision Cross-Phase Routing Matrix (Phase 1 -> Phase 2 -> Phase 3, < 2ms, 0-token):
+ * Tier 0: Psychological protection & fast companion reflex (STOP_SIGNAL / PING / MASKED_SADNESS / Casual).
+ * Tier 1: Explicit slash commands (exact prefix match, 0 ambiguity).
+ * Tier 2: Specialized URLs (GitHub Repo -> ArXiv/S2 Paper -> Deep URL Reader).
+ * Tier 3: Natural language strictly separating Finance (Phase 2) vs 6 STEM Domains (Phase 3).
+ */
+export function resolveCrossPhasePrimaryRoute(userText: string): CrossPhaseRouteResolution {
+  const cleanText = (userText || '').trim();
+  const directive = buildLocalReflexDirective(cleanText, [], false);
+  const psychState = directive.psych?.psychState || 'NEUTRAL_CASUAL';
+  const hasExplicitSlash = /^\/[a-z0-9_-]+/i.test(cleanText);
+
+  // TIER 0: Psychological protection & fast companion reflex (bypass 100% Finance & 6 STEM domains)
+  if (
+    !hasExplicitSlash &&
+    (directive.intentMode === 'STOP_SIGNAL' ||
+      directive.intentMode === 'PING' ||
+      psychState === 'MASKED_SADNESS' ||
+      isCasualEmotionalChitChat(cleanText))
+  ) {
+    return {
+      route: 'FAST_COMPANION_PSYCH',
+      tier: 'TIER_0_PSYCH',
+      phase: 'PHASE_1',
+      intentMode: directive.intentMode,
+      psychState,
+      bypassedFinanceAndStem: true,
+    };
+  }
+
+  // TIER 1: Explicit Slash Commands (exact prefix priority)
+  if (hasExplicitSlash) {
+    if (/^\/(?:cheatsheet|formula|saveformula|flashcards?|quizme)(?:\s|$)/i.test(cleanText)) {
+      return { route: 'LAB_NOTEBOOK', tier: 'TIER_1_SLASH', phase: 'PHASE_3', intentMode: 'EXPERT_JARVIS', psychState, bypassedFinanceAndStem: false };
+    }
+    if (/^\/(?:paper|arxiv|s2|scholar|cite)(?:\s|$)/i.test(cleanText)) {
+      return { route: 'PAPER_RAG', tier: 'TIER_1_SLASH', phase: 'PHASE_3', intentMode: 'EXPERT_JARVIS', psychState, bypassedFinanceAndStem: false };
+    }
+    if (/^\/repo(?:\s|$)/i.test(cleanText)) {
+      return { route: 'GITHUB_REPO', tier: 'TIER_1_SLASH', phase: 'PHASE_3', intentMode: 'EXPERT_JARVIS', psychState, bypassedFinanceAndStem: false };
+    }
+    if (/^\/(?:algo|bigo|trace|flow|ds)(?:\s|$)/i.test(cleanText)) {
+      return { route: 'ALGORITHM_LAB', tier: 'TIER_1_SLASH', phase: 'PHASE_3', intentMode: 'EXPERT_JARVIS', psychState, bypassedFinanceAndStem: false };
+    }
+    if (/^\/(?:run|js|sandbox)(?:\s|$)/i.test(cleanText)) {
+      return { route: 'LIVE_CODE_SANDBOX', tier: 'TIER_1_SLASH', phase: 'PHASE_3', intentMode: 'EXPERT_JARVIS', psychState, bypassedFinanceAndStem: false };
+    }
+    if (/^\/(?:pinout|mcu|wire|wiring|noiday|schematic|block)(?:\s|$)/i.test(cleanText)) {
+      return { route: 'MCU_PINOUT', tier: 'TIER_1_SLASH', phase: 'PHASE_3', intentMode: 'EXPERT_JARVIS', psychState, bypassedFinanceAndStem: false };
+    }
+    if (/^\/(?:ohm|resistor|filter|divider|phanap|rc|rlc|led|vachmau|cap|tu|circuit|electronics)(?:\s|$)/i.test(cleanText)) {
+      return { route: 'ELECTRONICS_CALC', tier: 'TIER_1_SLASH', phase: 'PHASE_3', intentMode: 'EXPERT_JARVIS', psychState, bypassedFinanceAndStem: false };
+    }
+    if (/^\/(?:pubmed|ncbi|gene|bio|dna|rna)(?:\s|$)/i.test(cleanText)) {
+      return { route: 'BIOLOGY_LAB', tier: 'TIER_1_SLASH', phase: 'PHASE_3', intentMode: 'EXPERT_JARVIS', psychState, bypassedFinanceAndStem: false };
+    }
+    if (/^\/(?:ptable|mol|molecule|element|smiles)(?:\s|$)/i.test(cleanText)) {
+      return { route: 'MOLECULE_PTABLE', tier: 'TIER_1_SLASH', phase: 'PHASE_3', intentMode: 'EXPERT_JARVIS', psychState, bypassedFinanceAndStem: false };
+    }
+    if (/^\/(?:chem|balance|canbang|pubchem)(?:\s|$)/i.test(cleanText)) {
+      return { route: 'CHEMISTRY_LAB', tier: 'TIER_1_SLASH', phase: 'PHASE_3', intentMode: 'EXPERT_JARVIS', psychState, bypassedFinanceAndStem: false };
+    }
+    if (/^\/(?:plot|graph)(?:\s|$)/i.test(cleanText)) {
+      return { route: 'PHYSICS_PLOT', tier: 'TIER_1_SLASH', phase: 'PHASE_3', intentMode: 'EXPERT_JARVIS', psychState, bypassedFinanceAndStem: false };
+    }
+    if (/^\/(?:physics|phys|mech|unit)(?:\s|$)/i.test(cleanText)) {
+      return { route: 'PHYSICS_SOLVER', tier: 'TIER_1_SLASH', phase: 'PHASE_3', intentMode: 'EXPERT_JARVIS', psychState, bypassedFinanceAndStem: false };
+    }
+    if (/^\/(?:py|sympy|solve)(?:\s|$)/i.test(cleanText)) {
+      return { route: 'PYODIDE_STEM', tier: 'TIER_1_SLASH', phase: 'PHASE_3', intentMode: 'EXPERT_JARVIS', psychState, bypassedFinanceAndStem: false };
+    }
+    if (/^\/redteam(?:\s|$)/i.test(cleanText)) {
+      return { route: 'RED_TEAM_STRATEGY', tier: 'TIER_1_SLASH', phase: 'PHASE_2', intentMode: 'EXPERT_JARVIS', psychState, bypassedFinanceAndStem: false };
+    }
+  }
+
+  // TIER 2: Specialized URL Detection
+  const repoDecision = detectRepoContextIntent(cleanText, { attachedRepo: null, sessionRepo: null });
+  if (repoDecision.matched && repoDecision.route === 'GITHUB_REPO_READER') {
+    return { route: 'GITHUB_REPO', tier: 'TIER_2_URL', phase: 'PHASE_3', intentMode: 'EXPERT_JARVIS', psychState, bypassedFinanceAndStem: false };
+  }
+  if (/https?:\/\/(?:(?:www\.|export\.)?arxiv\.org\/|(?:www\.)?semanticscholar\.org\/paper\/)/i.test(cleanText)) {
+    return { route: 'PAPER_RAG', tier: 'TIER_2_URL', phase: 'PHASE_3', intentMode: 'EXPERT_JARVIS', psychState, bypassedFinanceAndStem: false };
+  }
+  if (/https?:\/\/[^\s]+/i.test(cleanText)) {
+    return { route: 'DEEP_URL_READER', tier: 'TIER_2_URL', phase: 'PHASE_2', intentMode: 'EXPERT_JARVIS', psychState, bypassedFinanceAndStem: false };
+  }
+
+  // TIER 3: Natural Language — Strict Separation between Finance (Phase 2) & 6 STEM Domains (Phase 3)
+  if (parseKnowledgeGraphCommand(cleanText)) {
+    return { route: 'KNOWLEDGE_GRAPH_CMD', tier: 'TIER_3_NATURAL', phase: 'PHASE_2', intentMode: 'EXPERT_JARVIS', psychState, bypassedFinanceAndStem: false };
+  }
+  if (detectAndParseStudentBudget(cleanText)) {
+    return { route: 'STUDENT_BUDGET', tier: 'TIER_3_NATURAL', phase: 'PHASE_2', intentMode: 'EXPERT_JARVIS', psychState, bypassedFinanceAndStem: false };
+  }
+  if (isMorningBriefingIntent(cleanText)) {
+    return { route: 'MORNING_BRIEFING', tier: 'TIER_3_NATURAL', phase: 'PHASE_2', intentMode: 'EXPERT_JARVIS', psychState, bypassedFinanceAndStem: false };
+  }
+  if (detectChartCardIntent(cleanText)) {
+    return { route: 'INTERACTIVE_CHART', tier: 'TIER_3_NATURAL', phase: 'PHASE_2', intentMode: 'EXPERT_JARVIS', psychState, bypassedFinanceAndStem: false };
+  }
+  if (detectAndParseQuantQuery(cleanText)) {
+    return { route: 'QUANT_CALCULATOR', tier: 'TIER_3_NATURAL', phase: 'PHASE_2', intentMode: 'EXPERT_JARVIS', psychState, bypassedFinanceAndStem: false };
+  }
+  if (detectFinancialAnalysisIntent({ userText: cleanText, attachedPdfDoc: null, hasSessionPdf: false }).shouldAnalyze) {
+    return { route: 'FINANCIAL_ANALYZER', tier: 'TIER_3_NATURAL', phase: 'PHASE_2', intentMode: 'EXPERT_JARVIS', psychState, bypassedFinanceAndStem: false };
+  }
+
+  // Phase 3 STEM Natural Language Routers (checked in strict non-overlapping priority)
+  const labMatch = analyzeLabNotebookIntent(cleanText, { intentMode: directive.intentMode, psychState });
+  if (labMatch) {
+    return { route: 'LAB_NOTEBOOK', tier: 'TIER_3_NATURAL', phase: 'PHASE_3', intentMode: 'EXPERT_JARVIS', psychState, bypassedFinanceAndStem: false };
+  }
+  const paperMatch = analyzePaperRagIntent(cleanText, { intentMode: directive.intentMode, psychState });
+  if (paperMatch) {
+    return { route: 'PAPER_RAG', tier: 'TIER_3_NATURAL', phase: 'PHASE_3', intentMode: 'EXPERT_JARVIS', psychState, bypassedFinanceAndStem: false };
+  }
+  const algoMatch = analyzeAlgorithmLabIntent(cleanText, { intentMode: directive.intentMode, psychState });
+  if (algoMatch && algoMatch.shouldHandle) {
+    return { route: 'ALGORITHM_LAB', tier: 'TIER_3_NATURAL', phase: 'PHASE_3', intentMode: 'EXPERT_JARVIS', psychState, bypassedFinanceAndStem: false };
+  }
+  const mcuMatch = routeMcuQuery(cleanText, { intentMode: directive.intentMode, psychState });
+  if (mcuMatch && mcuMatch.shouldRun) {
+    return { route: 'MCU_PINOUT', tier: 'TIER_3_NATURAL', phase: 'PHASE_3', intentMode: 'EXPERT_JARVIS', psychState, bypassedFinanceAndStem: false };
+  }
+  const elecMatch = routeElectronicsQuery(cleanText, { intentMode: directive.intentMode, psychState });
+  if (elecMatch && elecMatch.shouldRun) {
+    return { route: 'ELECTRONICS_CALC', tier: 'TIER_3_NATURAL', phase: 'PHASE_3', intentMode: 'EXPERT_JARVIS', psychState, bypassedFinanceAndStem: false };
+  }
+  const bioMatch = analyzeBiologyIntent(cleanText, { intentMode: directive.intentMode, psychState });
+  if (bioMatch) {
+    return { route: 'BIOLOGY_LAB', tier: 'TIER_3_NATURAL', phase: 'PHASE_3', intentMode: 'EXPERT_JARVIS', psychState, bypassedFinanceAndStem: false };
+  }
+  const molMatch = analyzeMoleculeViewIntent(cleanText, { intentMode: directive.intentMode, psychState });
+  if (molMatch && molMatch.matched) {
+    return { route: 'MOLECULE_PTABLE', tier: 'TIER_3_NATURAL', phase: 'PHASE_3', intentMode: 'EXPERT_JARVIS', psychState, bypassedFinanceAndStem: false };
+  }
+  const chemMatch = analyzeChemistryIntent(cleanText, { intentMode: directive.intentMode, psychState });
+  if (chemMatch && chemMatch.shouldRun) {
+    return { route: 'CHEMISTRY_LAB', tier: 'TIER_3_NATURAL', phase: 'PHASE_3', intentMode: 'EXPERT_JARVIS', psychState, bypassedFinanceAndStem: false };
+  }
+  const plotMatch = analyzePhysicsPlotIntent(cleanText, { intentMode: directive.intentMode, psychState });
+  if (plotMatch) {
+    return { route: 'PHYSICS_PLOT', tier: 'TIER_3_NATURAL', phase: 'PHASE_3', intentMode: 'EXPERT_JARVIS', psychState, bypassedFinanceAndStem: false };
+  }
+  const physMatch = analyzePhysicsIntent(cleanText, { intentMode: directive.intentMode, psychState });
+  if (physMatch) {
+    return { route: 'PHYSICS_SOLVER', tier: 'TIER_3_NATURAL', phase: 'PHASE_3', intentMode: 'EXPERT_JARVIS', psychState, bypassedFinanceAndStem: false };
+  }
+  const pyMatch = analyzeStemComputeIntent(cleanText, { intentMode: directive.intentMode, psychState });
+  if (pyMatch && pyMatch.shouldRun) {
+    return { route: 'PYODIDE_STEM', tier: 'TIER_3_NATURAL', phase: 'PHASE_3', intentMode: 'EXPERT_JARVIS', psychState, bypassedFinanceAndStem: false };
+  }
+
+  // Phase 2 Red-Team Strategy NL (checked after dedicated STEM/Finance tools)
+  if (
+    detectRedTeamIntent(cleanText, {
+      psychMode: directive.intentMode,
+      hasMaskedSadness: false,
+      isBudgetEntry: false,
+      isPureQuantCalc: false,
+    }).shouldActivate
+  ) {
+    return { route: 'RED_TEAM_STRATEGY', tier: 'TIER_3_NATURAL', phase: 'PHASE_2', intentMode: 'EXPERT_JARVIS', psychState, bypassedFinanceAndStem: false };
+  }
+
+  return {
+    route: 'CONCEPT_OR_GENERAL',
+    tier: 'TIER_3_NATURAL',
+    phase: 'PHASE_1',
+    intentMode: directive.intentMode,
+    psychState,
+    bypassedFinanceAndStem: false,
+  };
 }
 
 export type Phase2PrimaryRoute =
@@ -6903,6 +7125,8 @@ async function doSendMessageToTomorrow(
       (hasLiveSandboxContext ? 1 : 0) +
       (hasAlgoLabContext ? 1 : 0) +
       (hasPaperRagContext ? 1 : 0) +
+      (labFlashcardPrefix ? 1 : 0) +
+      (isRepoContextTurn ? 1 : 0) +
       (hasPyodideContext ? 1 : 0) +
       (isDeepReaderTurn ? 1 : 0) +
       (webSearchContext.searched ? 1 : 0) +
@@ -6942,6 +7166,9 @@ async function doSendMessageToTomorrow(
             : []),
           ...(paperRagPrefix
             ? [{ priority: 'PRIMARY_EVIDENCE' as const, content: paperRagPrefix }]
+            : []),
+          ...(isRepoContextTurn && repoPromptBlock
+            ? [{ priority: 'PRIMARY_EVIDENCE' as const, content: repoPromptBlock }]
             : []),
           ...(labFlashcardPrefix
             ? [{ priority: 'PRIMARY_EVIDENCE' as const, content: labFlashcardPrefix }]

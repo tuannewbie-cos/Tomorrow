@@ -238,11 +238,23 @@ const LOCAL_ENGINE_TAGS: Record<string, { title: string; domain: string; score: 
     domain: 'local:algorithm-lab',
     score: 98,
   },
+  'local:lab-cheatsheet': {
+    title: 'Offline STEM Formula Cheatsheet (Local)',
+    domain: 'local:lab-cheatsheet',
+    score: 98,
+  },
+  'local_lab_cheatsheet': {
+    title: 'Offline STEM Formula Cheatsheet (Local)',
+    domain: 'local:lab-cheatsheet',
+    score: 98,
+  },
 };
 
 const TIER_1_DOMAIN_SCORES: Record<string, number> = {
   'arxiv.org': 95,
   'export.arxiv.org': 95,
+  'semanticscholar.org': 91,
+  'api.semanticscholar.org': 91,
   'ncbi.nlm.nih.gov': 95,
   'pubmed.ncbi.nlm.nih.gov': 95,
   'eutils.ncbi.nlm.nih.gov': 95,
@@ -276,8 +288,6 @@ const TIER_2_DOMAIN_SCORES: Record<string, number> = {
   'ft.com': 80,
   'cnbc.com': 78,
   'investopedia.com': 78,
-  'semanticscholar.org': 78,
-  'api.semanticscholar.org': 78,
   'vnexpress.net': 76,
   'cafef.vn': 76,
   's.cafef.vn': 76,
@@ -740,6 +750,18 @@ const LABELED_METRIC_PATTERNS: Array<{ label: string; regex: RegExp }> = [
   {
     label: 'molar_mass',
     regex: /(?:khối lượng mol|khoi luong mol|phân tử khối|phan tu khoi|molecular weight|molar mass)\b[^0-9\n]{0,28}([+-]?\d+(?:[.,]\d+)?)\s*(g\/mol|amu|u|da)?/gi,
+  },
+  {
+    label: 'ph',
+    regex: /\bpH\b\s*(?:=|la|là|dat|đạt|:|~|≈)?\s*([+-]?\d+(?:[.,]\d+)?)/gi,
+  },
+  {
+    label: 'cutoff_freq',
+    regex: /(?:\bf_c\b|tần số cắt|tan so cat|cutoff frequency)\s*(?:=|la|là|:|~|≈)?\s*([+-]?\d+(?:[.,]\d+)?)\s*(?:hz|khz|mhz|ghz)?/gi,
+  },
+  {
+    label: 'gc_content',
+    regex: /(?:\bGC\b(?:\s*content|\s*%|)|tỷ lệ GC|ty le GC)\s*(?:=|la|là|:|~|≈)?\s*([+-]?\d+(?:[.,]\d+)?)\s*(%)?/gi,
   },
 ];
 

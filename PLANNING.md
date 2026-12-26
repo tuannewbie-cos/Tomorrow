@@ -1,5 +1,5 @@
 # TOMORROW (PROTO-JARVIS) — 90-DAY EXECUTION ROADMAP & STATUS TRACKER
-> **File quy chuẩn:** `PLANNING.md` | **Phiên bản hiện tại:** `v4.40` | **Trạng thái:** 🚀 ĐANG TRIỂN KHAI GIAI ĐOẠN 3: PHÒNG LAB STEM (Đã hoàn thành Ngày 31–44: Pyodide WASM `v4.27`, KaTeX Pro `v4.28`, Physics & Mechanics `v4.29`, Interactive Plotter `v4.30`, Chemistry + PubChem `v4.31`, Periodic Table 118 + 2D/3D Molecule `v4.32`, Biology PubMed/NCBI + DNA `v4.33`, Electronics Calculator `v4.34`, MCU Pinout & Schematics `v4.35`, Live Code Sandbox `v4.36`, Algorithm & Complexity Lab `v4.37`, GitHub Repo Context Reader `v4.38`, ArXiv + Semantic Scholar Hybrid RAG `v4.39` & Sổ tay Công thức STEM Ngoại tuyến + Flashcards SM-2 `Online • v4.40` — 227/227 test PASS)
+> **File quy chuẩn:** `PLANNING.md` | **Phiên bản hiện tại:** `v4.41` | **Trạng thái:** ✅ CHỐT HOÀN THÀNH 100% GIAI ĐOẠN 3: PHÒNG LAB STEM 6 MÔN (Ngày 31–45: `v4.27` → `Online • v4.41` — Audit 100/100, Pyodide WASM Single-Worker RAM Optimized, 237/237 test PASS) — Sẵn sàng bước sang Giai đoạn 4 (Thị giác Máy tính: Vision Lab & Camera Bảo mật 0-Cloud từ Ngày 46)
 
 Tài liệu này theo dõi toàn bộ tiến trình phát triển 90 ngày của dự án **Tomorrow (Proto-Jarvis)**, bảo đảm mọi phiên làm việc duy trì tính nhất quán kiến trúc, không suy giảm hiệu năng và bám sát lộ trình từ Core Chatbot đến Trợ lý Cá nhân AI Đa phương tiện thế hệ mới.
 
@@ -19,8 +19,8 @@ Tài liệu này theo dõi toàn bộ tiến trình phát triển 90 ngày của
 | :--- | :--- | :--- | :--- |
 | **Phase 1** | **Core Foundation, 3-Layer Reflex, Quota Shield & Vision Lab** | Ngày 1 – 15 | ✅ HOÀN THÀNH 100% (Mốc `Online • v4.11`) |
 | **Phase 2** | **Tin tức Thực & Tài chính Định lượng (Finance & Intel)** | Ngày 16 – 30 | ✅ HOÀN THÀNH 100% (Mốc `Online • v4.26` — Audit 100/100) |
-| **Phase 3** | **Phòng Lab STEM, Voice HUD & Đa phương tiện Chuyên sâu** | Ngày 31 – 45 | 🔄 Đang triển khai (Hoàn thành Ngày 31–44: Pyodide WASM, KaTeX Pro, Physics/Mechanics, Plotter, Chemistry + PubChem, Periodic Table + 2D/3D Molecule, Biology PubMed/NCBI + DNA, Electronics, MCU Pinout, Live Code Sandbox, Algorithm Lab, GitHub Repo Context Reader, ArXiv + Semantic Scholar Hybrid RAG & Sổ tay Công thức STEM + Flashcards SM-2 — `Online • v4.40`, 227/227 PASS) |
-| **Phase 4** | **Camera MediaPipe Nội bộ (100% Private RAM)** | Ngày 46 – 60 | ⚪ Chưa bắt đầu |
+| **Phase 3** | **Phòng Lab STEM 6 Môn & Tối ưu RAM Pyodide WASM** | Ngày 31 – 45 | ✅ HOÀN THÀNH 100% (Mốc `Online • v4.41` — Audit 100/100, 237/237 PASS) |
+| **Phase 4** | **Thị giác Máy tính: Vision Lab & Camera Bảo mật 0-Cloud Video Call** | Ngày 46 – 60 | ⚪ Sẵn sàng khởi động (Baseline `v4.41`: 237/237 PASS, Prompt 440 từ < 450, Cap <= 4800c, 5 keys, 5/12 slots) |
 | **Phase 5** | **Autonomous Local Memory & Knowledge Synthesis** | Ngày 61 – 75 | ⚪ Chưa bắt đầu |
 | **Phase 6** | **Multi-Provider Gateway & Desktop Native Matrix** | Ngày 76 – 90 | ⚪ Đã khởi tạo cổng nền tảng `types/providers.ts` |
 
@@ -754,6 +754,21 @@ Tài liệu này theo dõi toàn bộ tiến trình phát triển 90 ngày của
     + Nút `Lưu Lab` (→ `✓ Đã lưu`) kín đáo cạnh nút `TeX` trên `<MathFormulaView displayMode />` và nút `+ Sổ tay Lab` 1 chạm trên 5 thẻ STEM (`PyodideResultCard`, `ChemistryResultCard`, `ElectronicsCalcCard`, `AlgorithmLabCard`, `PaperEvidenceCard`), tuyệt đối không hiện trên chat đời thường.
     + Thẻ `LabCheatsheetCard` responsive 2–4 tab Split Screen (lật giải thích, Copy TeX, lật/chấm nhanh Flashcards SM-2) & Modal 3 tab 0-token `LabFormulaNotebookModal` (Cheatsheet 6 môn + Xuất Markdown, Ôn Flashcards SM-2 phím tắt `Space` / `1–4`, Thêm nhanh có xem trước KaTeX thời gian thực) mở qua đúng 1 lệnh `🗂️ Sổ tay Công thức STEM & Ôn Flashcards (Ngoại tuyến • 0-token)` (`act-lab-formula-notebook`) trong `Cmd + K` (KHÔNG Footer).
   - **Kết quả Kiểm chứng Giai đoạn 3 — Ngày 44:** **227/227 test PASS (2270/2270 điểm)** (222 hồi quy Ngày 8–43 + 5 kịch bản Ngày 44), `SYSTEM_INSTRUCTION = 440` từ (`< 450`), giữ nguyên **5 khóa `AsyncStorage`** bất biến và **0 endpoint mới trong `./api/`** (`5/12` Vercel slots), Header **`Online • v4.40`**.
+
+- [x] **Ngày 45 — CHỐT HOÀN THÀNH 100% GIAI ĐOẠN 3: PHÒNG LAB STEM 6 MÔN & TỐI ƯU HÓA RAM PYODIDE WASM (`milestone/phase3-stem-lab-audit` — `Online • v4.41`):**
+  - **Danh mục Đầy đủ Mô-đun Cốt lõi Giai đoạn 3 (Ngày 31 – Ngày 45: `v4.27` → `v4.41`):**
+    + `services/pyodideRuntimeService.ts` (v2 RAM-optimized): Single-Worker Serial Queue (`enqueueExecution` + `AbortSignal`), cô lập `exec_ns` + `exec_ns.clear()`, dọn đệm `sympy.core.cache.clear_cache()` + `gc.collect()` định kỳ (`gcEveryNRuns: 3`), cắt trần stdout `16_000` ký tự chống tràn RAM, Auto-Idle Watchdog (`300s`), Tab-Visibility Sleep (`120s`), và tự tái chế Worker sạch giữa lượt (`maxRunsBeforeRecycle: 25`, `softHeapLimitMb: 280 MB`) không gián đoạn kết quả.
+    + `services/stemComputeBridge.ts`, `services/mathLatexService.ts` (KaTeX Pro & `\ce`/`\pu`), `services/physicsMechanicsService.ts` & `services/physicsPlotterService.ts` (Vật lý/Cơ học & Đồ thị SVG), `services/chemistryEngineService.ts` & `services/periodicTableService.ts` & `services/moleculeStructureService.ts` (Hóa học, PubChem, 118 Nguyên tố & Phân tử 2D/3D), `services/biologyRagService.ts` (PubMed/NCBI RAG & DNA/RNA/Hardy-Weinberg), `services/electronicsCalculatorService.ts` (Tính mạch Ohm/LED/RC/RLC/E24), `services/mcuPinoutService.ts` (Kho 5 Bo mạch MCU & Auto-Wiring 3.3V/5V), `services/liveCodeSandboxService.ts` (Live Code Sandbox kép Pyodide + Isolated Iframe CSP), `services/algorithmLabService.ts` (Big-O, Mermaid/DS & Debug Trace), `services/repoContextService.ts` (GitHub Repo & Multi-file Context Reader), `services/arxivSemanticScholarService.ts` (ArXiv & Semantic Scholar Hybrid Academic RAG), `services/labFormulaNotebookService.ts` (Sổ tay 30 Công thức STEM Ngoại tuyến & SM-2 Flashcards), và `services/phase3AuditService.ts` (Động cơ Kiểm toán 4 Trụ cột / 12 Hạng mục `< 20ms`, 0-token).
+  - **Gia cố 4 Điểm Giao cắt GĐ 1–3:**
+    + Ma trận Phân tuyến 4 tầng không xung đột `resolveCrossPhasePrimaryRoute` (GĐ 1 Tâm lý/Buồn ẩn → Lệnh Slash tường minh → URL chuyên ngành → NL Tài chính ↔ 6 Môn STEM).
+    + Tổng quát hóa Trần Ngữ cảnh `composeBoundedSystemContext` (`<= 4800` ký tự, bảo vệ toàn bộ `CRITICAL_LOCAL_COMPUTE` GĐ 2 & GĐ 3).
+    + Kiểm soát Bảo mật PII toàn diện (`maskOutboundPathQuery` trong `edgeProxyService.ts`, che secret trong `buildSandboxDebugPrompt`, bảo toàn `ESP32`/`10kΩ`/`\ce{H2SO4}`/`2303.08774`/`15.000.000đ`) & chống phình `AsyncStorage` (0 `srcDoc`/raw logs, `labFormulaVault` 0-token cách ly).
+    + Phủ kín Tier 1 Kiểm chứng Số liệu (`factVerificationService.ts`) cho cả 6 môn STEM, nâng `semanticscholar.org`/`api.semanticscholar.org` lên Tier 1 và bổ sung nhận diện lệch số STEM (`pH`, `f_c`, `GC%`, `tầm xa`, `molar_mass`).
+  - **Giao diện Ember Monochrome `DESIGN.md`:** `components/Phase3AuditModal.tsx` (KPI 4 ô, điều khiển RAM Pyodide GC mềm & Giải phóng RAM 0 MB tại chỗ, lưới 6 môn STEM, 12 kiểm toán định lượng, xuất `.json` sạch PII, mở nhanh `BackupRestoreModal`) + nâng cấp dòng telemetry RAM & nút `GC mềm` trong `PyodideLabModal.tsx` + 1 lệnh duy nhất `act-phase3-audit` trong `Cmd + K` (KHÔNG Footer).
+  - **Đường cơ sở Sẵn sàng Giai đoạn 4 (Thị giác Máy tính: Vision Lab + Camera Bảo mật 0-Cloud Video Call — từ Ngày 46):**
+    + **237/237 test PASS (2370/2370 điểm)** (227 hồi quy Ngày 8–44 + 10 test E2E Ngày 45).
+    + `SYSTEM_INSTRUCTION = 440` từ (`< 450`), **Compound Context Cap `<= 4800`** ký tự.
+    + Đúng **5 khóa `AsyncStorage`** bất biến, **5/12 Vercel Serverless Functions** (`0` endpoint mới toàn GĐ 3), khóa cứng giao diện **Ember Monochrome `DESIGN.md`**, Header **`Online • v4.41`**.
 
 ### GIAI ĐOẠN 3: VOICE HUD & VOICEPRINT AUDIO INTERFACE (NGÀY 31 – 45)
 - [ ] **Realtime Waveform Visualizer:** Hiển thị HUD sóng âm dạng Jarvis động trên Header/Footer khi kích hoạt Micro.

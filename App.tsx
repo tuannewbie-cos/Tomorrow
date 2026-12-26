@@ -70,6 +70,7 @@ import { KnowledgeGraphModal } from './components/KnowledgeGraphModal';
 import { RedTeamModal } from './components/RedTeamModal';
 import { PrivacyCacheModal } from './components/PrivacyCacheModal';
 import { Phase2AuditModal } from './components/Phase2AuditModal';
+import { Phase3AuditModal } from './components/Phase3AuditModal';
 import { PyodideLabModal } from './components/PyodideLabModal';
 import { MathLatexStudioModal } from './components/MathLatexStudioModal';
 import { PhysicsLabModal } from './components/PhysicsLabModal';
@@ -1055,6 +1056,7 @@ export default function App() {
   const [isRedTeamModalOpen, setIsRedTeamModalOpen] = useState<boolean>(false);
   const [isPrivacyCacheModalOpen, setIsPrivacyCacheModalOpen] = useState<boolean>(false);
   const [isPhase2AuditModalOpen, setIsPhase2AuditModalOpen] = useState<boolean>(false);
+  const [isPhase3AuditModalOpen, setIsPhase3AuditModalOpen] = useState<boolean>(false);
   const [isPyodideLabModalOpen, setIsPyodideLabModalOpen] = useState<boolean>(false);
   const [isMathLatexStudioOpen, setIsMathLatexStudioOpen] = useState<boolean>(false);
   const [isPhysicsLabOpen, setIsPhysicsLabOpen] = useState<boolean>(false);
@@ -3612,7 +3614,7 @@ export default function App() {
               <Text style={[styles.headerTitle, { color: themeMode === 'dark' ? '#FFFFFF' : '#09090B' }]}>Tomorrow</Text>
               <View style={[styles.liveBadge, { backgroundColor: theme.liveBadgeBg }]}>
                 <Dot size={18} color={theme.liveBadgeText} />
-                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.40</Text>
+                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.41</Text>
               </View>
             </View>
           </View>
@@ -4021,6 +4023,7 @@ export default function App() {
             setLabNotebookSeed(null);
             setIsLabNotebookOpen(true);
           }}
+          onOpenPhase3Audit={() => setIsPhase3AuditModalOpen(true)}
           onTriggerFactCheck={() => {
             setIsCommandPaletteOpen(false);
             const targetId = activePaneIdRef.current || panesRef.current[0]?.id || 'pane-1';
@@ -4220,6 +4223,21 @@ export default function App() {
           memoryVault={userMemory.vault as StructuredMemoryVault | undefined}
           onOpenBackupRestore={() => {
             setIsPhase2AuditModalOpen(false);
+            setIsBackupRestoreOpen(true);
+          }}
+        />
+
+        {/* Modal Kiểm toán Phòng Lab STEM Mốc 45 Ngày — Phase 3 Audit & RAM (Ngày 45) */}
+        <Phase3AuditModal
+          visible={isPhase3AuditModalOpen}
+          onClose={() => setIsPhase3AuditModalOpen(false)}
+          theme={theme}
+          themeMode={themeMode}
+          sessions={sessions}
+          memoryProfile={userMemory}
+          memoryVault={userMemory.vault as StructuredMemoryVault | undefined}
+          onOpenBackupRestore={() => {
+            setIsPhase3AuditModalOpen(false);
             setIsBackupRestoreOpen(true);
           }}
         />

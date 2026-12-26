@@ -107,6 +107,7 @@ export interface CommandPaletteProps {
   onOpenRepoContext?: () => void;
   onOpenPaperExplorer?: () => void;
   onOpenLabFormulaNotebook?: () => void;
+  onOpenPhase3Audit?: () => void;
   isSplitPanes?: boolean;
   theme: ThemeColors;
   themeMode: ThemeMode;
@@ -162,6 +163,7 @@ export interface PaletteItem {
     | 'repo_context'
     | 'paper_explorer'
     | 'lab_formula_notebook'
+    | 'phase3_audit'
     | 'recall_turn';
   sessionId?: string;
   notebookId?: string;
@@ -266,6 +268,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onOpenRepoContext,
   onOpenPaperExplorer,
   onOpenLabFormulaNotebook,
+  onOpenPhase3Audit,
   isSplitPanes = false,
   theme,
   themeMode,
@@ -807,8 +810,21 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           onOpenLabFormulaNotebook?.();
         },
       },
+      {
+        id: 'act-phase3-audit',
+        type: 'action',
+        title: '🧪 Kiểm toán Phòng Lab STEM — Mốc 45 Ngày (Phase 3 Audit & RAM)',
+        subtitle: 'Tổng kiểm thử 6 môn STEM (0-token), quản lý RAM Pyodide WASM (GC/Idle), xuất JSON & sao lưu Mốc 45',
+        badge: 'Audit M45',
+        iconType: 'phase3_audit',
+        group: 'stem_lab',
+        action: () => {
+          onClose();
+          onOpenPhase3Audit?.();
+        },
+      },
     ],
-    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onOpenKnowledgeGraph, onOpenRedTeam, onOpenPrivacyCache, onOpenPhase2Audit, onOpenPyodideLab, onOpenMathLatexStudio, onOpenPhysicsLab, onOpenPhysicsPlotStudio, onOpenChemistryLab, onOpenPeriodicMolecule, onOpenBiologyLab, onOpenElectronicsLab, onOpenMcuLab, onOpenLiveCodeSandbox, onOpenAlgorithmLab, onOpenRepoContext, onOpenPaperExplorer, onOpenLabFormulaNotebook, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
+    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onOpenKnowledgeGraph, onOpenRedTeam, onOpenPrivacyCache, onOpenPhase2Audit, onOpenPyodideLab, onOpenMathLatexStudio, onOpenPhysicsLab, onOpenPhysicsPlotStudio, onOpenChemistryLab, onOpenPeriodicMolecule, onOpenBiologyLab, onOpenElectronicsLab, onOpenMcuLab, onOpenLiveCodeSandbox, onOpenAlgorithmLab, onOpenRepoContext, onOpenPaperExplorer, onOpenLabFormulaNotebook, onOpenPhase3Audit, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
   );
 
   // Nhóm Các Phiên Gần Đây (hiển thị khi chưa tìm kiếm)
@@ -1476,6 +1492,25 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       }
     }
 
+    if (
+      'kiểm toán phòng lab stem mốc 45 ngày phase 3 audit ram pyodide giai đoạn 3 v4.41'.includes(q) ||
+      'audit'.includes(q) ||
+      'kiểm toán'.includes(q) ||
+      'kiem toan'.includes(q) ||
+      'phase 3'.includes(q) ||
+      'phase3'.includes(q) ||
+      'mốc 45'.includes(q) ||
+      'moc 45'.includes(q) ||
+      'stem'.includes(q) ||
+      'ram'.includes(q) ||
+      'pyodide'.includes(q)
+    ) {
+      const phase3AuditAction = quickActions.find((a) => a.id === 'act-phase3-audit');
+      if (phase3AuditAction && !matchedActions.includes(phase3AuditAction)) {
+        matchedActions.push(phase3AuditAction);
+      }
+    }
+
     const matchedSessions: PaletteItem[] = [];
 
     for (const sess of sessions) {
@@ -1707,6 +1742,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         return <BookOpen size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'lab_formula_notebook':
         return <BookMarked size={16} color={isSelected ? activeColor : theme.textPrimary} />;
+      case 'phase3_audit':
+        return <FlaskConical size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'recall_turn':
         return <Clock size={15} color={isSelected ? activeColor : theme.textSecondary} />;
       case 'session':

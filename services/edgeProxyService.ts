@@ -240,6 +240,31 @@ async function performRawHubFetch<T>(
   }
 }
 
+export function maskOutboundPathQuery(pathWithQuery: string): string {
+  if (typeof pathWithQuery !== 'string' || !pathWithQuery.includes('?')) return pathWithQuery;
+  const qIndex = pathWithQuery.indexOf('?');
+  const basePath = pathWithQuery.slice(0, qIndex);
+  const rawQuery = pathWithQuery.slice(qIndex + 1);
+  try {
+    const params = new URLSearchParams(rawQuery);
+    let mutated = false;
+    const sensitiveParamKeys = ['q', 'query', 'term', 'search', 'text'];
+    for (const key of sensitiveParamKeys) {
+      if (params.has(key)) {
+        const val = params.get(key) || '';
+        const masked = maskOutboundQuery(val);
+        if (masked !== val) {
+          params.set(key, masked);
+          mutated = true;
+        }
+      }
+    }
+    return mutated ? `${basePath}?${params.toString()}` : pathWithQuery;
+  } catch {
+    return pathWithQuery;
+  }
+}
+
 /**
  * Calls any Tomorrow Hub endpoint (/api/search, /api/proxy, /api/news, /api/market)
  * routed through Smart Cache (SWR + LRU + In-Flight Coalescing + Stale Fallback).
@@ -253,7 +278,8 @@ export async function fetchHubEndpoint<T>(
     typeof options.timeoutMs === 'number' && options.timeoutMs > 0 ? options.timeoutMs : 4500;
   const ttlMs = typeof options.ttlMs === 'number' && options.ttlMs >= 0 ? options.ttlMs : 0;
   const bypassCache = Boolean(options.bypassCache);
-  const fullUrl = buildHubUrl(pathWithQuery);
+  const safePathWithQuery = maskOutboundPathQuery(pathWithQuery);
+  const fullUrl = buildHubUrl(safePathWithQuery);
 
   const dedupKey =
     options.cacheKey ||

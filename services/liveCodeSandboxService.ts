@@ -10,6 +10,7 @@ import {
   validatePythonCode,
   type PyodideExecResult,
 } from './pyodideRuntimeService';
+import { maskOutboundQuery } from './piiMaskerService';
 
 export type SandboxLanguage = 'python' | 'javascript' | 'html' | 'css' | 'svg';
 
@@ -1154,12 +1155,12 @@ export function buildSandboxDebugPrompt(
       ? `Bị chặn bảo mật: ${result.blockedReason}`
       : (result.stderr || result.error || 'Lỗi thực thi không xác định').trim();
 
-  const errDetail = errDetailRaw.replace(/\s+/g, ' ').slice(0, 260);
+  const errDetail = maskOutboundQuery(errDetailRaw).replace(/\s+/g, ' ').slice(0, 260);
   const header = `Chẩn đoán và sửa lỗi đoạn mã ${langName} sau (chạy trong Live Code Sandbox bị lỗi):\n\nLỗi: ${errDetail}\n\n\`\`\`${language}\n`;
   const footer = `\n\`\`\`\nHãy chỉ rõ nguyên nhân gốc ngắn gọn và trả lại bản code đã sửa chạy được ngay.`;
 
   const maxCodeChars = Math.max(80, MAX_DEBUG_PROMPT_CHARS - header.length - footer.length);
-  const trimmedCode = (code || '').trim();
+  const trimmedCode = maskOutboundQuery((code || '').trim());
   const safeCode =
     trimmedCode.length <= maxCodeChars
       ? trimmedCode

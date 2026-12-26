@@ -22,17 +22,22 @@ import {
   ArrowUpRight,
   Terminal,
   ShieldAlert,
+  RefreshCw,
 } from 'lucide-react-native';
 import { ThemeColors, ThemeMode } from '../constants/theme';
 import { MathFormulaView } from './MathFormulaView';
 import {
   ensurePyodideReady,
   executePythonInPyodide,
+  getPyodideMemoryTelemetry,
+  getPyodideRamPolicy,
   getPyodideStatus,
+  reclaimPyodideMemory,
   runPyodideSelfTest,
   subscribePyodideStatus,
   terminateRuntime,
   type PyodideExecResult,
+  type PyodideMemoryTelemetry,
   type PyodideRuntimeState,
   type PyodideRuntimeStatus,
 } from '../services/pyodideRuntimeService';
@@ -125,6 +130,7 @@ export const PyodideLabModal: React.FC<PyodideLabModalProps> = ({
   onSendToJarvis,
 }) => {
   const [status, setStatus] = useState<PyodideRuntimeStatus>(() => getPyodideStatus());
+  const [telemetry, setTelemetry] = useState<PyodideMemoryTelemetry>(() => getPyodideMemoryTelemetry());
   const [code, setCode] = useState<string>(LAB_PRESETS[0].code);
   const [lastResult, setLastResult] = useState<PyodideExecResult | null>(null);
   const [actionBusy, setActionBusy] = useState<boolean>(false);
@@ -145,7 +151,11 @@ export const PyodideLabModal: React.FC<PyodideLabModalProps> = ({
   useEffect(() => {
     if (!visible) return;
     setStatus(getPyodideStatus());
-    const unsub = subscribePyodideStatus((next) => setStatus(next));
+    setTelemetry(getPyodideMemoryTelemetry());
+    const unsub = subscribePyodideStatus((next) => {
+      setStatus(next);
+      setTelemetry(getPyodideMemoryTelemetry());
+    });
     return unsub;
   }, [visible]);
 
@@ -190,8 +200,20 @@ export const PyodideLabModal: React.FC<PyodideLabModalProps> = ({
     }
   };
 
+  const handleSoftGc = async () => {
+    if (isLoading || status.state === 'IDLE') return;
+    setActionBusy(true);
+    try {
+      const nextTel = await reclaimPyodideMemory('soft_gc', 'manual');
+      setTelemetry(nextTel);
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
   const handleReleaseRam = () => {
     terminateRuntime();
+    setTelemetry(getPyodideMemoryTelemetry());
     setLastResult(null);
   };
 
@@ -299,13 +321,18 @@ export const PyodideLabModal: React.FC<PyodideLabModalProps> = ({
                 </View>
               </View>
 
+              {/* Compact RAM Telemetry Line (Day 45) */}
+              <Text style={[styles.ramTelemetryLine, { color: textSecondary, fontFamily: MONO_FONT }]} numberOfLines={1}>
+                {`RAM ~${telemetry.estimatedHeapMb} MB (đỉnh ${telemetry.peakHeapMb} MB) • Tái chế ${telemetry.runsSinceRecycle}/${getPyodideRamPolicy().maxRunsBeforeRecycle} lượt (${telemetry.recycleCount}x) • GC ${telemetry.gcCount}x`}
+              </Text>
+
               {status.lastError ? (
                 <Text style={[styles.statusErrText, { color: textSecondary }]}>
                   {`Cảnh báo: ${status.lastError}`}
                 </Text>
               ) : null}
 
-              {/* 3 Quick Control Buttons */}
+              {/* Quick Control Buttons */}
               <View style={styles.controlRow}>
                 <Pressable
                   onPress={handleWarmup}
@@ -334,6 +361,25 @@ export const PyodideLabModal: React.FC<PyodideLabModalProps> = ({
                   <CheckCircle2 size={13} color={textPrimary} />
                   <Text style={[styles.ctrlBtnText, { color: textPrimary }]}>
                     Chạy Self-Test
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={handleSoftGc}
+                  disabled={isLoading || status.state === 'IDLE'}
+                  style={({ pressed }) => [
+                    styles.ctrlBtn,
+                    {
+                      backgroundColor: 'transparent',
+                      borderColor: borderCol,
+                      opacity: isLoading || status.state === 'IDLE' ? 0.45 : pressed ? 0.72 : 1,
+                    },
+                    Platform.OS === 'web' && ({ cursor: status.state === 'IDLE' ? 'default' : 'pointer' } as any),
+                  ]}
+                >
+                  <RefreshCw size={13} color={textSecondary} />
+                  <Text style={[styles.ctrlBtnText, { color: textSecondary }]}>
+                    GC mềm
                   </Text>
                 </Pressable>
 
@@ -586,6 +632,10 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   statusErrText: {
+    fontSize: 11.5,
+    lineHeight: 16,
+  },
+  ramTelemetryLine: {
     fontSize: 11.5,
     lineHeight: 16,
   },
