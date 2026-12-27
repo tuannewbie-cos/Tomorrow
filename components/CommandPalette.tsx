@@ -49,6 +49,7 @@ import {
   FolderGit2,
   BookOpen,
   BookMarked,
+  Eye,
 } from 'lucide-react-native';
 import { ChatSession, UserMemoryProfile } from '../types/chat';
 import { ThemeColors, ThemeMode } from '../constants/theme';
@@ -108,6 +109,7 @@ export interface CommandPaletteProps {
   onOpenPaperExplorer?: () => void;
   onOpenLabFormulaNotebook?: () => void;
   onOpenPhase3Audit?: () => void;
+  onOpenVisionOcrStudio?: () => void;
   isSplitPanes?: boolean;
   theme: ThemeColors;
   themeMode: ThemeMode;
@@ -164,6 +166,7 @@ export interface PaletteItem {
     | 'paper_explorer'
     | 'lab_formula_notebook'
     | 'phase3_audit'
+    | 'vision_ocr_studio'
     | 'recall_turn';
   sessionId?: string;
   notebookId?: string;
@@ -269,6 +272,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onOpenPaperExplorer,
   onOpenLabFormulaNotebook,
   onOpenPhase3Audit,
+  onOpenVisionOcrStudio,
   isSplitPanes = false,
   theme,
   themeMode,
@@ -823,8 +827,21 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           onOpenPhase3Audit?.();
         },
       },
+      {
+        id: 'act-vision-ocr-studio',
+        type: 'action',
+        title: '👁️ Vision Lab — Quét OCR & Phân loại Ảnh (0-Token)',
+        subtitle: 'Quét Tesseract.js cục bộ trên RAM, phân loại 6 nhóm, đảo màu nền tối IDE/Terminal, che PII & tiết kiệm token',
+        badge: 'Vision OCR',
+        iconType: 'vision_ocr_studio',
+        group: 'stem_lab',
+        action: () => {
+          onClose();
+          onOpenVisionOcrStudio?.();
+        },
+      },
     ],
-    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onOpenKnowledgeGraph, onOpenRedTeam, onOpenPrivacyCache, onOpenPhase2Audit, onOpenPyodideLab, onOpenMathLatexStudio, onOpenPhysicsLab, onOpenPhysicsPlotStudio, onOpenChemistryLab, onOpenPeriodicMolecule, onOpenBiologyLab, onOpenElectronicsLab, onOpenMcuLab, onOpenLiveCodeSandbox, onOpenAlgorithmLab, onOpenRepoContext, onOpenPaperExplorer, onOpenLabFormulaNotebook, onOpenPhase3Audit, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
+    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onOpenKnowledgeGraph, onOpenRedTeam, onOpenPrivacyCache, onOpenPhase2Audit, onOpenPyodideLab, onOpenMathLatexStudio, onOpenPhysicsLab, onOpenPhysicsPlotStudio, onOpenChemistryLab, onOpenPeriodicMolecule, onOpenBiologyLab, onOpenElectronicsLab, onOpenMcuLab, onOpenLiveCodeSandbox, onOpenAlgorithmLab, onOpenRepoContext, onOpenPaperExplorer, onOpenLabFormulaNotebook, onOpenPhase3Audit, onOpenVisionOcrStudio, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
   );
 
   // Nhóm Các Phiên Gần Đây (hiển thị khi chưa tìm kiếm)
@@ -1511,6 +1528,24 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       }
     }
 
+    if (
+      'vision lab quét ocr phân loại ảnh bài tập tesseract quet anh bai tap 0-token'.includes(q) ||
+      'ocr'.includes(q) ||
+      'vision'.includes(q) ||
+      'ảnh'.includes(q) ||
+      'anh'.includes(q) ||
+      'bài tập'.includes(q) ||
+      'bai tap'.includes(q) ||
+      'tesseract'.includes(q) ||
+      'quét'.includes(q) ||
+      'quet'.includes(q)
+    ) {
+      const visionOcrAction = quickActions.find((a) => a.id === 'act-vision-ocr-studio');
+      if (visionOcrAction && !matchedActions.includes(visionOcrAction)) {
+        matchedActions.push(visionOcrAction);
+      }
+    }
+
     const matchedSessions: PaletteItem[] = [];
 
     for (const sess of sessions) {
@@ -1744,6 +1779,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         return <BookMarked size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'phase3_audit':
         return <FlaskConical size={16} color={isSelected ? activeColor : theme.textPrimary} />;
+      case 'vision_ocr_studio':
+        return <Eye size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'recall_turn':
         return <Clock size={15} color={isSelected ? activeColor : theme.textSecondary} />;
       case 'session':

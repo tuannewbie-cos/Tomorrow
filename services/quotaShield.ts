@@ -23,6 +23,8 @@ export interface DailyQuotaStats {
   openai: ProviderQuotaData;
   gemini: ProviderQuotaData;
   circuitBreakerTripped: boolean;
+  visionTokensSavedToday?: number;
+  visionOcrSaverRunsToday?: number;
   lastUpdated: number;
 }
 
@@ -31,6 +33,8 @@ export interface QuotaSummary {
   openaiRequests: number;
   geminiRequests: number;
   totalTokensToday: number;
+  visionTokensSavedToday: number;
+  visionOcrSaverRunsToday: number;
   fallbackCount: number;
   circuitBreakerTripped: boolean;
   mode: 'Hybrid' | 'Gemini Chain';
@@ -63,6 +67,8 @@ function createEmptyDailyStats(date = getTodayString()): DailyQuotaStats {
       modelsUsage: {},
     },
     circuitBreakerTripped: false,
+    visionTokensSavedToday: 0,
+    visionOcrSaverRunsToday: 0,
     lastUpdated: Date.now(),
   };
 }
@@ -146,6 +152,27 @@ export async function recordApiUsage(
 }
 
 /**
+ * Ghi nhận số token Vision tiết kiệm được nhờ cơ chế TEXT_FIRST_TOKEN_SAVER / `/ocr` 0-token (Ngày 46)
+ * Lưu trực tiếp trong khóa TOMORROW_QUOTA_STATS_V1 sẵn có (0 khóa AsyncStorage mới).
+ */
+export async function recordVisionTokensSaved(tokensSaved: number): Promise<DailyQuotaStats> {
+  const safeSaved = Math.max(0, Math.round(Number(tokensSaved) || 0));
+  const today = getTodayString();
+  if (inMemoryQuotaStats.date !== today) {
+    await loadQuotaStats();
+  }
+  if (safeSaved > 0) {
+    inMemoryQuotaStats.visionTokensSavedToday =
+      (inMemoryQuotaStats.visionTokensSavedToday || 0) + safeSaved;
+    inMemoryQuotaStats.visionOcrSaverRunsToday =
+      (inMemoryQuotaStats.visionOcrSaverRunsToday || 0) + 1;
+    inMemoryQuotaStats.lastUpdated = Date.now();
+    await saveQuotaStats(inMemoryQuotaStats);
+  }
+  return inMemoryQuotaStats;
+}
+
+/**
  * Cập nhật trạng thái Circuit Breaker của OpenAI
  */
 export async function setOpenAICircuitBreakerState(tripped: boolean): Promise<void> {
@@ -189,6 +216,8 @@ export function getQuotaSummarySync(): QuotaSummary {
     openaiRequests: oReq,
     geminiRequests: gReq,
     totalTokensToday: totalTokens,
+    visionTokensSavedToday: inMemoryQuotaStats.visionTokensSavedToday || 0,
+    visionOcrSaverRunsToday: inMemoryQuotaStats.visionOcrSaverRunsToday || 0,
     fallbackCount: totalFallback,
     circuitBreakerTripped: isBreaker,
     mode,

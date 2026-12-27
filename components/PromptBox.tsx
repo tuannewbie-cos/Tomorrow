@@ -24,6 +24,7 @@ import {
   type ProjectContextBundle,
 } from '../services/repoContextService';
 import { compressImageForVision, cleanBase64 } from '../utils/imageOptimizer';
+import type { VisionUserForcedMode } from '../services/visionClassifierService';
 
 export { KeystrokeTelemetry, QuotedSelection, ParsedPdfDocument };
 
@@ -59,7 +60,8 @@ export interface PromptBoxProps {
     imageUri?: string,
     forceWebSearch?: boolean,
     telemetry?: KeystrokeTelemetry,
-    quotedSelection?: QuotedSelection | null
+    quotedSelection?: QuotedSelection | null,
+    visionOcrMode?: VisionUserForcedMode
   ) => void;
   quotedSelection?: QuotedSelection | null;
   onClearQuote?: () => void;
@@ -330,6 +332,7 @@ export const PromptBox = forwardRef<PromptBoxRef, PromptBoxProps>(({
   const [inputText, setInputText] = useState('');
   const [inputHeight, setInputHeight] = useState(34);
   const [selectedImage, setSelectedImage] = useState<{ uri: string; base64?: string; sizeKB?: number } | null>(null);
+  const [visionOcrMode, setVisionOcrMode] = useState<VisionUserForcedMode>('AUTO');
   const [attachedFile, setAttachedFile] = useState<AttachedFileInfo | null>(null);
   const [isAttachMenuOpen, setIsAttachMenuOpen] = useState<boolean>(false);
 
@@ -771,7 +774,8 @@ export const PromptBox = forwardRef<PromptBoxRef, PromptBoxProps>(({
     }
 
     const activeQuote = quotedSelection || null;
-    onSendMessage(effectiveText, effectiveBase64, effectiveUri, false, telemetry, activeQuote);
+    const activeVisionMode: VisionUserForcedMode | undefined = imagePayload ? visionOcrMode : undefined;
+    onSendMessage(effectiveText, effectiveBase64, effectiveUri, false, telemetry, activeQuote, activeVisionMode);
     if (activeQuote && onClearQuote) {
       onClearQuote();
     }
@@ -779,6 +783,7 @@ export const PromptBox = forwardRef<PromptBoxRef, PromptBoxProps>(({
     setInputText('');
     setInputHeight(34);
     setSelectedImage(null);
+    setVisionOcrMode('AUTO');
     setAttachedFile(null);
     setIsAttachMenuOpen(false);
 
@@ -1005,13 +1010,56 @@ export const PromptBox = forwardRef<PromptBoxRef, PromptBoxProps>(({
                   <Text style={[styles.imagePreviewLabel, { color: tokens.text }]} numberOfLines={1}>
                     {selectedImage.sizeKB ? `${selectedImage.sizeKB} KB • Vision Lab` : 'Ảnh gửi kèm'}
                   </Text>
+                  <Pressable
+                    onPress={() => {
+                      setVisionOcrMode((prev) =>
+                        prev === 'AUTO'
+                          ? 'OCR_ONLY'
+                          : prev === 'OCR_ONLY'
+                          ? 'INCLUDE_IMAGE'
+                          : 'AUTO'
+                      );
+                    }}
+                    style={[
+                      {
+                        marginTop: 3,
+                        alignSelf: 'flex-start',
+                        paddingHorizontal: 7,
+                        paddingVertical: 2,
+                        borderRadius: 6,
+                        borderWidth: 1,
+                        borderColor: isDark ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.14)',
+                        backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)',
+                      },
+                      Platform.OS === 'web' && ({ cursor: 'pointer' } as any),
+                    ]}
+                    hitSlop={4}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 10.5,
+                        fontWeight: '600',
+                        color: tokens.sub,
+                      }}
+                      numberOfLines={1}
+                    >
+                      {visionOcrMode === 'AUTO'
+                        ? 'Tự động (OCR thông minh)'
+                        : visionOcrMode === 'OCR_ONLY'
+                        ? 'Chỉ gửi OCR (tiết kiệm)'
+                        : 'Kèm ảnh gốc'}
+                    </Text>
+                  </Pressable>
                 </View>
                 <Pressable
                   style={[
                     styles.removeImageBtn,
                     Platform.OS === 'web' && ({ cursor: 'pointer' } as any),
                   ]}
-                  onPress={() => setSelectedImage(null)}
+                  onPress={() => {
+                    setSelectedImage(null);
+                    setVisionOcrMode('AUTO');
+                  }}
                   hitSlop={6}
                 >
                   <X size={12} color="#FFFFFF" strokeWidth={2.5} />

@@ -32,6 +32,8 @@ import { AlgorithmLabCard, type AlgorithmLabModalSeed } from './AlgorithmLabCard
 import { RepoContextCard } from './RepoContextCard';
 import { PaperEvidenceCard } from './PaperEvidenceCard';
 import { LabCheatsheetCard, type LabNotebookModalSeed } from './LabCheatsheetCard';
+import { VisionOcrCard } from './VisionOcrCard';
+import type { VisionOcrMessageMeta } from '../services/visionOcrRouter';
 import {
   extractSaveableFormulaFromMessage,
   inferLabDomainFromText,
@@ -88,6 +90,8 @@ interface ChatBubbleProps {
   onSaveFormulaToLab?: (draft: LabFormulaDraft) => void;
   onOpenLabNotebookModal?: (seed?: LabNotebookModalSeed) => void;
   onRateLabFlashcard?: (entryId: string, rating: SrsRating) => void;
+  onResendVisionWithImage?: (meta: VisionOcrMessageMeta) => void;
+  onPushVisionToLab?: (meta: VisionOcrMessageMeta) => void;
 }
 
 const QUANT_CALCULATOR_LABELS: Record<string, string> = {
@@ -135,6 +139,8 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
   onSaveFormulaToLab,
   onOpenLabNotebookModal,
   onRateLabFlashcard,
+  onResendVisionWithImage,
+  onPushVisionToLab,
 }) => {
   const { width } = useWindowDimensions();
   const isDesktop = propIsDesktop ?? width >= 768;
@@ -687,6 +693,17 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
         />
       ) : null}
 
+      {/* Thẻ Vision OCR & Phân loại 6 nhóm đơn sắc thu gọn (Ngày 46 — chỉ hiện khi có visionOcrMeta) */}
+      {isAI && message.visionOcrMeta ? (
+        <VisionOcrCard
+          meta={message.visionOcrMeta}
+          theme={theme}
+          compact={compact}
+          onResendWithOriginalImage={onResendVisionWithImage}
+          onPushToLabOrSandbox={onPushVisionToLab}
+        />
+      ) : null}
+
       {/* Thanh thông báo ẩn danh PII siêu mảnh đơn sắc Ember (Ngày 29 — chỉ hiện khi lượt chat có ẩn danh PII) */}
       {message.piiShield && message.piiShield.totalMasked > 0 ? (
         <PiiShieldNotice
@@ -786,6 +803,7 @@ export const ChatBubble = React.memo(ChatBubbleBase, (prevProps, nextProps) => {
     prevProps.message.repoSummaryCard === nextProps.message.repoSummaryCard &&
     prevProps.message.paperRagMeta === nextProps.message.paperRagMeta &&
     prevProps.message.labNotebookMeta === nextProps.message.labNotebookMeta &&
+    prevProps.message.visionOcrMeta === nextProps.message.visionOcrMeta &&
     prevProps.forceExpandFactCheck === nextProps.forceExpandFactCheck &&
     prevProps.isRefreshingBriefing === nextProps.isRefreshingBriefing &&
     prevProps.isUpdatingChart === nextProps.isUpdatingChart &&

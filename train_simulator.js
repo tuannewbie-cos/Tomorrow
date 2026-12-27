@@ -15614,7 +15614,7 @@ async function runAllTests() {
     const pyModalSource = fs.readFileSync(path.join(__dirname, 'components/PyodideLabModal.tsx'), 'utf8');
     const phase3ModalExists = fs.existsSync(path.join(__dirname, 'components/Phase3AuditModal.tsx'));
     const uiWiredOk =
-      /Online • v4\.41/.test(appSource) &&
+      /Online • v4\.(?:4[1-9]|[5-9]\d)/.test(appSource) &&
       appSource.includes('Phase3AuditModal') &&
       phase3ModalExists &&
       paletteSource.includes('act-phase3-audit') &&
@@ -15641,8 +15641,698 @@ async function runAllTests() {
     });
   }
 
+  // ==================== NGÀY 46 (PHASE 4 VISION LAB — SMART HOMEWORK & DIAGRAM OCR — V4.42) ====================
+  const visionClassifierDay46 = loadTsModule(path.resolve(__dirname, 'services/visionClassifierService.ts'));
+  const visionRouterDay46 = loadTsModule(path.resolve(__dirname, 'services/visionOcrRouter.ts'));
+  const quotaShieldDay46 = loadTsModule(path.resolve(__dirname, 'services/quotaShield.ts'));
+  const DUMMY_PNG_DATA_URL = 'data:image/png;base64,' + 'A'.repeat(240);
+
+  // TEST 238: Test_Day46_Image_Category_Classifier_6_Types
+  {
+    const cHomework = visionClassifierDay46.classifyVisionImage({
+      heuristics: {
+        width: 1024,
+        height: 1280,
+        darkPixelRatio: 0.08,
+        nearWhiteRatio: 0.78,
+        highContrastEdgeRatio: 0.11,
+        colorSaturationMean: 0.06,
+        horizontalLineScore: 0.12,
+      },
+      userPrompt: 'Giải bài tập vật lý câu 1 giúp mình',
+      ocrText: 'Câu 1: Cho vật khối lượng m = 2 kg chuyển động với vận tốc 10 m/s. Tính động năng của vật? A. 50 J B. 100 J C. 200 J D. 20 J',
+      ocrConfidence: 91,
+    });
+
+    const cCode = visionClassifierDay46.classifyVisionImage({
+      heuristics: {
+        width: 1440,
+        height: 900,
+        darkPixelRatio: 0.76,
+        nearWhiteRatio: 0.04,
+        highContrastEdgeRatio: 0.14,
+        colorSaturationMean: 0.15,
+        horizontalLineScore: 0.08,
+      },
+      userPrompt: 'Fix lỗi code này giúp mình',
+      ocrText: 'TypeError: Cannot read properties of undefined (reading "map")\n  at App.tsx (line 42:15)\nconst items = data.map((x) => x.id);',
+      ocrConfidence: 89,
+    });
+
+    const cTable = visionClassifierDay46.classifyVisionImage({
+      heuristics: {
+        width: 1280,
+        height: 820,
+        darkPixelRatio: 0.06,
+        nearWhiteRatio: 0.74,
+        highContrastEdgeRatio: 0.15,
+        colorSaturationMean: 0.07,
+        horizontalLineScore: 0.45,
+      },
+      userPrompt: 'Phân tích bảng số liệu BCTC này',
+      ocrText: 'Chỉ tiêu | Q1 2025 | Q2 2025 | Q3 2025\nDoanh thu (tỷ VNĐ) | 1240 | 1380 | 1520\nLNST (tỷ VNĐ) | 210 | 245 | 290\nROE 18.5% | P/E 14.2',
+      ocrConfidence: 90,
+    });
+
+    const cChart = visionClassifierDay46.classifyVisionImage({
+      heuristics: {
+        width: 1280,
+        height: 720,
+        darkPixelRatio: 0.65,
+        nearWhiteRatio: 0.05,
+        highContrastEdgeRatio: 0.13,
+        colorSaturationMean: 0.42,
+        horizontalLineScore: 0.44,
+      },
+      userPrompt: 'Xem biểu đồ nến này thế nào',
+      ocrText: 'FPT VN30 MA20 132.5 RSI 64.2 MACD +1.8',
+      ocrConfidence: 82,
+    });
+
+    const cHandwritten = visionClassifierDay46.classifyVisionImage({
+      heuristics: {
+        width: 1000,
+        height: 1300,
+        darkPixelRatio: 0.12,
+        nearWhiteRatio: 0.46,
+        highContrastEdgeRatio: 0.09,
+        colorSaturationMean: 0.11,
+        horizontalLineScore: 0.22,
+      },
+      userPrompt: 'Đọc giúp tờ giấy viết tay nháp này',
+      ocrText: 't1m x b1et 2x + 3 = 11',
+      ocrConfidence: 44,
+    });
+
+    const cPhoto = visionClassifierDay46.classifyVisionImage({
+      heuristics: {
+        width: 1280,
+        height: 960,
+        darkPixelRatio: 0.22,
+        nearWhiteRatio: 0.12,
+        highContrastEdgeRatio: 0.05,
+        colorSaturationMean: 0.56,
+        horizontalLineScore: 0.05,
+      },
+      userPrompt: 'Đây là cảnh ở đâu vậy?',
+      ocrText: '',
+      ocrConfidence: 0,
+    });
+
+    const allSixOk =
+      cHomework.category === 'HOMEWORK_MATH_STEM' &&
+      cHomework.shouldInvertForOcr === false &&
+      cCode.category === 'CODE_ERROR_SCREENSHOT' &&
+      cCode.shouldInvertForOcr === true &&
+      cTable.category === 'DATA_TABLE_DOCUMENT' &&
+      cChart.category === 'CHART_DIAGRAM_GRAPH' &&
+      cChart.needsVisualInspection === true &&
+      cHandwritten.category === 'HANDWRITTEN_NOTE' &&
+      cHandwritten.needsVisualInspection === true &&
+      cPhoto.category === 'GENERAL_PHOTO' &&
+      cPhoto.needsVisualInspection === true;
+
+    results.push({
+      name: 'Test_Day46_Image_Category_Classifier_6_Types',
+      input: '6 categories (Homework, Dark IDE Code, Table/BCTC, Chart/Diagram, Handwritten, General Photo)',
+      mode: 'DAY46_CLASSIFIER_6_TYPES',
+      output: [
+        `hw=${cHomework.category}`,
+        `code=${cCode.category}(invert=${cCode.shouldInvertForOcr})`,
+        `table=${cTable.category}`,
+        `chart=${cChart.category}(vis=${cChart.needsVisualInspection})`,
+        `hand=${cHandwritten.category}(vis=${cHandwritten.needsVisualInspection})`,
+        `photo=${cPhoto.category}`,
+      ],
+      score: allSixOk ? 10 : 0,
+      passed: allSixOk,
+      details: allSixOk
+        ? 'Phân loại chính xác 6/6 nhóm ảnh Vision Lab cục bộ (<5ms, 0 token) và tự bật shouldInvertForOcr=true cho IDE/Terminal nền tối'
+        : `Phân loại sai: hw=${cHomework.category}, code=${cCode.category}(inv=${cCode.shouldInvertForOcr}), table=${cTable.category}, chart=${cChart.category}, hand=${cHandwritten.category}, photo=${cPhoto.category}`,
+    });
+  }
+
+  // TEST 239: Test_Day46_TokenSaver_Vs_Hybrid_Routing_Policy
+  {
+    const cleanCodeCls = visionClassifierDay46.classifyVisionImage({
+      heuristics: { darkPixelRatio: 0.75, highContrastEdgeRatio: 0.14, colorSaturationMean: 0.12 },
+      ocrText: 'ReferenceError: fetchUser is not defined\nconst res = await fetchUser(id);\nfunction loadProfile(id) { return res; }',
+      ocrConfidence: 92,
+    });
+    const codePolicy = visionClassifierDay46.decideVisionRoutingPolicy({
+      classification: cleanCodeCls,
+      ocrConfidence: 92,
+      cleanTextLength: 145,
+      ocrText: 'ReferenceError: fetchUser is not defined\nconst res = await fetchUser(id);\nfunction loadProfile(id) { return res; }',
+      imageWidth: 1280,
+      imageHeight: 720,
+    });
+
+    const diagramHwCls = visionClassifierDay46.classifyVisionImage({
+      heuristics: { nearWhiteRatio: 0.72, colorSaturationMean: 0.08 },
+      userPrompt: 'Giải câu 3 giúp mình',
+      ocrText: 'Câu 3: Cho mạch điện như hình vẽ bên gồm R1 = 10 ohm, R2 = 20 ohm, nguồn U = 12V. Tính cường độ dòng điện qua mỗi nhánh.',
+      ocrConfidence: 91,
+    });
+    const diagramHwPolicy = visionClassifierDay46.decideVisionRoutingPolicy({
+      classification: diagramHwCls,
+      ocrConfidence: 91,
+      cleanTextLength: 120,
+      ocrText: 'Câu 3: Cho mạch điện như hình vẽ bên gồm R1 = 10 ohm, R2 = 20 ohm, nguồn U = 12V. Tính cường độ dòng điện qua mỗi nhánh.',
+    });
+
+    const chartCls = visionClassifierDay46.classifyVisionImage({
+      heuristics: { colorSaturationMean: 0.45, horizontalLineScore: 0.48 },
+      userPrompt: 'Phân tích biểu đồ RSI',
+      ocrText: 'MA20 MA50 RSI 72 MACD VN-Index',
+      ocrConfidence: 88,
+    });
+    const chartPolicy = visionClassifierDay46.decideVisionRoutingPolicy({
+      classification: chartCls,
+      ocrConfidence: 88,
+      cleanTextLength: 90,
+    });
+
+    const lowConfPolicy = visionClassifierDay46.decideVisionRoutingPolicy({
+      classification: cleanCodeCls,
+      ocrConfidence: 64,
+      cleanTextLength: 120,
+    });
+
+    const forcedIncludePolicy = visionClassifierDay46.decideVisionRoutingPolicy({
+      classification: cleanCodeCls,
+      ocrConfidence: 95,
+      cleanTextLength: 180,
+      userForcedMode: 'INCLUDE_IMAGE',
+    });
+
+    const offlineFallbackPolicy = visionClassifierDay46.decideVisionRoutingPolicy({
+      classification: cleanCodeCls,
+      ocrConfidence: 0,
+      cleanTextLength: 0,
+      ocrOk: false,
+    });
+
+    const passed =
+      codePolicy.routingMode === 'TEXT_FIRST_TOKEN_SAVER' &&
+      codePolicy.estimatedTokensSaved > 0 &&
+      codePolicy.shouldIncludeRawImage === false &&
+      diagramHwPolicy.routingMode === 'HYBRID_OCR_PLUS_VISION' &&
+      diagramHwPolicy.shouldIncludeRawImage === true &&
+      diagramHwPolicy.estimatedTokensSaved === 0 &&
+      chartPolicy.routingMode === 'HYBRID_OCR_PLUS_VISION' &&
+      chartPolicy.shouldIncludeRawImage === true &&
+      lowConfPolicy.routingMode === 'HYBRID_OCR_PLUS_VISION' &&
+      lowConfPolicy.needsLowConfidenceCrossCheck === true &&
+      forcedIncludePolicy.routingMode === 'HYBRID_OCR_PLUS_VISION' &&
+      offlineFallbackPolicy.routingMode === 'VISION_ONLY_FALLBACK';
+
+    results.push({
+      name: 'Test_Day46_TokenSaver_Vs_Hybrid_Routing_Policy',
+      input: 'Clean code (conf 92%) vs Diagram homework ("như hình vẽ") vs Chart vs Low conf (64%) vs INCLUDE_IMAGE vs Offline',
+      mode: 'DAY46_ROUTING_POLICY',
+      output: [
+        `cleanCode=${codePolicy.routingMode}(saved=${codePolicy.estimatedTokensSaved})`,
+        `diagramHw=${diagramHwPolicy.routingMode}`,
+        `chart=${chartPolicy.routingMode}`,
+        `lowConf=${lowConfPolicy.routingMode}(xcheck=${lowConfPolicy.needsLowConfidenceCrossCheck})`,
+        `forced=${forcedIncludePolicy.routingMode}`,
+        `offline=${offlineFallbackPolicy.routingMode}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Chính sách tiết kiệm token chuẩn xác: code sạch kích hoạt TEXT_FIRST_TOKEN_SAVER (tiết kiệm ~${codePolicy.estimatedTokensSaved} token), còn bài có "như hình vẽ", biểu đồ, OCR <72%, INCLUDE_IMAGE đều khóa cứng HYBRID_OCR_PLUS_VISION và offline rơi êm về VISION_ONLY_FALLBACK`
+        : `Chính sách định tuyến sai: code=${codePolicy.routingMode}, diag=${diagramHwPolicy.routingMode}, chart=${chartPolicy.routingMode}, low=${lowConfPolicy.routingMode}`,
+    });
+  }
+
+  // TEST 240: Test_Day46_Tesseract_Mock_Pipeline_Invert_And_Idle_RAM
+  {
+    let initCalls = 0;
+    let terminateCalls = 0;
+    let activeNow = 0;
+    let maxConcurrent = 0;
+    let seenInverted = false;
+    let simulateTimeout = false;
+    const pendingTimers = new Set();
+
+    const mockAdapter = {
+      async init(langs) {
+        initCalls += 1;
+        return { languagesLoaded: langs || 'vie+eng', estimatedHeapMb: 46 };
+      },
+      async recognize(params) {
+        activeNow += 1;
+        if (activeNow > maxConcurrent) maxConcurrent = activeNow;
+        if (params.inverted) seenInverted = true;
+        try {
+          await new Promise((resolve) => {
+            const delay = simulateTimeout ? 250 : 15;
+            const entry = { resolve, timer: null };
+            entry.timer = setTimeout(() => {
+              pendingTimers.delete(entry);
+              resolve();
+            }, delay);
+            pendingTimers.add(entry);
+          });
+          return {
+            text: 'const sum = (a: number, b: number) => a + b;\nconsole.log(sum(2, 3));',
+            confidence: 91,
+            languagesUsed: params.languages,
+            estimatedHeapMb: 50,
+          };
+        } finally {
+          activeNow = Math.max(0, activeNow - 1);
+        }
+      },
+      async terminate() {
+        terminateCalls += 1;
+        for (const entry of pendingTimers) {
+          clearTimeout(entry.timer);
+          entry.resolve();
+        }
+        pendingTimers.clear();
+      },
+      getEstimatedHeapMb() {
+        return 50;
+      },
+    };
+
+    visionRouterDay46.setOcrRuntimeAdapterForTest(mockAdapter);
+    visionRouterDay46.configureOcrRamPolicyForTest({
+      idleTtlMs: 45,
+      hiddenTabTtlMs: 25,
+      maxRunsBeforeRecycle: 20,
+      timeoutMs: 80,
+    });
+
+    try {
+      // 1) Concurrent calls across multiple panes -> single Worker, serial queue, invert preserved
+      const [r1, r2] = await Promise.all([
+        visionRouterDay46.runLocalOcr(DUMMY_PNG_DATA_URL, { shouldInvert: true }),
+        visionRouterDay46.runLocalOcr(DUMMY_PNG_DATA_URL, { shouldInvert: false }),
+      ]);
+      const telReady = visionRouterDay46.getOcrMemoryTelemetry();
+
+      // 2) AbortSignal cancellation without throwing
+      const ac = new AbortController();
+      ac.abort();
+      const rAborted = await visionRouterDay46.runLocalOcr(DUMMY_PNG_DATA_URL, {
+        signal: ac.signal,
+      });
+
+      // 3) Auto-Idle TTL reclaim -> IDLE (0 MB)
+      await new Promise((r) => setTimeout(r, 75));
+      const telAfterIdle = visionRouterDay46.getOcrMemoryTelemetry();
+
+      // 4) Timeout graceful degradation -> ok: false, timedOut: true (does NOT throw)
+      simulateTimeout = true;
+      const rTimeout = await visionRouterDay46.runLocalOcr(DUMMY_PNG_DATA_URL, {
+        timeoutMs: 60,
+      });
+      simulateTimeout = false;
+
+      // 5) Manual reclaim -> IDLE (0 MB)
+      await visionRouterDay46.runLocalOcr(DUMMY_PNG_DATA_URL, { shouldInvert: false });
+      await visionRouterDay46.terminateOcrWorker('manual');
+      const telAfterManual = visionRouterDay46.getOcrMemoryTelemetry();
+
+      const passed =
+        r1.ok &&
+        r2.ok &&
+        seenInverted === true &&
+        initCalls >= 1 &&
+        maxConcurrent === 1 &&
+        telReady.totalRuns === 2 &&
+        rAborted.ok === false &&
+        rAborted.aborted === true &&
+        telAfterIdle.state === 'IDLE' &&
+        telAfterIdle.estimatedHeapMb === 0 &&
+        telAfterIdle.idleReclaimCount >= 1 &&
+        rTimeout.ok === false &&
+        rTimeout.timedOut === true &&
+        telAfterManual.state === 'IDLE' &&
+        telAfterManual.estimatedHeapMb === 0 &&
+        terminateCalls >= 2;
+
+      results.push({
+        name: 'Test_Day46_Tesseract_Mock_Pipeline_Invert_And_Idle_RAM',
+        input: 'Offline TesseractRuntimeAdapter: invert + 1-worker FIFO queue + AbortSignal + Timeout fallback + Auto-Idle & Manual RAM reclaim',
+        mode: 'DAY46_TESSERACT_RAM_MOCK',
+        output: [
+          `initCalls=${initCalls}`,
+          `maxConcurrent=${maxConcurrent}`,
+          `inverted=${seenInverted}`,
+          `aborted=${rAborted.aborted}`,
+          `afterIdle=${telAfterIdle.state}/${telAfterIdle.estimatedHeapMb}MB`,
+          `timeoutFallback=${!rTimeout.ok && rTimeout.timedOut}`,
+          `afterManual=${telAfterManual.state}/${telAfterManual.estimatedHeapMb}MB`,
+        ],
+        score: passed ? 10 : 0,
+        passed,
+        details: passed
+          ? `Mock Tesseract chạy 100% offline chuẩn xác: 1 Worker FIFO (maxConcurrent=1), truyền inverted=true, hủy sạch qua AbortSignal, timeout trượt êm không crash, Auto-Idle & Manual Reclaim đưa RAM về IDLE (0 MB)`
+          : `Thất bại: r1=${r1.ok}, maxC=${maxConcurrent}, inv=${seenInverted}, abort=${rAborted.aborted}, idle=${telAfterIdle.state}/${telAfterIdle.estimatedHeapMb}, to=${rTimeout.timedOut}, man=${telAfterManual.state}`,
+      });
+    } finally {
+      visionRouterDay46.setOcrRuntimeAdapterForTest(null);
+      visionRouterDay46.configureOcrRamPolicyForTest(null);
+    }
+  }
+
+  // TEST 241: Test_Day46_PII_Masking_And_Domain_SubRouting
+  {
+    const sampleSecretOcr = [
+      '#include <iostream>',
+      'int main() {',
+      '  const char* openai = "sk-proj-1234567890abcdef1234567890";',
+      '  const char* gh = "ghp_abcdefghijklmnopqrstuvwxyz123456";',
+      '  // Liên hệ SĐT: 0912345678, STK Vietcombank: 0011004291827',
+      '  // Công thức F = m*a, điện trở 10kΩ, H2SO4, P/E 14.5, ROE 18%, giá 15.000.000đ',
+      '  return 0;',
+      '}',
+    ].join('\n');
+
+    visionRouterDay46.setOcrRuntimeAdapterForTest({
+      async init(langs) {
+        return { languagesLoaded: langs, estimatedHeapMb: 40 };
+      },
+      async recognize() {
+        return { text: sampleSecretOcr, confidence: 93, languagesUsed: 'vie+eng' };
+      },
+      async terminate() {},
+    });
+
+    try {
+      const pipeRes = await visionRouterDay46.runVisionOcrPipeline({
+        userText: 'Sửa lỗi đoạn code C++ này giúp mình',
+        imageDataUrl: DUMMY_PNG_DATA_URL,
+        heuristicsOverride: { darkPixelRatio: 0.74, highContrastEdgeRatio: 0.14, colorSaturationMean: 0.1 },
+        recordQuota: false,
+      });
+
+      const tag = pipeRes?.contextTag || '';
+      const piiClean =
+        Boolean(pipeRes) &&
+        pipeRes.piiResult.totalMasked >= 4 &&
+        !tag.includes('sk-proj-1234567890') &&
+        !tag.includes('ghp_abcdefghij') &&
+        !tag.includes('0912345678') &&
+        !tag.includes('0011004291827');
+
+      const stemFinancePreserved =
+        tag.includes('#include <iostream>') &&
+        tag.includes('10kΩ') &&
+        tag.includes('H2SO4') &&
+        tag.includes('P/E 14.5') &&
+        tag.includes('15.000.000đ');
+
+      const subCode = visionClassifierDay46.inferVisionSubDomain('CODE_ERROR_SCREENSHOT', 'int main() { return 0; }');
+      const subMath = visionClassifierDay46.inferVisionSubDomain('HOMEWORK_MATH_STEM', 'Câu 1: Tính tích phân và đạo hàm của hàm số f(x)');
+      const subElec = visionClassifierDay46.inferVisionSubDomain('CHART_DIAGRAM_GRAPH', 'ESP32 GPIO21 SDA SCL R1 10kΩ VCC 3.3V GND');
+      const subFin = visionClassifierDay46.inferVisionSubDomain('DATA_TABLE_DOCUMENT', 'BCTC Q3 2025: Doanh thu 1500 tỷ, ROE 18%, P/E 14.5');
+
+      const subDomainsOk =
+        subCode === 'STEM_CODE' &&
+        subMath === 'STEM_MATH' &&
+        subElec === 'STEM_ELECTRONICS' &&
+        subFin === 'FINANCE_QUANT' &&
+        pipeRes.classification.suggestedSubDomain === 'STEM_CODE';
+
+      const passed = piiClean && stemFinancePreserved && subDomainsOk;
+      results.push({
+        name: 'Test_Day46_PII_Masking_And_Domain_SubRouting',
+        input: 'OCR with sk-proj/ghp_/phone/STK + C++/STEM/Finance terms + 4 sub-domain mappings',
+        mode: 'DAY46_PII_AND_SUBDOMAIN',
+        output: [
+          `piiMasked=${pipeRes?.piiResult?.totalMasked}`,
+          `piiClean=${piiClean}`,
+          `preserved=${stemFinancePreserved}`,
+          `subDomains=[${subCode},${subMath},${subElec},${subFin}]`,
+        ],
+        score: passed ? 10 : 0,
+        passed,
+        details: passed
+          ? `Che sạch ${pipeRes.piiResult.totalMasked} mục PII/Secret (sk-..., ghp_..., SĐT, STK) trong [VISION_OCR_PREEXTRACT], giữ nguyên 100% C++/10kΩ/H2SO4/P/E 14.5/15.000.000đ và ánh xạ đúng 4 nhánh STEM_CODE / STEM_MATH / STEM_ELECTRONICS / FINANCE_QUANT`
+          : `Thất bại: piiClean=${piiClean}, preserved=${stemFinancePreserved}, subDomains=${subDomainsOk}`,
+      });
+    } finally {
+      visionRouterDay46.setOcrRuntimeAdapterForTest(null);
+    }
+  }
+
+  // TEST 242: Test_Day46_Slash_OCR_ZeroToken_And_Exclusion_Guard
+  {
+    const mockOcrAdapter = {
+      async init(langs) {
+        return { languagesLoaded: langs, estimatedHeapMb: 42 };
+      },
+      async recognize(params) {
+        return {
+          text: 'Bài 2: Giải phương trình bậc hai x^2 - 5x + 6 = 0 và tìm nghiệm dương.',
+          confidence: 94,
+          languagesUsed: params.languages,
+        };
+      },
+      async terminate() {},
+    };
+
+    visionRouterDay46.setOcrRuntimeAdapterForTest(mockOcrAdapter);
+    aiService.setVisionOcrRuntimeAdapterForTest(mockOcrAdapter);
+
+    try {
+      const slashZero = await visionRouterDay46.runVisionOcrPipeline({
+        userText: '/ocr',
+        imageDataUrl: DUMMY_PNG_DATA_URL,
+        recordQuota: false,
+      });
+
+      const slashEn = visionRouterDay46.parseSlashOcrCommand('/ocr en');
+      const slashFollowUp = visionRouterDay46.parseSlashOcrCommand('/ocr giải chi tiết bài này');
+
+      // Verify end-to-end 0-token return from sendMessageToTomorrow without touching cloud APIs
+      const aiZeroRes = await aiService.sendMessageToTomorrow(
+        '/ocr',
+        { userName: 'Minh', nickname: 'bạn', interests: [], habits: [] },
+        [],
+        DUMMY_PNG_DATA_URL
+      );
+
+      // Non-image turns must bypass Vision OCR completely (0ms, returns null)
+      const nonImageSamples = [
+        'hôm nay mình hơi buồn và mệt mỏi quá',
+        'okk',
+        'yo',
+        '/py 2+2',
+        '/ohm V=12 R=4k7',
+        '/balance Fe + O2 -> Fe3O4',
+        '/paper attention is all you need',
+        '/cheatsheet physics',
+      ];
+      let allBypassed = true;
+      for (const msg of nonImageSamples) {
+        const res = await visionRouterDay46.runVisionOcrPipeline({
+          userText: msg,
+          imageDataUrl: undefined,
+        });
+        const slashParsed = visionRouterDay46.parseSlashOcrCommand(msg);
+        if (res !== null || slashParsed !== null) {
+          allBypassed = false;
+        }
+      }
+
+      const passed =
+        Boolean(slashZero) &&
+        slashZero.isZeroTokenSlashOcr === true &&
+        slashZero.shouldIncludeRawImage === false &&
+        Boolean(slashZero.directReplyText && slashZero.directReplyText.includes('x^2 - 5x + 6 = 0')) &&
+        slashEn?.isStandaloneZeroToken === true &&
+        slashEn?.languages === 'eng' &&
+        slashFollowUp?.isStandaloneZeroToken === false &&
+        slashFollowUp?.followUpQuestion === 'giải chi tiết bài này' &&
+        aiZeroRes.jarvis_intent === 'system_command' &&
+        Boolean(aiZeroRes.visionOcrMeta?.isZeroTokenCommand) &&
+        allBypassed === true;
+
+      results.push({
+        name: 'Test_Day46_Slash_OCR_ZeroToken_And_Exclusion_Guard',
+        input: '/ocr (+ image -> 0-token) + 8 non-image guards (COMPANION, STOP, PING, /py, /ohm, /balance, /paper, /cheatsheet)',
+        mode: 'DAY46_SLASH_OCR_GUARD',
+        output: [
+          `zeroToken=${slashZero?.isZeroTokenSlashOcr}`,
+          `aiDirect=${Boolean(aiZeroRes.visionOcrMeta?.isZeroTokenCommand)}`,
+          `allNonImageBypassed=${allBypassed}`,
+        ],
+        score: passed ? 10 : 0,
+        passed,
+        details: passed
+          ? 'Lệnh /ocr kèm ảnh trả kết quả cục bộ 0-token tức thì (không gọi OpenAI/Gemini); 8/8 luồng không ảnh (tâm sự, STOP, PING, lệnh GĐ 1-3) bỏ qua hoàn toàn OCR (0ms, 0 xung đột)'
+          : `Thất bại: zero=${slashZero?.isZeroTokenSlashOcr}, aiDirect=${aiZeroRes?.visionOcrMeta?.isZeroTokenCommand}, bypass=${allBypassed}`,
+      });
+    } finally {
+      visionRouterDay46.setOcrRuntimeAdapterForTest(null);
+      aiService.setVisionOcrRuntimeAdapterForTest(null);
+    }
+  }
+
+  // TEST 243: Test_Day46_Context_Cap_Storage_Limit_And_Quota_Stats
+  {
+    const longOcrText = 'Doanh thu Q1 2025 đạt 1500 tỷ VNĐ, tăng trưởng 22% YoY. '.repeat(90);
+    const contextTag = visionRouterDay46.buildVisionOcrContextTag({
+      category: 'DATA_TABLE_DOCUMENT',
+      routingMode: 'TEXT_FIRST_TOKEN_SAVER',
+      confidence: 92,
+      subDomain: 'FINANCE_QUANT',
+      maskedText: longOcrText,
+    });
+
+    const bounded = aiService.composeBoundedSystemContext(
+      [
+        { priority: 'CRITICAL_LOCAL_COMPUTE', content: '[QUANT_ENGINE_RESULT: IRR=14.2%, NPV=120tr]' },
+        { priority: 'PRIMARY_EVIDENCE', content: contextTag },
+        { priority: 'PRIMARY_EVIDENCE', content: '[WEB_SEARCH: ' + 'x'.repeat(3500) + ']' },
+        { priority: 'VERIFICATION_DIRECTIVE', content: '[FACT_GUARD: Đối chiếu chính xác số liệu]' },
+        { priority: 'PERSONAL_MEMORY', content: '[MEMORY_VAULT: ' + 'y'.repeat(1200) + ']' },
+      ],
+      4800
+    );
+
+    const compactMeta = visionRouterDay46.buildCompactVisionOcrMeta({
+      category: 'DATA_TABLE_DOCUMENT',
+      categoryLabelVi: 'Bảng số liệu & Tài liệu',
+      routingMode: 'TEXT_FIRST_TOKEN_SAVER',
+      confidence: 92,
+      charCount: longOcrText.length,
+      estimatedTokensSaved: 740,
+      piiMaskedCount: 1,
+      durationMs: 420,
+      previewText: `data:image/png;base64,${'B'.repeat(400)} ${longOcrText}`,
+      subDomain: 'FINANCE_QUANT',
+      originalUserPrompt: 'Phân tích bảng số liệu BCTC quý 1/2025 này giúp mình',
+    });
+
+    const metaJson = JSON.stringify(compactMeta);
+    const metaBytes = Buffer.byteLength(metaJson, 'utf8');
+    const noBase64InMeta = !metaJson.includes('data:image/') && !metaJson.includes('BBBBBBBBBB');
+
+    // Quota tracking inside existing TOMORROW_QUOTA_STATS_V1 (0 new AsyncStorage keys)
+    const keysBefore = Object.keys(asyncStorageMap).filter((k) => !k.startsWith('LEGACY_'));
+    const beforeSummary = await quotaShieldDay46.getQuotaSummary();
+    await quotaShieldDay46.recordVisionTokensSaved(740);
+    const afterSummary = await quotaShieldDay46.getQuotaSummary();
+    const keysAfter = Object.keys(asyncStorageMap).filter((k) => !k.startsWith('LEGACY_'));
+    const noNewStorageKey =
+      keysAfter.every((k) => keysBefore.includes(k) || k === 'TOMORROW_QUOTA_STATS_V1');
+
+    const passed =
+      contextTag.length <= 1600 &&
+      contextTag.startsWith('[VISION_OCR_PREEXTRACT:') &&
+      bounded.length <= 4800 &&
+      bounded.includes('[VISION_OCR_PREEXTRACT:') &&
+      metaBytes <= 1200 &&
+      compactMeta.previewText.length <= 600 &&
+      noBase64InMeta &&
+      afterSummary.visionTokensSavedToday >= beforeSummary.visionTokensSavedToday + 740 &&
+      noNewStorageKey;
+
+    results.push({
+      name: 'Test_Day46_Context_Cap_Storage_Limit_And_Quota_Stats',
+      input: '[VISION_OCR_PREEXTRACT] <= 1600c + Compound Cap <= 4800c + visionOcrMeta <= 1200B (0 base64) + TOMORROW_QUOTA_STATS_V1',
+      mode: 'DAY46_CAP_STORAGE_QUOTA',
+      output: [
+        `tagLen=${contextTag.length}(<=1600)`,
+        `compoundLen=${bounded.length}(<=4800)`,
+        `metaBytes=${metaBytes}(<=1200)`,
+        `noBase64=${noBase64InMeta}`,
+        `savedDelta=+${afterSummary.visionTokensSavedToday - beforeSummary.visionTokensSavedToday}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Thẻ OCR=${contextTag.length}c (<=1600c), Compound Cap=${bounded.length}c (<=4800c), visionOcrMeta=${metaBytes}B (<=1200B, 0 base64), cộng dồn +740 token tiết kiệm vào TOMORROW_QUOTA_STATS_V1 (0 khóa mới)`
+        : `Thất bại: tag=${contextTag.length}, cap=${bounded.length}, metaB=${metaBytes}, noB64=${noBase64InMeta}, noNewKey=${noNewStorageKey}`,
+    });
+  }
+
+  // TEST 244: Test_Day46_Global_Invariants_And_Regression_Guard
+  {
+    const prevCount = results.length;
+    const prevAllPassed = results.every((r) => r.passed);
+
+    const sysWords = (aiService.SYSTEM_INSTRUCTION || '').trim().split(/\s+/).filter(Boolean).length;
+    const promptBudgetOk = sysWords > 0 && sysWords < 450;
+
+    const immutableKeys = backupService.IMMUTABLE_STORAGE_KEYS || [];
+    const exact5Keys =
+      immutableKeys.length === 5 &&
+      [
+        'CHAT_SESSIONS_V2',
+        'USER_MEMORY_PROFILE_V1',
+        'TOMORROW_THEME_MODE',
+        'TOMORROW_QUOTA_STATS_V1',
+        'TOMORROW_NOTEBOOKS_V1',
+      ].every((k) => immutableKeys.includes(k));
+
+    const apiFiles = fs
+      .readdirSync(path.join(__dirname, 'api'))
+      .filter((f) => f.endsWith('.js') && !f.startsWith('_'));
+    const coreApiPresent = ['proxy.js', 'search.js', 'news.js', 'market.js'].every((f) =>
+      apiFiles.includes(f)
+    );
+    const apiSlotsLocked = apiFiles.length <= 5 && coreApiPresent;
+
+    const pkgJson = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8'));
+    const zeroNewNpmPackages =
+      !pkgJson.dependencies?.['tesseract.js'] && !pkgJson.devDependencies?.['tesseract.js'];
+
+    const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
+    const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
+    const promptBoxSource = fs.readFileSync(path.join(__dirname, 'components/PromptBox.tsx'), 'utf8');
+    const chatBubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
+    const visionCardExists = fs.existsSync(path.join(__dirname, 'components/VisionOcrCard.tsx'));
+    const visionStudioExists = fs.existsSync(path.join(__dirname, 'components/VisionOcrStudioModal.tsx'));
+
+    const uiWiredOk =
+      /Online • v4\.42/.test(appSource) &&
+      appSource.includes('VisionOcrStudioModal') &&
+      chatBubbleSource.includes('VisionOcrCard') &&
+      paletteSource.includes('act-vision-ocr-studio') &&
+      !paletteSource.includes('API hôm nay:') &&
+      promptBoxSource.includes('Tự động (OCR thông minh)') &&
+      visionCardExists &&
+      visionStudioExists;
+
+    const passed =
+      prevAllPassed &&
+      promptBudgetOk &&
+      exact5Keys &&
+      apiSlotsLocked &&
+      zeroNewNpmPackages &&
+      uiWiredOk;
+
+    results.push({
+      name: 'Test_Day46_Global_Invariants_And_Regression_Guard',
+      input: `Regression ${prevCount}/${prevCount} + SYSTEM_INSTRUCTION < 450w + 5 AsyncStorage keys + 0 new ./api/ endpoints + 0 new npm packages + Online • v4.42`,
+      mode: 'DAY46_GLOBAL_INVARIANTS',
+      output: [
+        `prevAllPassed=${prevAllPassed}(${prevCount})`,
+        `sysWords=${sysWords}(<450)`,
+        `exact5Keys=${exact5Keys}`,
+        `apiSlots=${apiFiles.length}/12`,
+        `zeroNpm=${zeroNewNpmPackages}`,
+        `uiWiredOk=${uiWiredOk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Mở màn Giai đoạn 4 hoàn hảo: hồi quy ${prevCount}/${prevCount} PASS 100%, SYSTEM_INSTRUCTION=${sysWords} từ (<450), đúng 5 khóa AsyncStorage, ./api/ giữ nguyên ${apiFiles.length}/12 slots, 0 gói npm mới, Online • v4.42 & Vision OCR Studio chuẩn DESIGN.md`
+        : `Thất bại: prev=${prevAllPassed}, sys=${promptBudgetOk}(${sysWords}), 5keys=${exact5Keys}, api=${apiSlotsLocked}(${apiFiles.length}), npm=${zeroNewNpmPackages}, ui=${uiWiredOk}`,
+    });
+  }
+
 // ==================== BÁO CÁO BẢNG TỔNG KẾT VÀ GHI FILE JSON ====================
-console.log(`\n📊 BẢNG ĐIỂM KIỂM THỬ ${results.length} SCENARIOS (TOMORROW V4.41 — ONLINE • V4.41 — DAY 45 PHASE 3 STEM LAB AUDIT & PYODIDE RAM OPTIMIZATION):`);
+console.log(`\n📊 BẢNG ĐIỂM KIỂM THỬ ${results.length} SCENARIOS (TOMORROW V4.42 — ONLINE • V4.42 — DAY 46 PHASE 4 VISION LAB: SMART HOMEWORK & DIAGRAM OCR):`);
 console.log('-'.repeat(75));
 results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
@@ -15995,10 +16685,20 @@ console.log('='.repeat(75));
 
 console.log('\n📊 BẢNG ĐIỂM 10 KỊCH BẢN NGÀY 45 (MILESTONE PHASE 3 STEM LAB AUDIT & PYODIDE RAM — V4.41):');
 console.log('='.repeat(75));
-const day45Results = results.slice(227);
+const day45Results = results.slice(227, 237);
 day45Results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
   console.log(`${icon} [DAY45 ${String(idx + 1).padStart(2, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
+  console.log(`   Chi tiết: ${r.details}`);
+});
+console.log('='.repeat(75));
+
+console.log('\n📊 BẢNG ĐIỂM 7 KỊCH BẢN NGÀY 46 (PHASE 4 VISION LAB: SMART HOMEWORK & DIAGRAM OCR — V4.42):');
+console.log('='.repeat(75));
+const day46Results = results.slice(237);
+day46Results.forEach((r, idx) => {
+  const icon = r.passed ? '✅' : '❌';
+  console.log(`${icon} [DAY46  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
   console.log(`   Chi tiết: ${r.details}`);
 });
 console.log('='.repeat(75));
@@ -16012,9 +16712,9 @@ console.log('='.repeat(75));
 
 // Ghi file training_results.json
 const reportData = {
-  version: 'v4.41',
+  version: 'v4.42',
   timestamp: new Date().toISOString(),
-  architecture: 'Tomorrow v4.41 — Day 45 Milestone Phase 3 STEM Lab Audit & Pyodide RAM Optimization (Single-Worker Serial Queue + AbortSignal, Isolated exec_ns + SymPy Cache/GC Hygiene, Auto-Idle 5m & Hidden-Tab 2m RAM Reclaim, Between-Run Heap/Run-Limit Recycle, Cross-Phase 3-Tier Zero-Collision Routing Matrix, Generalized Compound Context Cap <=4800c, Full Phase 3 PII & Tier-1 STEM Fact Verification including Semantic Scholar, 4-Pillar 12-Check Phase 3 Audit Engine & PII-Free JSON Export, Cmd+K Phase3AuditModal + PyodideLabModal RAM Controls, 10 E2E Day 45 Tests)',
+  architecture: 'Tomorrow v4.42 — Day 46 Phase 4 Vision Lab Launch (6-Category Smart Image Classifier, Lazy Single-Worker Tesseract.js v5 CDN OCR with Dark-Mode Inversion & Auto-Idle RAM Reclaim, Accuracy-First Token-Saving Hybrid Routing Policy, PII Masking & Sub-Domain Playbook Routing, 0-Token /ocr Command & Cmd+K Vision OCR Studio Modal, 7 Day 46 Tests)',
   totalScore,
   maxScore,
   allPassed,
@@ -16053,6 +16753,7 @@ const reportData = {
   day43Scenarios: day43Results,
   day44Scenarios: day44Results,
   day45Scenarios: day45Results,
+  day46Scenarios: day46Results,
   liveEvaluations: liveEvaluations.length > 0 ? liveEvaluations : undefined,
 };
 

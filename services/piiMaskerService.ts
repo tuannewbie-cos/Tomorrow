@@ -938,3 +938,8 @@ export function countRawSecretsInObject(value: unknown, maxDepth: number = 8): n
   }
   return 0;
 }
+
+/**
+ * Day 46 Alias for Vision OCR & outbound pipeline compatibility.
+ */
+export const maskSensitiveData = maskPiiLocally;

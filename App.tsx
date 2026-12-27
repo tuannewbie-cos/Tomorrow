@@ -144,6 +144,9 @@ import { CommandPalette } from './components/CommandPalette';
 import { CommandTriggerButton, CommandTriggerButtonRef } from './components/CommandTriggerButton';
 import { MemoryVaultModal } from './components/MemoryVaultModal';
 import { BackupRestoreModal } from './components/BackupRestoreModal';
+import { VisionOcrStudioModal } from './components/VisionOcrStudioModal';
+import type { VisionOcrMessageMeta } from './services/visionOcrRouter';
+import type { VisionUserForcedMode } from './services/visionClassifierService';
 import { RestoreBackupResult } from './services/backupService';
 import { detectDeepResearchIntent } from './services/webResearcherService';
 import { extractPdfFromFile } from './services/pdfReaderService';
@@ -226,7 +229,13 @@ interface ChatPaneViewProps {
     imageUri?: string,
     forceWebSearch?: boolean,
     telemetry?: KeystrokeTelemetry,
-    quotedSelection?: QuotedSelection | null
+    quotedSelection?: QuotedSelection | null,
+    briefingContextTagOverride?: string,
+    precomputedFinancialResult?: FinancialAnalysisResult | null,
+    chartContextTagOverride?: string,
+    budgetContextTagOverride?: string,
+    redTeamOptionsOverride?: RedTeamOptions,
+    visionOcrModeOverride?: VisionUserForcedMode
   ) => void;
   quotedSelection?: QuotedSelection | null;
   onClearQuoteInPane?: (paneId: string) => void;
@@ -267,6 +276,8 @@ interface ChatPaneViewProps {
   onSaveFormulaToLab?: (draft: LabFormulaDraft) => void;
   onOpenLabNotebookModal?: (seed?: LabNotebookModalSeed) => void;
   onRateLabFlashcard?: (entryId: string, rating: SrsRating) => void;
+  onResendVisionWithImage?: (paneId: string, sessionId: string, meta: VisionOcrMessageMeta) => void;
+  onPushVisionToLab?: (meta: VisionOcrMessageMeta) => void;
   onScroll: (e: any) => void;
   onScrollDownPress: () => void;
   setFlatListRef: (r: FlatList<ChatMessage> | null) => void;
@@ -320,6 +331,8 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
   onSaveFormulaToLab,
   onOpenLabNotebookModal,
   onRateLabFlashcard,
+  onResendVisionWithImage,
+  onPushVisionToLab,
   statusText,
   isDropdownOpen,
   showScrollDown,
@@ -816,8 +829,22 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
               {/* Khung nhập liệu PromptBox Lucian #452 đặt NGAY DƯỚI dòng chào ở chính giữa màn hình */}
               <PromptBox
                 ref={setInputBarRef}
-                onSendMessage={(text, imgBase64, imgUri, forceWebSearch, telemetry, quoteSel) =>
-                  handleSendMessageInPane(pane.id, text, imgBase64, imgUri, forceWebSearch, telemetry, quoteSel)
+                onSendMessage={(text, imgBase64, imgUri, forceWebSearch, telemetry, quoteSel, visionMode) =>
+                  handleSendMessageInPane(
+                    pane.id,
+                    text,
+                    imgBase64,
+                    imgUri,
+                    forceWebSearch,
+                    telemetry,
+                    quoteSel,
+                    undefined,
+                    null,
+                    undefined,
+                    undefined,
+                    undefined,
+                    visionMode
+                  )
                 }
                 quotedSelection={quotedSelection}
                 onClearQuote={() => onClearQuoteInPane?.(pane.id)}
@@ -926,6 +953,12 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
                   onSaveFormulaToLab={onSaveFormulaToLab}
                   onOpenLabNotebookModal={onOpenLabNotebookModal}
                   onRateLabFlashcard={onRateLabFlashcard}
+                  onResendVisionWithImage={
+                    pane.sessionId && onResendVisionWithImage
+                      ? (meta) => onResendVisionWithImage(pane.id, pane.sessionId!, meta)
+                      : undefined
+                  }
+                  onPushVisionToLab={onPushVisionToLab}
                 />
               )}
               style={styles.flatListStyle}
@@ -971,8 +1004,22 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
             {/* Prompt Box Lucian #452 cố định ở đáy khi có tin nhắn */}
             <PromptBox
               ref={setInputBarRef}
-              onSendMessage={(text, imgBase64, imgUri, forceWebSearch, telemetry, quoteSel) =>
-                handleSendMessageInPane(pane.id, text, imgBase64, imgUri, forceWebSearch, telemetry, quoteSel)
+              onSendMessage={(text, imgBase64, imgUri, forceWebSearch, telemetry, quoteSel, visionMode) =>
+                handleSendMessageInPane(
+                  pane.id,
+                  text,
+                  imgBase64,
+                  imgUri,
+                  forceWebSearch,
+                  telemetry,
+                  quoteSel,
+                  undefined,
+                  null,
+                  undefined,
+                  undefined,
+                  undefined,
+                  visionMode
+                )
               }
               quotedSelection={quotedSelection}
               onClearQuote={() => onClearQuoteInPane?.(pane.id)}
@@ -1057,6 +1104,7 @@ export default function App() {
   const [isPrivacyCacheModalOpen, setIsPrivacyCacheModalOpen] = useState<boolean>(false);
   const [isPhase2AuditModalOpen, setIsPhase2AuditModalOpen] = useState<boolean>(false);
   const [isPhase3AuditModalOpen, setIsPhase3AuditModalOpen] = useState<boolean>(false);
+  const [isVisionOcrStudioOpen, setIsVisionOcrStudioOpen] = useState<boolean>(false);
   const [isPyodideLabModalOpen, setIsPyodideLabModalOpen] = useState<boolean>(false);
   const [isMathLatexStudioOpen, setIsMathLatexStudioOpen] = useState<boolean>(false);
   const [isPhysicsLabOpen, setIsPhysicsLabOpen] = useState<boolean>(false);
@@ -2116,7 +2164,8 @@ export default function App() {
     precomputedFinancialResult?: FinancialAnalysisResult | null,
     chartContextTagOverride?: string,
     budgetContextTagOverride?: string,
-    redTeamOptionsOverride?: RedTeamOptions
+    redTeamOptionsOverride?: RedTeamOptions,
+    visionOcrModeOverride?: VisionUserForcedMode
   ) => {
     const targetPaneId = paneId;
     const activeQuote = quotedSelection ?? quotedByPaneId[targetPaneId] ?? null;
@@ -2502,7 +2551,8 @@ export default function App() {
                 : undefined),
           }));
         },
-        activeRepo
+        activeRepo,
+        visionOcrModeOverride
       );
 
       const isDeepOrVision = Boolean(
@@ -2620,6 +2670,7 @@ export default function App() {
           repoSummaryCard: index === 0 ? aiResponse.repoSummaryCard : undefined,
           paperRagMeta: index === 0 ? aiResponse.paperRagMeta : undefined,
           labNotebookMeta: index === 0 ? aiResponse.labNotebookMeta : undefined,
+          visionOcrMeta: index === 0 ? aiResponse.visionOcrMeta : undefined,
           factVerification: isLastReply ? aiResponse.factVerification : undefined,
           piiShield: isLastReply ? aiResponse.piiShield : undefined,
         };
@@ -3614,7 +3665,7 @@ export default function App() {
               <Text style={[styles.headerTitle, { color: themeMode === 'dark' ? '#FFFFFF' : '#09090B' }]}>Tomorrow</Text>
               <View style={[styles.liveBadge, { backgroundColor: theme.liveBadgeBg }]}>
                 <Dot size={18} color={theme.liveBadgeText} />
-                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.41</Text>
+                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.42</Text>
               </View>
             </View>
           </View>
@@ -3904,6 +3955,44 @@ export default function App() {
                       setLabFormulaVault(nextVault);
                       void saveLabFormulaVault(nextVault);
                     }}
+                    onResendVisionWithImage={(pId, sId, meta) => {
+                      const sess = sessionsRef.current.find((s) => s.id === sId);
+                      const lastImgMsg = sess?.messages
+                        ? [...sess.messages]
+                            .reverse()
+                            .find((m) => (m.role === 'user' || m.sender === 'user') && (m.imageBase64 || m.imageUri))
+                        : undefined;
+                      const promptToResend =
+                        meta.originalUserPrompt || 'Hãy phân tích lại trực tiếp từ ảnh gốc giúp mình.';
+                      handleSendMessageInPane(
+                        pId,
+                        promptToResend,
+                        lastImgMsg?.imageBase64,
+                        lastImgMsg?.imageUri,
+                        false,
+                        undefined,
+                        null,
+                        undefined,
+                        null,
+                        undefined,
+                        undefined,
+                        undefined,
+                        'INCLUDE_IMAGE'
+                      );
+                    }}
+                    onPushVisionToLab={(meta) => {
+                      if (meta.category === 'CODE_ERROR_SCREENSHOT') {
+                        const code = meta.previewText || '';
+                        const isPy = /\b(def |import |Traceback|print\()/i.test(code);
+                        setLiveCodeSandboxSeed({
+                          tab: isPy ? 'python' : 'javascript',
+                          code,
+                        });
+                        setIsLiveCodeSandboxOpen(true);
+                      } else {
+                        setIsPyodideLabModalOpen(true);
+                      }
+                    }}
                     statusText={statusText}
                     isDropdownOpen={openDropdownPaneId === pane.id}
                     showScrollDown={!!scrollDownByPane[pane.id]}
@@ -4024,6 +4113,7 @@ export default function App() {
             setIsLabNotebookOpen(true);
           }}
           onOpenPhase3Audit={() => setIsPhase3AuditModalOpen(true)}
+          onOpenVisionOcrStudio={() => setIsVisionOcrStudioOpen(true)}
           onTriggerFactCheck={() => {
             setIsCommandPaletteOpen(false);
             const targetId = activePaneIdRef.current || panesRef.current[0]?.id || 'pane-1';
@@ -4239,6 +4329,23 @@ export default function App() {
           onOpenBackupRestore={() => {
             setIsPhase3AuditModalOpen(false);
             setIsBackupRestoreOpen(true);
+          }}
+        />
+
+        {/* Modal Vision Lab — Quét OCR & Phân loại Ảnh 0-Token (Ngày 46 — Phase 4) */}
+        <VisionOcrStudioModal
+          visible={isVisionOcrStudioOpen}
+          onClose={() => setIsVisionOcrStudioOpen(false)}
+          theme={theme}
+          themeMode={themeMode}
+          onSendToJarvis={(promptText) => {
+            handleSendMessageInPane(
+              activePaneIdRef.current,
+              promptText,
+              undefined,
+              undefined,
+              false
+            );
           }}
         />
 

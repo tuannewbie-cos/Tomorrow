@@ -1,5 +1,5 @@
 # TOMORROW (PROTO-JARVIS) — 90-DAY EXECUTION ROADMAP & STATUS TRACKER
-> **File quy chuẩn:** `PLANNING.md` | **Phiên bản hiện tại:** `v4.41` | **Trạng thái:** ✅ CHỐT HOÀN THÀNH 100% GIAI ĐOẠN 3: PHÒNG LAB STEM 6 MÔN (Ngày 31–45: `v4.27` → `Online • v4.41` — Audit 100/100, Pyodide WASM Single-Worker RAM Optimized, 237/237 test PASS) — Sẵn sàng bước sang Giai đoạn 4 (Thị giác Máy tính: Vision Lab & Camera Bảo mật 0-Cloud từ Ngày 46)
+> **File quy chuẩn:** `PLANNING.md` | **Phiên bản hiện tại:** `v4.42` | **Trạng thái:** 🚀 MỞ MÀN GIAI ĐOẠN 4: THỊ GIÁC MÁY TÍNH — VISION LAB (Ngày 46: `Online • v4.42` — Smart Homework & Diagram OCR cục bộ 1-Worker Tesseract.js + Phân loại ảnh 6 nhóm + Tiết kiệm Token có rào chắn độ chính xác + Vision OCR Studio 0-Token, 244/244 test PASS)
 
 Tài liệu này theo dõi toàn bộ tiến trình phát triển 90 ngày của dự án **Tomorrow (Proto-Jarvis)**, bảo đảm mọi phiên làm việc duy trì tính nhất quán kiến trúc, không suy giảm hiệu năng và bám sát lộ trình từ Core Chatbot đến Trợ lý Cá nhân AI Đa phương tiện thế hệ mới.
 
@@ -20,7 +20,7 @@ Tài liệu này theo dõi toàn bộ tiến trình phát triển 90 ngày của
 | **Phase 1** | **Core Foundation, 3-Layer Reflex, Quota Shield & Vision Lab** | Ngày 1 – 15 | ✅ HOÀN THÀNH 100% (Mốc `Online • v4.11`) |
 | **Phase 2** | **Tin tức Thực & Tài chính Định lượng (Finance & Intel)** | Ngày 16 – 30 | ✅ HOÀN THÀNH 100% (Mốc `Online • v4.26` — Audit 100/100) |
 | **Phase 3** | **Phòng Lab STEM 6 Môn & Tối ưu RAM Pyodide WASM** | Ngày 31 – 45 | ✅ HOÀN THÀNH 100% (Mốc `Online • v4.41` — Audit 100/100, 237/237 PASS) |
-| **Phase 4** | **Thị giác Máy tính: Vision Lab & Camera Bảo mật 0-Cloud Video Call** | Ngày 46 – 60 | ⚪ Sẵn sàng khởi động (Baseline `v4.41`: 237/237 PASS, Prompt 440 từ < 450, Cap <= 4800c, 5 keys, 5/12 slots) |
+| **Phase 4** | **Thị giác Máy tính: Vision Lab & Camera Bảo mật 0-Cloud Video Call** | Ngày 46 – 60 | 🟡 Đang triển khai — Đã xong Ngày 46 (`Online • v4.42`: 244/244 PASS, Prompt 440 từ < 450, Cap <= 4800c, 5 keys, 0 gói npm mới, 0 slot Vercel mới) |
 | **Phase 5** | **Autonomous Local Memory & Knowledge Synthesis** | Ngày 61 – 75 | ⚪ Chưa bắt đầu |
 | **Phase 6** | **Multi-Provider Gateway & Desktop Native Matrix** | Ngày 76 – 90 | ⚪ Đã khởi tạo cổng nền tảng `types/providers.ts` |
 
@@ -778,7 +778,13 @@ Tài liệu này theo dõi toàn bộ tiến trình phát triển 90 ngày của
 
 ---
 
-### GIAI ĐOẠN 4: CAMERA MEDIAPIPE NỘI BỘ (100% PRIVATE TRÊN RAM MACBOOK) (NGÀY 46 – 60)
+### GIAI ĐOẠN 4: THỊ GIÁC MÁY TÍNH — VISION LAB & CAMERA BẢO MẬT 0-CLOUD (NGÀY 46 – 60)
+- [x] **Ngày 46 (`vision/smart-homework-and-diagram-ocr` — `Online • v4.42`): Mở màn Giai đoạn 4 — Smart Homework & Diagram OCR Cục bộ:**
+  - `services/visionClassifierService.ts`: Bộ phân loại ảnh 6 nhóm cục bộ `< 10ms` (0-token): `HOMEWORK_MATH_STEM`, `CODE_ERROR_SCREENSHOT`, `DATA_TABLE_DOCUMENT`, `CHART_DIAGRAM_GRAPH`, `HANDWRITTEN_NOTE`, `GENERAL_PHOTO`; đo `VisualHeuristics` trên Canvas `<= 160x160`, tự bật `shouldInvertForOcr` cho IDE/Terminal nền tối; ánh xạ `suggestedSubDomain` cho `personaRouter.ts`; chính sách định tuyến tiết kiệm token có rào chắn độ chính xác (`TEXT_FIRST_TOKEN_SAVER` chỉ kích hoạt khi sạch chữ `conf >= 72%`, `>= 60` ký tự và không có hình vẽ/đồ thị; còn biểu đồ/sơ đồ/viết tay/OCR mờ khóa cứng `HYBRID_OCR_PLUS_VISION`).
+  - `services/tesseractOcrService.ts`: Động cơ Tesseract.js v5 nạp lười qua CDN (0 gói npm mới trong `package.json`), kiến trúc Singleton 1-Worker FIFO dùng chung cho cả 4 tab Split Screen, Auto-Idle RAM Reclaim (`180s` hiển thị / `90s` ẩn tab về `0 MB`), tái chế sau `20` lượt, timeout cứng `15s`, hỗ trợ `AbortSignal`, tiền xử lý Canvas (xám, đảo màu nền tối, kéo tương phản, scale `1200..2200px`), fallback `vie+eng` → `eng` và degradation êm về `VISION_ONLY_FALLBACK`, kèm `setOcrRuntimeAdapterForTest` chạy 100% offline trên Node.
+  - `services/visionOcrRouter.ts` + `services/aiService.ts` + `services/quotaShield.ts` + `services/piiMaskerService.ts`: Lệnh 0-token `/ocr` (`/ocr`, `/ocr vi`, `/ocr en`, `/ocr raw`), miễn nhiễm 0ms với mọi tin nhắn không có ảnh, bắt buộc lọc PII qua `maskSensitiveData` trước khi đóng gói `[VISION_OCR_PREEXTRACT]` (`<= 1600c` trong Compound Cap `<= 4800c`), ghi nhận `visionTokensSavedToday` vào `TOMORROW_QUOTA_STATS_V1` (0 khóa `AsyncStorage` mới), lưu `visionOcrMeta <= 1200B` (0 base64 trùng lặp).
+  - Giao diện Ember Monochrome `DESIGN.md`: chip chọn chế độ OCR gọn chỉ hiện khi đang đính ảnh trong `components/PromptBox.tsx`, thẻ thu gọn `components/VisionOcrCard.tsx` (Sao chép OCR, Gửi lại kèm ảnh gốc, Đẩy sang Lab/Sandbox ↗) gắn trên `components/ChatBubble.tsx`, và Modal `components/VisionOcrStudioModal.tsx` (dán `Cmd+V`/kéo-thả cục bộ, chỉnh sửa văn bản OCR, giải phóng RAM Worker `0 MB`) mở qua đúng 1 lệnh `act-vision-ocr-studio` trong `Cmd + K` (KHÔNG Footer).
+  - Kiểm chứng: **244/244 test PASS (2440/2440)** (237 hồi quy Ngày 8–45 + 7 test Ngày 46), `SYSTEM_INSTRUCTION = 440` từ (`< 450`), đúng **5 khóa `AsyncStorage`**, **0 gói npm mới**, **0 endpoint mới trong `./api/`**, Header **`Online • v4.42`**.
 - [ ] **MediaPipe Local Vision Engine:** Nhận diện cử chỉ tay (Hand Gestures) và hướng mắt (Gaze/Attention) trực tiếp trên Client.
 - [ ] **Bảo mật tuyệt đối (Zero External Upload):** Khung hình từ webcam xử lý 100% trong bộ nhớ RAM của MacBook, không gửi bất kỳ frame hình ảnh nào lên Vercel hay Cloud API.
 - [ ] **Air-Gesture Control:**

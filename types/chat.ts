@@ -24,6 +24,7 @@ import type { CompactRepoSummaryCard } from '../services/repoContextService';
 import type { PaperRagCompactMeta } from '../services/paperRagRouter';
 import type { LabFormulaVaultState } from '../services/labFormulaNotebookService';
 import type { LabNotebookCompactMeta } from '../services/labNotebookRouter';
+import type { VisionOcrMessageMeta } from '../services/visionOcrRouter';
 
 export interface EmotionData {
   emoji: string;
@@ -109,6 +110,7 @@ export interface ChatMessage {
   repoSummaryCard?: CompactRepoSummaryCard;
   paperRagMeta?: PaperRagCompactMeta;
   labNotebookMeta?: LabNotebookCompactMeta;
+  visionOcrMeta?: VisionOcrMessageMeta;
 }
 
 export interface StudySubject {

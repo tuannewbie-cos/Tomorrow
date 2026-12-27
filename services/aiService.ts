@@ -298,6 +298,17 @@ import {
   type AlgorithmLabCompactMeta,
   type AlgorithmLabRouteDecision,
 } from './algorithmLabRouter';
+import {
+  parseSlashOcrCommand,
+  runVisionOcrPipeline,
+  shouldRunVisionOcrPipeline,
+  setOcrRuntimeAdapterForTest as setVisionOcrRuntimeAdapterForTest,
+  terminateOcrWorker as terminateVisionOcrWorker,
+  type VisionOcrMessageMeta,
+  type VisionOcrPipelineResult,
+} from './visionOcrRouter';
+export { setVisionOcrRuntimeAdapterForTest, terminateVisionOcrWorker };
+import type { VisionUserForcedMode } from './visionClassifierService';
 
 export type Phase2ContextPriority =
   | 'CRITICAL_LOCAL_COMPUTE'
@@ -1249,6 +1260,7 @@ export interface AIResponsePayload {
   repoSummaryCard?: CompactRepoSummaryCard;
   paperRagMeta?: PaperRagCompactMeta;
   labNotebookMeta?: LabNotebookCompactMeta;
+  visionOcrMeta?: VisionOcrMessageMeta;
   // Các trường tương thích ngược nếu module cũ có tham chiếu
   reply?: string;
   emotion?: EmotionData;
@@ -4494,7 +4506,8 @@ async function doSendMessageToTomorrow(
   budgetContextTag?: string,
   redTeamOptions?: RedTeamOptions,
   onStatusTextChange?: (statusText: string | undefined) => void,
-  attachedRepo?: ProjectContextBundle | null
+  attachedRepo?: ProjectContextBundle | null,
+  visionOcrMode?: VisionUserForcedMode
 ): Promise<AIResponsePayload> {
   if (externalSignal?.aborted) {
     return {
@@ -6231,6 +6244,88 @@ async function doSendMessageToTomorrow(
     // HẠNG MỤC 2: Tự động kế thừa ảnh từ 2 tin nhắn gần nhất nếu câu hỏi mang tính tham chiếu hoặc lượt trước lỗi
     const effectiveImageBase64 = imageBase64 || resolveCarriedOverVisionImage(userText, recentChats, imageBase64);
     const hasImage = Boolean(effectiveImageBase64);
+
+    // 0-VISION-OCR (Ngày 46 — Phase 4 Vision Lab):
+    // Miễn nhiễm 100% với tin nhắn không có ảnh (0ms overhead cho COMPANION_MIRROR, STOP_SIGNAL, PING, lệnh GĐ 1-3).
+    // Nếu người dùng gõ `/ocr` tường minh mà chưa đính ảnh -> nhắc gọn 0-token.
+    const slashOcrCheck = parseSlashOcrCommand(userText);
+    if (slashOcrCheck && !hasImage) {
+      const hintReply =
+        'Lệnh `/ocr` cần ảnh đính kèm (bấm nút `+` → `📎 Tệp`, dán `Cmd+V` hoặc kéo-thả ảnh vào khung chat), hoặc mở `Cmd+K` → **👁️ Vision Lab — Quét OCR & Phân loại Ảnh (0-Token)** để quét ngay trên máy.';
+      return {
+        replies: [hintReply],
+        reply: hintReply,
+        session_title: 'Vision OCR cục bộ',
+        should_update_title: recentChats.length === 0,
+        conversation_state: 'expert_guidance',
+        memory_note: '',
+        jarvis_intent: 'system_command',
+      };
+    }
+
+    let visionOcrPipelineResult: VisionOcrPipelineResult | null = null;
+    let visionOcrContextTag = '';
+    let resolvedVisionOcrMeta: VisionOcrMessageMeta | undefined = undefined;
+    let visionPayloadImageBase64: string | undefined = effectiveImageBase64;
+
+    if (hasImage && shouldRunVisionOcrPipeline(effectiveImageBase64)) {
+      try {
+        visionOcrPipelineResult = await runVisionOcrPipeline({
+          userText,
+          imageDataUrl: effectiveImageBase64,
+          userForcedMode: visionOcrMode || 'AUTO',
+          privacySettings,
+          tokenMap: piiTokenMap,
+          signal: externalSignal,
+          onProgress: (pct) => {
+            if (onStatusTextChange) {
+              onStatusTextChange(`👁️ Vision OCR đang đọc ảnh... (${Math.round(pct)}%)`);
+            }
+          },
+        });
+      } catch (ocrErr: any) {
+        console.warn('[VisionOCR] Lỗi pipeline cục bộ, fallback về Vision gốc:', ocrErr?.message || ocrErr);
+      } finally {
+        if (onStatusTextChange) {
+          onStatusTextChange(undefined);
+        }
+      }
+
+      if (visionOcrPipelineResult) {
+        absorbPiiResult(visionOcrPipelineResult.piiResult);
+        resolvedVisionOcrMeta = visionOcrPipelineResult.compactMeta;
+        visionOcrContextTag = visionOcrPipelineResult.contextTag;
+
+        // Lệnh tường minh `/ocr` (0-token AI): trả thẳng kết quả cục bộ không gọi OpenAI/Gemini
+        if (visionOcrPipelineResult.isZeroTokenSlashOcr) {
+          const directReply = visionOcrPipelineResult.directReplyText || 'Đã hoàn tất quét OCR cục bộ.';
+          const zeroPiiMeta =
+            visionOcrPipelineResult.piiResult.hadPii
+              ? buildPiiShieldMeta(visionOcrPipelineResult.piiResult)
+              : undefined;
+          return {
+            replies: [directReply],
+            reply: directReply,
+            session_title: `OCR • ${visionOcrPipelineResult.classification.categoryLabelVi}`,
+            should_update_title: recentChats.length === 0,
+            conversation_state: 'expert_guidance',
+            memory_note: '',
+            jarvis_intent: 'system_command',
+            visionOcrMeta: resolvedVisionOcrMeta,
+            piiShield: zeroPiiMeta,
+          };
+        }
+
+        // Khi TEXT_FIRST_TOKEN_SAVER được chốt an toàn: bỏ đính base64 ảnh thô lên cloud cho lượt này
+        visionPayloadImageBase64 = visionOcrPipelineResult.shouldIncludeRawImage
+          ? effectiveImageBase64
+          : undefined;
+      }
+    }
+
+    const hasVisionOcrContext = Boolean(visionOcrContextTag);
+    const hasImageForModel = Boolean(visionPayloadImageBase64);
+
     const directive = buildLocalReflexDirective(
       userText,
       recentChats,
@@ -6240,6 +6335,11 @@ async function doSendMessageToTomorrow(
       hasImage,
       webSearchContext.topic
     );
+
+    // Liên thông subDomain chuyên môn từ bộ phân loại ảnh 6 nhóm (STEM_CODE, FINANCE_QUANT, STEM_PHYSICS_MECHANICS...)
+    if (visionOcrPipelineResult?.classification?.suggestedSubDomain) {
+      directive.domain = visionOcrPipelineResult.classification.suggestedSubDomain;
+    }
 
     // 0E-RT. ĐỘNG CƠ PHẢN BIỆN CHIẾN LƯỢC (RED-TEAM STRATEGY MODE — Ngày 28 — v4.24)
     const redTeamIntent = detectRedTeamIntent(userText, {
@@ -6547,6 +6647,15 @@ async function doSendMessageToTomorrow(
                 ? directive.dualPersona.outputFormat
                 : 'DEEP_CITE',
             webTopic: 'DEEP_RESEARCH',
+          })
+        : hasVisionOcrContext && visionOcrPipelineResult
+        ? resolveDualPersona({
+            intentMode: 'EXPERT_JARVIS',
+            expertDomain: visionOcrPipelineResult.classification.suggestedSubDomain || 'VISION_LAB',
+            psychProfile: directive.psych,
+            chrono,
+            hasImage: true,
+            userText,
           })
         : directive.dualPersona ||
           resolveDualPersona({
@@ -6937,8 +7046,16 @@ async function doSendMessageToTomorrow(
       hasPyodideContext && stemComputeOutput?.contextTag
         ? `${stemComputeOutput.contextTag}\n[PYODIDE_RULE: Trả lời trọn vẹn trong ĐÚNG 1 bong bóng sạch sẽ (mảng "replies" có đúng 1 phần tử). Trình bày lời giải từng bước mạch lạc khớp 100% với kết quả đã kiểm chứng trong [PYODIDE_STEM_RESULT].]\n\n`
         : '';
+    const visionOcrPrefix =
+      hasVisionOcrContext && visionOcrContextTag
+        ? `${visionOcrContextTag}\n${
+            visionOcrPipelineResult?.needsLowConfidenceCrossCheck
+              ? '[VISION_OCR_RULE: Độ tin cậy OCR thấp (< 70%); BẮT BUỘC đối chiếu trực tiếp với ảnh gốc thay vì tin mù văn bản OCR. Trả lời mạch lạc trong 1 bong bóng.]\n\n'
+              : '[VISION_OCR_RULE: Dùng văn bản đã trích xuất trong [VISION_OCR_PREEXTRACT] (kèm ảnh gốc nếu có) để giải quyết chính xác yêu cầu trong 1 bong bóng mạch lạc.]\n\n'
+          }`
+        : '';
 
-    let finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${redTeamPrefix}${physicsPrefix}${physicsPlotPrefix}${chemistryPrefix}${moleculePrefix}${bioRagPrefix}${electronicsPrefix}${mcuPrefix}${liveSandboxPrefix}${algoLabPrefix}${paperRagPrefix}${labFlashcardPrefix}${pyodidePrefix}${briefingPrefix}${quantPrefix}${financialPrefix}${chartPrefix}${budgetPrefix}${sciencePrefix}${quotePrefix}${safeUserText}\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
+    let finalUserMessage = `${chrono.directiveTag}\n${psychTag}${personaTag}${playbookTag}${visionOcrPrefix}${redTeamPrefix}${physicsPrefix}${physicsPlotPrefix}${chemistryPrefix}${moleculePrefix}${bioRagPrefix}${electronicsPrefix}${mcuPrefix}${liveSandboxPrefix}${algoLabPrefix}${paperRagPrefix}${labFlashcardPrefix}${pyodidePrefix}${briefingPrefix}${quantPrefix}${financialPrefix}${chartPrefix}${budgetPrefix}${sciencePrefix}${quotePrefix}${safeUserText}\n\n${directive.directivePrompt}\n\n${userStyle.styleHint}`;
     if (isRepoContextTurn && repoPromptBlock) {
       const extraWebBlock =
         webSearchContext.searched && webSearchContext.formattedContext
@@ -7128,6 +7245,7 @@ async function doSendMessageToTomorrow(
       (labFlashcardPrefix ? 1 : 0) +
       (isRepoContextTurn ? 1 : 0) +
       (hasPyodideContext ? 1 : 0) +
+      (hasVisionOcrContext ? 1 : 0) +
       (isDeepReaderTurn ? 1 : 0) +
       (webSearchContext.searched ? 1 : 0) +
       (scienceRefBundle.ok ? 1 : 0) +
@@ -7174,6 +7292,7 @@ async function doSendMessageToTomorrow(
             ? [{ priority: 'PRIMARY_EVIDENCE' as const, content: labFlashcardPrefix }]
             : []),
           ...(pyodidePrefix ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: pyodidePrefix }] : []),
+          ...(visionOcrPrefix ? [{ priority: 'PRIMARY_EVIDENCE' as const, content: visionOcrPrefix }] : []),
           ...(quantPrefix ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: quantPrefix }] : []),
           ...(financialPrefix ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: financialPrefix }] : []),
           ...(budgetPrefix ? [{ priority: 'CRITICAL_LOCAL_COMPUTE' as const, content: budgetPrefix }] : []),
@@ -7383,7 +7502,7 @@ async function doSendMessageToTomorrow(
           systemPrompt,
           finalUserMessage,
           safeRecentChats,
-          effectiveImageBase64,
+          visionPayloadImageBase64,
           directive.dynamicMaxTokens,
           directive.dynamicTimeout,
           directive.temperature ?? 0.75,
@@ -7402,7 +7521,7 @@ async function doSendMessageToTomorrow(
               systemPrompt,
               forcedMsg,
               safeRecentChats,
-              effectiveImageBase64,
+              visionPayloadImageBase64,
               directive.dynamicMaxTokens,
               directive.dynamicTimeout,
               0.25,
@@ -7481,6 +7600,9 @@ async function doSendMessageToTomorrow(
           if (resolvedPaperRagMeta) {
             parsed.paperRagMeta = resolvedPaperRagMeta;
           }
+          if (resolvedVisionOcrMeta) {
+            parsed.visionOcrMeta = resolvedVisionOcrMeta;
+          }
           if (isEmotionalChitChatTurn) {
             parsed.sources = [];
           } else if (webSearchContext.searched) {
@@ -7528,14 +7650,14 @@ async function doSendMessageToTomorrow(
           key,
           systemPrompt,
           finalUserMessage,
-          effectiveImageBase64,
+          visionPayloadImageBase64,
           webSearchContext.searched && !isLiveMarketData,
           directive.dynamicMaxTokens,
           directive.dynamicTimeout,
           safeRecentChats,
           directive.temperature ?? 0.7,
           preferSmartFlash,
-          hasImage,
+          hasImageForModel,
           failoverTrace,
           externalSignal
         );
@@ -7552,14 +7674,14 @@ async function doSendMessageToTomorrow(
               key,
               systemPrompt,
               forcedMsg,
-              effectiveImageBase64,
+              visionPayloadImageBase64,
               webSearchContext.searched && !isLiveMarketData,
               directive.dynamicMaxTokens,
               directive.dynamicTimeout,
               safeRecentChats,
               0.25,
               preferSmartFlash,
-              hasImage,
+              hasImageForModel,
               failoverTrace,
               externalSignal
             );
@@ -7635,6 +7757,9 @@ async function doSendMessageToTomorrow(
           }
           if (resolvedPaperRagMeta) {
             parsed.paperRagMeta = resolvedPaperRagMeta;
+          }
+          if (resolvedVisionOcrMeta) {
+            parsed.visionOcrMeta = resolvedVisionOcrMeta;
           }
           if (isEmotionalChitChatTurn) {
             parsed.sources = [];
@@ -7748,6 +7873,9 @@ async function doSendMessageToTomorrow(
     if (resolvedPaperRagMeta) {
       fallbackRes.paperRagMeta = resolvedPaperRagMeta;
     }
+    if (resolvedVisionOcrMeta) {
+      fallbackRes.visionOcrMeta = resolvedVisionOcrMeta;
+    }
     if (paperWebSources.length > 0 && (!fallbackRes.sources || fallbackRes.sources.length === 0)) {
       fallbackRes.sources = paperWebSources;
     }
@@ -7814,7 +7942,8 @@ export async function sendMessageToTomorrow(
   budgetContextTag?: string,
   redTeamOptions?: RedTeamOptions,
   onStatusTextChange?: (statusText: string | undefined) => void,
-  attachedRepo?: ProjectContextBundle | null
+  attachedRepo?: ProjectContextBundle | null,
+  visionOcrMode?: VisionUserForcedMode
 ): Promise<AIResponsePayload> {
   if (externalSignal?.aborted) {
     return {
@@ -7854,7 +7983,8 @@ export async function sendMessageToTomorrow(
       budgetContextTag,
       redTeamOptions,
       onStatusTextChange,
-      attachedRepo
+      attachedRepo,
+      visionOcrMode
     );
   } finally {
     releaseAISlot();
