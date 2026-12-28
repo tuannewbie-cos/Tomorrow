@@ -25,6 +25,7 @@ import {
 } from '../services/repoContextService';
 import { compressImageForVision, cleanBase64 } from '../utils/imageOptimizer';
 import type { VisionUserForcedMode } from '../services/visionClassifierService';
+import type { InspectorForcedOption } from '../services/visionInspectorRouter';
 
 export { KeystrokeTelemetry, QuotedSelection, ParsedPdfDocument };
 
@@ -61,7 +62,13 @@ export interface PromptBoxProps {
     forceWebSearch?: boolean,
     telemetry?: KeystrokeTelemetry,
     quotedSelection?: QuotedSelection | null,
-    visionOcrMode?: VisionUserForcedMode
+    visionOcrMode?: VisionUserForcedMode,
+    visionInspectorMode?: InspectorForcedOption
+  ) => void;
+  onOpenVisionInspectorWithPendingImage?: (
+    imageDataUrl: string,
+    currentText: string,
+    inspectorMode: InspectorForcedOption
   ) => void;
   quotedSelection?: QuotedSelection | null;
   onClearQuote?: () => void;
@@ -286,6 +293,7 @@ function ensureWebStylesInjected() {
 
 export const PromptBox = forwardRef<PromptBoxRef, PromptBoxProps>(({
   onSendMessage,
+  onOpenVisionInspectorWithPendingImage,
   quotedSelection = null,
   onClearQuote,
   pendingPdf = null,
@@ -333,6 +341,7 @@ export const PromptBox = forwardRef<PromptBoxRef, PromptBoxProps>(({
   const [inputHeight, setInputHeight] = useState(34);
   const [selectedImage, setSelectedImage] = useState<{ uri: string; base64?: string; sizeKB?: number } | null>(null);
   const [visionOcrMode, setVisionOcrMode] = useState<VisionUserForcedMode>('AUTO');
+  const [visionInspectorMode, setVisionInspectorMode] = useState<InspectorForcedOption>('AUTO');
   const [attachedFile, setAttachedFile] = useState<AttachedFileInfo | null>(null);
   const [isAttachMenuOpen, setIsAttachMenuOpen] = useState<boolean>(false);
 
@@ -775,7 +784,18 @@ export const PromptBox = forwardRef<PromptBoxRef, PromptBoxProps>(({
 
     const activeQuote = quotedSelection || null;
     const activeVisionMode: VisionUserForcedMode | undefined = imagePayload ? visionOcrMode : undefined;
-    onSendMessage(effectiveText, effectiveBase64, effectiveUri, false, telemetry, activeQuote, activeVisionMode);
+    const activeInspectorMode: InspectorForcedOption | undefined =
+      imagePayload && visionInspectorMode !== 'AUTO' ? visionInspectorMode : undefined;
+    onSendMessage(
+      effectiveText,
+      effectiveBase64,
+      effectiveUri,
+      false,
+      telemetry,
+      activeQuote,
+      activeVisionMode,
+      activeInspectorMode
+    );
     if (activeQuote && onClearQuote) {
       onClearQuote();
     }
@@ -784,6 +804,7 @@ export const PromptBox = forwardRef<PromptBoxRef, PromptBoxProps>(({
     setInputHeight(34);
     setSelectedImage(null);
     setVisionOcrMode('AUTO');
+    setVisionInspectorMode('AUTO');
     setAttachedFile(null);
     setIsAttachMenuOpen(false);
 
@@ -1010,46 +1031,146 @@ export const PromptBox = forwardRef<PromptBoxRef, PromptBoxProps>(({
                   <Text style={[styles.imagePreviewLabel, { color: tokens.text }]} numberOfLines={1}>
                     {selectedImage.sizeKB ? `${selectedImage.sizeKB} KB • Vision Lab` : 'Ảnh gửi kèm'}
                   </Text>
-                  <Pressable
-                    onPress={() => {
-                      setVisionOcrMode((prev) =>
-                        prev === 'AUTO'
-                          ? 'OCR_ONLY'
-                          : prev === 'OCR_ONLY'
-                          ? 'INCLUDE_IMAGE'
-                          : 'AUTO'
-                      );
-                    }}
-                    style={[
-                      {
-                        marginTop: 3,
-                        alignSelf: 'flex-start',
-                        paddingHorizontal: 7,
-                        paddingVertical: 2,
-                        borderRadius: 6,
-                        borderWidth: 1,
-                        borderColor: isDark ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.14)',
-                        backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)',
-                      },
-                      Platform.OS === 'web' && ({ cursor: 'pointer' } as any),
-                    ]}
-                    hitSlop={4}
-                  >
-                    <Text
-                      style={{
-                        fontSize: 10.5,
-                        fontWeight: '600',
-                        color: tokens.sub,
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 5, marginTop: 3 }}>
+                    <Pressable
+                      onPress={() => {
+                        setVisionOcrMode((prev) =>
+                          prev === 'AUTO'
+                            ? 'OCR_ONLY'
+                            : prev === 'OCR_ONLY'
+                            ? 'INCLUDE_IMAGE'
+                            : 'AUTO'
+                        );
                       }}
-                      numberOfLines={1}
+                      style={[
+                        {
+                          alignSelf: 'flex-start',
+                          paddingHorizontal: 7,
+                          paddingVertical: 2,
+                          borderRadius: 6,
+                          borderWidth: 1,
+                          borderColor: isDark ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.14)',
+                          backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)',
+                        },
+                        Platform.OS === 'web' && ({ cursor: 'pointer' } as any),
+                      ]}
+                      hitSlop={4}
                     >
-                      {visionOcrMode === 'AUTO'
-                        ? 'Tự động (OCR thông minh)'
-                        : visionOcrMode === 'OCR_ONLY'
-                        ? 'Chỉ gửi OCR (tiết kiệm)'
-                        : 'Kèm ảnh gốc'}
-                    </Text>
-                  </Pressable>
+                      <Text
+                        style={{
+                          fontSize: 10.5,
+                          fontWeight: '600',
+                          color: tokens.sub,
+                        }}
+                        numberOfLines={1}
+                      >
+                        {visionOcrMode === 'AUTO'
+                          ? 'Tự động (OCR thông minh)'
+                          : visionOcrMode === 'OCR_ONLY'
+                          ? 'Chỉ gửi OCR (tiết kiệm)'
+                          : 'Kèm ảnh gốc'}
+                      </Text>
+                    </Pressable>
+
+                    {/* Chip chuyển chế độ Soi Chuyên ngành (Ngày 47 — chỉ hiện khi có ảnh đính kèm) */}
+                    <Pressable
+                      onPress={() => {
+                        setVisionInspectorMode((prev) =>
+                          prev === 'AUTO'
+                            ? 'CIRCUIT_BREADBOARD'
+                            : prev === 'CIRCUIT_BREADBOARD'
+                            ? 'FINANCE_CHART'
+                            : prev === 'FINANCE_CHART'
+                            ? 'MECHANICS_DIAGRAM'
+                            : 'AUTO'
+                        );
+                      }}
+                      style={[
+                        {
+                          alignSelf: 'flex-start',
+                          paddingHorizontal: 7,
+                          paddingVertical: 2,
+                          borderRadius: 6,
+                          borderWidth: 1,
+                          borderColor:
+                            visionInspectorMode !== 'AUTO'
+                              ? isDark
+                                ? 'rgba(255,255,255,0.42)'
+                                : 'rgba(0,0,0,0.42)'
+                              : isDark
+                              ? 'rgba(255,255,255,0.16)'
+                              : 'rgba(0,0,0,0.14)',
+                          backgroundColor:
+                            visionInspectorMode !== 'AUTO'
+                              ? isDark
+                                ? 'rgba(255,255,255,0.14)'
+                                : 'rgba(0,0,0,0.09)'
+                              : isDark
+                              ? 'rgba(255,255,255,0.06)'
+                              : 'rgba(0,0,0,0.04)',
+                        },
+                        Platform.OS === 'web' && ({ cursor: 'pointer' } as any),
+                      ]}
+                      hitSlop={4}
+                    >
+                      <Text
+                        style={{
+                          fontSize: 10.5,
+                          fontWeight: '600',
+                          color: visionInspectorMode !== 'AUTO' ? tokens.text : tokens.sub,
+                        }}
+                        numberOfLines={1}
+                      >
+                        {visionInspectorMode === 'AUTO'
+                          ? 'Tự động'
+                          : visionInspectorMode === 'CIRCUIT_BREADBOARD'
+                          ? 'Soi Mạch'
+                          : visionInspectorMode === 'FINANCE_CHART'
+                          ? 'Soi Biểu đồ'
+                          : 'Soi Cơ học'}
+                      </Text>
+                    </Pressable>
+
+                    {onOpenVisionInspectorWithPendingImage && (
+                      <Pressable
+                        onPress={() => {
+                          const dataUrl =
+                            selectedImage.uri && selectedImage.uri.startsWith('data:image/')
+                              ? selectedImage.uri
+                              : `data:image/jpeg;base64,${selectedImage.base64}`;
+                          onOpenVisionInspectorWithPendingImage(
+                            dataUrl,
+                            inputText,
+                            visionInspectorMode
+                          );
+                        }}
+                        style={[
+                          {
+                            alignSelf: 'flex-start',
+                            paddingHorizontal: 7,
+                            paddingVertical: 2,
+                            borderRadius: 6,
+                            borderWidth: 1,
+                            borderColor: isDark ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.14)',
+                            backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)',
+                          },
+                          Platform.OS === 'web' && ({ cursor: 'pointer' } as any),
+                        ]}
+                        hitSlop={4}
+                      >
+                        <Text
+                          style={{
+                            fontSize: 10.5,
+                            fontWeight: '600',
+                            color: tokens.text,
+                          }}
+                          numberOfLines={1}
+                        >
+                          Khoanh vùng
+                        </Text>
+                      </Pressable>
+                    )}
+                  </View>
                 </View>
                 <Pressable
                   style={[
@@ -1059,6 +1180,7 @@ export const PromptBox = forwardRef<PromptBoxRef, PromptBoxProps>(({
                   onPress={() => {
                     setSelectedImage(null);
                     setVisionOcrMode('AUTO');
+                    setVisionInspectorMode('AUTO');
                   }}
                   hitSlop={6}
                 >

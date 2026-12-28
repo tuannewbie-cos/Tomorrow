@@ -16294,7 +16294,7 @@ async function runAllTests() {
     const visionStudioExists = fs.existsSync(path.join(__dirname, 'components/VisionOcrStudioModal.tsx'));
 
     const uiWiredOk =
-      /Online • v4\.42/.test(appSource) &&
+      /Online • v4\.(?:4[2-9]|[5-9]\d)/.test(appSource) &&
       appSource.includes('VisionOcrStudioModal') &&
       chatBubbleSource.includes('VisionOcrCard') &&
       paletteSource.includes('act-vision-ocr-studio') &&
@@ -16331,8 +16331,462 @@ async function runAllTests() {
     });
   }
 
+  // =========================================================================
+  // 6 KỊCH BẢN KIỂM THỬ NGÀY 47 (PHASE 4 VISION LAB: CIRCUIT & CHART INSPECTOR — V4.43)
+  // 100% cục bộ thuần Node, 0 token AI, bảo toàn 244/244 hồi quy Ngày 8 – Ngày 46
+  // =========================================================================
+  const visionInspectorSvc = loadTsModule(path.resolve(__dirname, 'services/visionInspectorService.ts'));
+  const visionInspectorRtr = loadTsModule(path.resolve(__dirname, 'services/visionInspectorRouter.ts'));
+  const factVerifySvcDay47 = loadTsModule(path.resolve(__dirname, 'services/factVerificationService.ts'));
+
+  // TEST 245: Test_Day47_Circuit_Breadboard_Detection_And_Checklist
+  {
+    const userPrompt = 'mạch LED cắm breadboard ESP32 5V không sáng, soi giúp lỗi nối dây';
+    const ocrText = 'ESP32 DevKit V1  LED  R1 220Ω  5V  GND  GPIO2';
+    const routeRes = visionInspectorRtr.routeVisionInspector({
+      userText: userPrompt,
+      hasImage: true,
+      ocrPrepass: {
+        cleanText: ocrText,
+        confidence: 84,
+        classification: { category: 'CHART_DIAGRAM_GRAPH', suggestedSubDomain: 'STEM_ELECTRONICS' },
+      },
+    });
+    const preOut = await visionInspectorSvc.runVisionInspectorPrecheck({
+      mode: routeRes.mode,
+      confidence: routeRes.confidence,
+      ocrText,
+      userPrompt,
+    });
+    const comps = preOut.precheck.signals.detectedComponents || [];
+    const checklist = preOut.precheck.signals.safetyChecklistFocus || [];
+    const bridges = preOut.precheck.quickBridges || [];
+    const hasCoreComps =
+      comps.some((c) => /ESP32/i.test(c)) &&
+      comps.some((c) => /LED/i.test(c)) &&
+      comps.some((c) => /220|R1/i.test(c)) &&
+      comps.some((c) => /5V/i.test(c)) &&
+      comps.some((c) => /GND/i.test(c));
+    const hasLabBridges =
+      bridges.some((b) => b.type === 'ELECTRONICS_LAB') &&
+      bridges.some((b) => b.type === 'MCU_PINOUT' && b.payload === 'esp32');
+    const passed =
+      routeRes.shouldRun === true &&
+      routeRes.mode === 'CIRCUIT_BREADBOARD' &&
+      routeRes.routingPolicyLock === 'HYBRID_OCR_PLUS_VISION' &&
+      routeRes.expertDomain === 'STEM_ELECTRONICS' &&
+      hasCoreComps &&
+      checklist.length >= 3 &&
+      hasLabBridges;
+
+    results.push({
+      name: 'Test_Day47_Circuit_Breadboard_Detection_And_Checklist',
+      input: userPrompt,
+      mode: 'DAY47_CIRCUIT_INSPECTOR',
+      output: [
+        `mode=${routeRes.mode}`,
+        `policy=${routeRes.routingPolicyLock}`,
+        `domain=${routeRes.expertDomain}`,
+        `comps=${comps.join(',')}`,
+        `bridges=${bridges.map((b) => b.type).join(',')}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Nhận diện chuẩn CIRCUIT_BREADBOARD, khóa HYBRID_OCR_PLUS_VISION, domain=STEM_ELECTRONICS, trích ${comps.length} linh kiện (${comps.slice(0, 5).join(', ')}), ${checklist.length} điểm checklist an toàn & cầu nối ELECTRONICS_LAB + MCU_PINOUT(esp32)`
+        : `Thất bại: shouldRun=${routeRes.shouldRun}, mode=${routeRes.mode}, policy=${routeRes.routingPolicyLock}, domain=${routeRes.expertDomain}, comps=${comps.join(',')}, bridges=${bridges.map((b) => b.type).join(',')}`,
+    });
+  }
+
+  // TEST 246: Test_Day47_Finance_Chart_Detection_PII_And_TickerBridge
+  {
+    const userPrompt = 'soi biểu đồ nến cổ phiếu này giúp mình theo 2 chiều tăng giảm';
+    const ocrText = 'FPT.VN 1D MA20 RSI(14) 62.4 134,500 128,000 STK: 012345678901 SĐT: 0987654321';
+    const routeRes = visionInspectorRtr.routeVisionInspector({
+      userText: userPrompt,
+      hasImage: true,
+      ocrPrepass: {
+        cleanText: ocrText,
+        confidence: 88,
+        classification: { category: 'CHART_DIAGRAM_GRAPH', suggestedSubDomain: 'FINANCE_QUANT' },
+      },
+    });
+    const preOut = await visionInspectorSvc.runVisionInspectorPrecheck({
+      mode: routeRes.mode,
+      confidence: routeRes.confidence,
+      ocrText,
+      userPrompt,
+    });
+    const sig = preOut.precheck.signals;
+    const ind = sig.detectedIndicators || [];
+    const bridges = preOut.precheck.quickBridges || [];
+    const piiCleanInTag =
+      !preOut.contextTag.includes('012345678901') &&
+      !preOut.contextTag.includes('0987654321') &&
+      !preOut.maskedOcrText.includes('012345678901') &&
+      !preOut.maskedOcrText.includes('0987654321');
+    const hasChartBridge = bridges.some(
+      (b) => b.type === 'MARKET_CHART_HUD' && b.payload === 'FPT'
+    );
+    const passed =
+      routeRes.shouldRun === true &&
+      routeRes.mode === 'FINANCE_CHART' &&
+      routeRes.routingPolicyLock === 'HYBRID_OCR_PLUS_VISION' &&
+      routeRes.expertDomain === 'FINANCE_QUANT' &&
+      sig.detectedTicker === 'FPT' &&
+      sig.detectedTimeframe === '1D' &&
+      ind.includes('MA20') &&
+      ind.includes('RSI') &&
+      preOut.precheck.piiRedactedCount >= 2 &&
+      piiCleanInTag &&
+      hasChartBridge;
+
+    results.push({
+      name: 'Test_Day47_Finance_Chart_Detection_PII_And_TickerBridge',
+      input: ocrText,
+      mode: 'DAY47_FINANCE_CHART_INSPECTOR',
+      output: [
+        `mode=${routeRes.mode}`,
+        `ticker=${sig.detectedTicker}`,
+        `tf=${sig.detectedTimeframe}`,
+        `ind=${ind.join(',')}`,
+        `piiRedacted=${preOut.precheck.piiRedactedCount}`,
+        `piiClean=${piiCleanInTag}`,
+        `bridge=${hasChartBridge}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Nhận diện FINANCE_CHART chuẩn: ticker=${sig.detectedTicker}, TF=${sig.detectedTimeframe}, indicators=[${ind.join(', ')}], che sạch ${preOut.precheck.piiRedactedCount} PII (0 rò STK/SĐT vào contextTag) & tạo cầu nối MARKET_CHART_HUD(FPT)`
+        : `Thất bại: mode=${routeRes.mode}, ticker=${sig.detectedTicker}, tf=${sig.detectedTimeframe}, ind=${ind.join(',')}, pii=${preOut.precheck.piiRedactedCount}, clean=${piiCleanInTag}, bridge=${hasChartBridge}`,
+    });
+  }
+
+  // TEST 247: Test_Day47_Mechanics_Diagram_Detection_And_Quantities
+  {
+    const userPrompt = 'vẽ giản đồ lực FBD mặt phẳng nghiêng góc 30 độ m=5kg mu=0.2 g=10 m/s^2';
+    const ocrText = 'm = 5kg, alpha = 30deg, mu = 0.2, g = 10 m/s^2';
+    const routeRes = visionInspectorRtr.routeVisionInspector({
+      userText: userPrompt,
+      hasImage: true,
+      ocrPrepass: {
+        cleanText: ocrText,
+        confidence: 80,
+        classification: { category: 'CHART_DIAGRAM_GRAPH', suggestedSubDomain: 'STEM_PHYSICS_MECHANICS' },
+      },
+    });
+    const preOut = await visionInspectorSvc.runVisionInspectorPrecheck({
+      mode: routeRes.mode,
+      confidence: routeRes.confidence,
+      ocrText,
+      userPrompt,
+    });
+    const qtys = preOut.precheck.signals.detectedQuantities || [];
+    const bridges = preOut.precheck.quickBridges || [];
+    const hasQtys =
+      qtys.some((q) => /m\s*=\s*5/i.test(q)) &&
+      qtys.some((q) => /mu\s*=\s*0\.2/i.test(q)) &&
+      qtys.some((q) => /g\s*=\s*10/i.test(q)) &&
+      qtys.some((q) => /alpha\s*=\s*30/i.test(q));
+    const hasPhysicsBridge = bridges.some((b) => b.type === 'PHYSICS_LAB');
+    const passed =
+      routeRes.shouldRun === true &&
+      routeRes.mode === 'MECHANICS_DIAGRAM' &&
+      routeRes.expertDomain === 'STEM_PHYSICS_MECHANICS' &&
+      routeRes.routingPolicyLock === 'HYBRID_OCR_PLUS_VISION' &&
+      preOut.precheck.signals.diagramTypeHint === 'FBD_FORCES' &&
+      hasQtys &&
+      hasPhysicsBridge;
+
+    results.push({
+      name: 'Test_Day47_Mechanics_Diagram_Detection_And_Quantities',
+      input: userPrompt,
+      mode: 'DAY47_MECHANICS_INSPECTOR',
+      output: [
+        `mode=${routeRes.mode}`,
+        `domain=${routeRes.expertDomain}`,
+        `hint=${preOut.precheck.signals.diagramTypeHint}`,
+        `qtys=${qtys.join(', ')}`,
+        `physicsBridge=${hasPhysicsBridge}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Nhận diện MECHANICS_DIAGRAM (${preOut.precheck.signals.diagramTypeHint}), domain=STEM_PHYSICS_MECHANICS, khóa HYBRID_OCR_PLUS_VISION, trích đủ đại lượng [${qtys.join(', ')}] & tạo cầu nối PHYSICS_LAB`
+        : `Thất bại: mode=${routeRes.mode}, domain=${routeRes.expertDomain}, hint=${preOut.precheck.signals.diagramTypeHint}, qtys=${qtys.join(', ')}, bridge=${hasPhysicsBridge}`,
+    });
+  }
+
+  // TEST 248: Test_Day47_BlurWarning_RoiNormalize_And_FindingParser
+  {
+    const blurryOut = await visionInspectorSvc.runVisionInspectorPrecheck({
+      mode: 'CIRCUIT_BREADBOARD',
+      ocrText: 'ESP32 LED 5V GND',
+      userPrompt: 'soi mạch breadboard',
+      qualityOverride: { sharpnessScore: 18, brightnessMean: 130 },
+    });
+    const factReport = factVerifySvcDay47.verifyAssistantResponse({
+      scope: 'SCIENCE',
+      userMessage: 'soi mạch LED breadboard ESP32 5V',
+      assistantText: 'ESP32 GPIO2 nối trực tiếp 5V và thiếu trở hạn dòng 220Ω cho LED.',
+      evidenceText: 'ESP32 LED 5V 220Ω',
+      sources: [{ engineTag: 'local:electronics-calculator', title: 'Local Electronics Engine' }],
+      visionLowClarity: blurryOut.precheck.quality.isBlurry,
+      visionClarityAdvisory: blurryOut.precheck.quality.advisory,
+    });
+    const hasBlurWarningCode = factReport.warnings.some(
+      (w) => w.code === 'VISION_LOW_CLARITY_WARNING'
+    );
+    const loweredConfidence = factReport.level !== 'VERIFIED_HIGH' && factReport.score <= 68;
+
+    const roiClampedA = visionInspectorSvc.normalizeRoiRect({ x: -0.2, y: 0.99, width: 0.01, height: 0.5 });
+    const roiClampedB = visionInspectorSvc.normalizeRoiRect({ x: 0.8, y: 0.7, width: 0.6, height: 0.8 });
+    const roiOk =
+      roiClampedA.x === 0 &&
+      roiClampedA.y <= 0.95 &&
+      roiClampedA.width >= 0.05 &&
+      roiClampedA.height >= 0.05 &&
+      roiClampedA.x + roiClampedA.width <= 1.0001 &&
+      roiClampedA.y + roiClampedA.height <= 1.0001 &&
+      roiClampedB.x + roiClampedB.width <= 1.0001 &&
+      roiClampedB.y + roiClampedB.height <= 1.0001;
+
+    const sampleReply = [
+      '1. Linh kiện nhận diện: ESP32 DevKit V1, LED đỏ, dây nguồn 5V.',
+      '- [CRITICAL] Xung đột mức logic 5V vào chân ESP32: GPIO ESP32 chỉ chịu 3.3V, cấp 5V gây hỏng chip.',
+      '- [WARNING] Thiếu điện trở hạn dòng LED: Cần mắc nối tiếp trở 220Ω hoặc 330Ω để bảo vệ LED.',
+      '- [INFO] Thanh nguồn breadboard: Đã có dây đen nối về chân GND chung.',
+    ].join('\n');
+    const findings = visionInspectorSvc.parseInspectorFindingsFromReply(sampleReply, blurryOut.precheck);
+    const findingsOk =
+      findings.some((f) => f.severity === 'CRITICAL') &&
+      findings.some((f) => f.severity === 'WARNING') &&
+      findings.some((f) => f.severity === 'INFO') &&
+      findings[0].severity === 'CRITICAL';
+
+    const passed =
+      blurryOut.precheck.quality.isBlurry === true &&
+      hasBlurWarningCode &&
+      loweredConfidence &&
+      roiOk &&
+      findingsOk;
+
+    results.push({
+      name: 'Test_Day47_BlurWarning_RoiNormalize_And_FindingParser',
+      input: 'sharpnessScore=18 + normalizeRoiRect edge cases + [CRITICAL]/[WARNING]/[INFO] reply',
+      mode: 'DAY47_BLUR_ROI_FINDINGS',
+      output: [
+        `isBlurry=${blurryOut.precheck.quality.isBlurry}`,
+        `blurWarn=${hasBlurWarningCode}`,
+        `factScore=${factReport.score}(${factReport.level})`,
+        `roiOk=${roiOk}`,
+        `findings=${findings.map((f) => f.severity).join(',')}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Ảnh mờ (18%) bật isBlurry & VISION_LOW_CLARITY_WARNING (hạ điểm xuống ${factReport.score}/${factReport.level}), normalizeRoiRect khóa chặt [0..1] (>=0.05), parseInspectorFindings tách đủ CRITICAL/WARNING/INFO (${findings.length} mục)`
+        : `Thất bại: isBlurry=${blurryOut.precheck.quality.isBlurry}, blurWarn=${hasBlurWarningCode}, lowered=${loweredConfidence}(${factReport.score}), roiOk=${roiOk}, findingsOk=${findingsOk}`,
+    });
+  }
+
+  // TEST 249: Test_Day47_Exclusion_And_Day46_TokenSaver_Coexistence
+  {
+    const noImageRoute = visionInspectorRtr.routeVisionInspector({
+      userText: 'soi mạch LED breadboard ESP32 5V không sáng',
+      hasImage: false,
+    });
+    const metaphorRoute = visionInspectorRtr.routeVisionInspector({
+      userText: 'mạch cảm xúc đứt gãy, biểu đồ tâm trạng tụt dốc quá nay mệt ghê',
+      hasImage: true,
+      ocrPrepass: { cleanText: '', confidence: 0, classification: { category: 'GENERAL_PHOTO' } },
+    });
+    const day46CodeScreenshot = visionInspectorRtr.routeVisionInspector({
+      userText: 'sửa lỗi trong ảnh giúp mình',
+      hasImage: true,
+      ocrPrepass: {
+        cleanText: "TypeError: Cannot read properties of undefined (reading 'map') at App.tsx:142:18",
+        confidence: 91,
+        classification: { category: 'CODE_ERROR_SCREENSHOT', suggestedSubDomain: 'STEM_CODE' },
+      },
+    });
+    const day46TableDoc = visionInspectorRtr.routeVisionInspector({
+      userText: 'tóm tắt bảng số liệu này',
+      hasImage: true,
+      ocrPrepass: {
+        cleanText: 'Doanh thu Q1 2025: 12,450 tỷ VND | LNST: 2,180 tỷ VND | ROE: 22.4%',
+        confidence: 88,
+        classification: { category: 'DATA_TABLE_DOCUMENT', suggestedSubDomain: 'FINANCE_QUANT' },
+      },
+    });
+    const day46PolicyCheck = visionClassifierDay46.decideVisionRoutingPolicy({
+      classification: {
+        category: 'CODE_ERROR_SCREENSHOT',
+        categoryLabelVi: 'Code & Lỗi',
+        confidence: 0.94,
+        suggestedSubDomain: 'STEM_CODE',
+        shouldInvertForOcr: true,
+        needsVisualInspection: false,
+        reasons: [],
+      },
+      ocrConfidence: 91,
+      cleanTextLength: 86,
+      userPrompt: 'sửa lỗi trong ảnh giúp mình',
+      ocrOk: true,
+    });
+
+    const passed =
+      noImageRoute.shouldRun === false &&
+      metaphorRoute.shouldRun === false &&
+      day46CodeScreenshot.shouldRun === false &&
+      day46TableDoc.shouldRun === false &&
+      day46PolicyCheck.routingMode === 'TEXT_FIRST_TOKEN_SAVER';
+
+    results.push({
+      name: 'Test_Day47_Exclusion_And_Day46_TokenSaver_Coexistence',
+      input: 'hasImage=false + emotional metaphor + clear CODE_ERROR_SCREENSHOT (91%) + DATA_TABLE_DOCUMENT (88%)',
+      mode: 'DAY47_EXCLUSION_AND_COEXISTENCE',
+      output: [
+        `noImg=${noImageRoute.shouldRun}`,
+        `metaphor=${metaphorRoute.shouldRun}`,
+        `codeShot=${day46CodeScreenshot.shouldRun}`,
+        `tableDoc=${day46TableDoc.shouldRun}`,
+        `day46Mode=${day46PolicyCheck.routingMode}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Miễn nhiễm tuyệt đối khi không có ảnh / ẩn dụ tâm sự, và bảo toàn 100% TEXT_FIRST_TOKEN_SAVER Ngày 46 cho ảnh Code (91%) & Bảng số liệu (88%)'
+        : `Thất bại: noImg=${noImageRoute.shouldRun}, metaphor=${metaphorRoute.shouldRun}, codeShot=${day46CodeScreenshot.shouldRun}, tableDoc=${day46TableDoc.shouldRun}, day46=${day46PolicyCheck.routingMode}`,
+    });
+  }
+
+  // TEST 250: Test_Day47_Budgets_Storage_4Slots_And_SystemPrompt
+  {
+    const prevCount = results.length;
+    const prevAllPassed = results.every((r) => r.passed);
+
+    const preOut = await visionInspectorSvc.runVisionInspectorPrecheck({
+      mode: 'CIRCUIT_BREADBOARD',
+      ocrText: 'ESP32 Arduino Uno LED NE555 LM7805 L298N DHT22 HC-SR04 OLED R1 220Ω 1kΩ 10kΩ 3.3V 5V 12V VCC GND GPIO2 SDA SCL',
+      userPrompt: 'soi mạch breadboard cực chi tiết',
+      roiApplied: true,
+    });
+    const tagLen = preOut.contextTag.length;
+    const tagWithinCap = tagLen > 40 && tagLen <= 950;
+
+    const compoundBounded = aiService.composeBoundedPhase2Context(
+      [
+        { priority: 'CRITICAL_LOCAL_COMPUTE', content: 'A'.repeat(2100) },
+        { priority: 'PRIMARY_EVIDENCE', content: preOut.contextTag },
+        { priority: 'PRIMARY_EVIDENCE', content: 'B'.repeat(2200) },
+        { priority: 'VERIFICATION_DIRECTIVE', content: 'C'.repeat(200) },
+        { priority: 'PERSONAL_MEMORY', content: 'D'.repeat(900) },
+      ],
+      4800
+    );
+    const compoundWithinCap = compoundBounded.length <= 4800;
+
+    const pollutedMeta = {
+      mode: 'CIRCUIT_BREADBOARD',
+      modeLabelVi: 'Mạch điện & Breadboard',
+      confidence: 0.92,
+      quality: {
+        sharpnessScore: 84,
+        brightnessMean: 140,
+        isBlurry: false,
+        isUnderexposed: false,
+        isOverexposed: false,
+        advisory: 'data:image/jpeg;base64,' + 'A'.repeat(400),
+      },
+      piiRedactedCount: 1,
+      roiApplied: true,
+      signals: preOut.precheck.signals,
+      findings: Array.from({ length: 8 }, (_, idx) => ({
+        severity: idx === 0 ? 'CRITICAL' : 'WARNING',
+        title: `Phát hiện lỗi mạch số ${idx + 1} rất chi tiết trên breadboard`,
+        detail: `Chi tiết kiểm tra chân cắm và nguồn cấp cho mục ${idx + 1} `.repeat(4) + 'data:image/png;base64,iVBORw0KGgo=',
+      })),
+      quickBridges: preOut.precheck.quickBridges,
+    };
+    const sanitized = visionInspectorSvc.sanitizeInspectorMetadataForStorage(pollutedMeta);
+    const sanitizedJson = JSON.stringify(sanitized);
+    const sanitizedBytes = Buffer.byteLength(sanitizedJson, 'utf8');
+    const storageSafe = sanitizedBytes <= 1400 && !sanitizedJson.includes('data:image/');
+
+    const sysWords = (aiService.SYSTEM_INSTRUCTION || '').trim().split(/\s+/).filter(Boolean).length;
+    const promptBudgetOk = sysWords > 0 && sysWords < 450;
+
+    const immutableKeys = backupService.IMMUTABLE_STORAGE_KEYS || [];
+    const exact5Keys =
+      immutableKeys.length === 5 &&
+      [
+        'CHAT_SESSIONS_V2',
+        'USER_MEMORY_PROFILE_V1',
+        'TOMORROW_THEME_MODE',
+        'TOMORROW_QUOTA_STATS_V1',
+        'TOMORROW_NOTEBOOKS_V1',
+      ].every((k) => immutableKeys.includes(k));
+
+    const apiFiles = fs
+      .readdirSync(path.join(__dirname, 'api'))
+      .filter((f) => f.endsWith('.js') && !f.startsWith('_'));
+    const coreApiPresent = ['proxy.js', 'search.js', 'news.js', 'market.js'].every((f) =>
+      apiFiles.includes(f)
+    );
+    const apiSlotsLocked = apiFiles.length <= 5 && coreApiPresent;
+
+    const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
+    const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
+    const promptBoxSource = fs.readFileSync(path.join(__dirname, 'components/PromptBox.tsx'), 'utf8');
+    const chatBubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
+    const inspectorCardExists = fs.existsSync(path.join(__dirname, 'components/VisionInspectorCard.tsx'));
+    const inspectorModalExists = fs.existsSync(path.join(__dirname, 'components/VisionInspectorModal.tsx'));
+
+    const uiWiredOk =
+      /Online • v4\.43/.test(appSource) &&
+      appSource.includes('VisionInspectorModal') &&
+      chatBubbleSource.includes('VisionInspectorCard') &&
+      paletteSource.includes('act-vision-inspector') &&
+      !paletteSource.includes('API hôm nay:') &&
+      promptBoxSource.includes('Khoanh vùng') &&
+      inspectorCardExists &&
+      inspectorModalExists;
+
+    const passed =
+      prevAllPassed &&
+      tagWithinCap &&
+      compoundWithinCap &&
+      storageSafe &&
+      promptBudgetOk &&
+      exact5Keys &&
+      apiSlotsLocked &&
+      uiWiredOk;
+
+    results.push({
+      name: 'Test_Day47_Budgets_Storage_4Slots_And_SystemPrompt',
+      input: `Tag<=950c + Compound<=4800c + Meta<=1400B(0 base64) + SYSTEM_INSTRUCTION<450w + 5 keys + ./api/ locked + Online • v4.43 + Regression ${prevCount}/${prevCount}`,
+      mode: 'DAY47_BUDGETS_AND_INVARIANTS',
+      output: [
+        `tag=${tagLen}c(<=950)`,
+        `cap=${compoundBounded.length}c(<=4800)`,
+        `meta=${sanitizedBytes}B(<=1400)`,
+        `sysWords=${sysWords}(<450)`,
+        `exact5Keys=${exact5Keys}`,
+        `apiSlots=${apiFiles.length}/12`,
+        `uiWired=${uiWiredOk}`,
+        `prevAllPassed=${prevAllPassed}(${prevCount})`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Hoàn hảo Ngày 47: tag=${tagLen}c (<=950c), Compound Cap=${compoundBounded.length}c (<=4800c), visionInspector=${sanitizedBytes}B (<=1400B, 0 base64), SYSTEM_INSTRUCTION=${sysWords} từ (<450), đúng 5 khóa AsyncStorage, ./api/ giữ nguyên ${apiFiles.length}/12 slots (0 endpoint mới), hồi quy ${prevCount}/${prevCount} PASS & Online • v4.43`
+        : `Thất bại: prev=${prevAllPassed}, tag=${tagLen}, cap=${compoundBounded.length}, meta=${sanitizedBytes}(safe=${storageSafe}), sys=${sysWords}, keys=${exact5Keys}, api=${apiFiles.length}, ui=${uiWiredOk}`,
+    });
+  }
+
 // ==================== BÁO CÁO BẢNG TỔNG KẾT VÀ GHI FILE JSON ====================
-console.log(`\n📊 BẢNG ĐIỂM KIỂM THỬ ${results.length} SCENARIOS (TOMORROW V4.42 — ONLINE • V4.42 — DAY 46 PHASE 4 VISION LAB: SMART HOMEWORK & DIAGRAM OCR):`);
+console.log(`\n📊 BẢNG ĐIỂM KIỂM THỬ ${results.length} SCENARIOS (TOMORROW V4.43 — ONLINE • V4.43 — DAY 47 PHASE 4 VISION LAB: CIRCUIT & CHART INSPECTOR):`);
 console.log('-'.repeat(75));
 results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
@@ -16695,10 +17149,20 @@ console.log('='.repeat(75));
 
 console.log('\n📊 BẢNG ĐIỂM 7 KỊCH BẢN NGÀY 46 (PHASE 4 VISION LAB: SMART HOMEWORK & DIAGRAM OCR — V4.42):');
 console.log('='.repeat(75));
-const day46Results = results.slice(237);
+const day46Results = results.slice(237, 244);
 day46Results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
   console.log(`${icon} [DAY46  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
+  console.log(`   Chi tiết: ${r.details}`);
+});
+console.log('='.repeat(75));
+
+console.log('\n📊 BẢNG ĐIỂM 6 KỊCH BẢN NGÀY 47 (PHASE 4 VISION LAB: CIRCUIT & CHART INSPECTOR — V4.43):');
+console.log('='.repeat(75));
+const day47Results = results.slice(244);
+day47Results.forEach((r, idx) => {
+  const icon = r.passed ? '✅' : '❌';
+  console.log(`${icon} [DAY47  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
   console.log(`   Chi tiết: ${r.details}`);
 });
 console.log('='.repeat(75));
@@ -16712,9 +17176,9 @@ console.log('='.repeat(75));
 
 // Ghi file training_results.json
 const reportData = {
-  version: 'v4.42',
+  version: 'v4.43',
   timestamp: new Date().toISOString(),
-  architecture: 'Tomorrow v4.42 — Day 46 Phase 4 Vision Lab Launch (6-Category Smart Image Classifier, Lazy Single-Worker Tesseract.js v5 CDN OCR with Dark-Mode Inversion & Auto-Idle RAM Reclaim, Accuracy-First Token-Saving Hybrid Routing Policy, PII Masking & Sub-Domain Playbook Routing, 0-Token /ocr Command & Cmd+K Vision OCR Studio Modal, 7 Day 46 Tests)',
+  architecture: 'Tomorrow v4.43 — Day 47 Phase 4 Vision Lab: Circuit & Chart Inspector (Local Pre-Inspector < 15ms & 0-Token ROI Cropper for Circuit Breadboard / Finance Chart / Mechanics FBD, Mandatory PII Masking, Hybrid Vision Lock, VISION_LOW_CLARITY_WARNING in Fact Verification, VisionInspectorCard & Cmd+K VisionInspectorModal, PromptBox Pending-Image Mode Chips, 6 Day 47 Tests)',
   totalScore,
   maxScore,
   allPassed,
@@ -16754,6 +17218,7 @@ const reportData = {
   day44Scenarios: day44Results,
   day45Scenarios: day45Results,
   day46Scenarios: day46Results,
+  day47Scenarios: day47Results,
   liveEvaluations: liveEvaluations.length > 0 ? liveEvaluations : undefined,
 };
 

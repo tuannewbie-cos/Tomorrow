@@ -146,6 +146,13 @@ import { MemoryVaultModal } from './components/MemoryVaultModal';
 import { BackupRestoreModal } from './components/BackupRestoreModal';
 import { VisionOcrStudioModal } from './components/VisionOcrStudioModal';
 import type { VisionOcrMessageMeta } from './services/visionOcrRouter';
+import { VisionInspectorModal } from './components/VisionInspectorModal';
+import type {
+  InspectorQuickBridge,
+  VisionInspectorMessageMeta,
+} from './services/visionInspectorService';
+import type { InspectorForcedOption } from './services/visionInspectorRouter';
+import type { VisionInspectorRequestOptions } from './services/aiService';
 import type { VisionUserForcedMode } from './services/visionClassifierService';
 import { RestoreBackupResult } from './services/backupService';
 import { detectDeepResearchIntent } from './services/webResearcherService';
@@ -235,7 +242,8 @@ interface ChatPaneViewProps {
     chartContextTagOverride?: string,
     budgetContextTagOverride?: string,
     redTeamOptionsOverride?: RedTeamOptions,
-    visionOcrModeOverride?: VisionUserForcedMode
+    visionOcrModeOverride?: VisionUserForcedMode,
+    visionInspectorOptionsOverride?: VisionInspectorRequestOptions
   ) => void;
   quotedSelection?: QuotedSelection | null;
   onClearQuoteInPane?: (paneId: string) => void;
@@ -278,6 +286,19 @@ interface ChatPaneViewProps {
   onRateLabFlashcard?: (entryId: string, rating: SrsRating) => void;
   onResendVisionWithImage?: (paneId: string, sessionId: string, meta: VisionOcrMessageMeta) => void;
   onPushVisionToLab?: (meta: VisionOcrMessageMeta) => void;
+  onOpenVisionInspectorWithPendingImage?: (
+    imageDataUrl: string,
+    currentText: string,
+    inspectorMode: InspectorForcedOption
+  ) => void;
+  onTriggerVisionInspectorBridge?: (
+    paneId: string,
+    bridge: InspectorQuickBridge,
+    meta: VisionInspectorMessageMeta
+  ) => void;
+  onOpenVisionInspectorRedTeam?: (meta: VisionInspectorMessageMeta) => void;
+  onOpenVisionInspectorPhysicsPlot?: (meta: VisionInspectorMessageMeta) => void;
+  onOpenVisionInspectorPhysicsLab?: (meta: VisionInspectorMessageMeta) => void;
   onScroll: (e: any) => void;
   onScrollDownPress: () => void;
   setFlatListRef: (r: FlatList<ChatMessage> | null) => void;
@@ -333,6 +354,11 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
   onRateLabFlashcard,
   onResendVisionWithImage,
   onPushVisionToLab,
+  onOpenVisionInspectorWithPendingImage,
+  onTriggerVisionInspectorBridge,
+  onOpenVisionInspectorRedTeam,
+  onOpenVisionInspectorPhysicsPlot,
+  onOpenVisionInspectorPhysicsLab,
   statusText,
   isDropdownOpen,
   showScrollDown,
@@ -829,7 +855,7 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
               {/* Khung nhập liệu PromptBox Lucian #452 đặt NGAY DƯỚI dòng chào ở chính giữa màn hình */}
               <PromptBox
                 ref={setInputBarRef}
-                onSendMessage={(text, imgBase64, imgUri, forceWebSearch, telemetry, quoteSel, visionMode) =>
+                onSendMessage={(text, imgBase64, imgUri, forceWebSearch, telemetry, quoteSel, visionMode, inspectorMode) =>
                   handleSendMessageInPane(
                     pane.id,
                     text,
@@ -843,9 +869,11 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
                     undefined,
                     undefined,
                     undefined,
-                    visionMode
+                    visionMode,
+                    inspectorMode ? { forcedMode: inspectorMode } : undefined
                   )
                 }
+                onOpenVisionInspectorWithPendingImage={onOpenVisionInspectorWithPendingImage}
                 quotedSelection={quotedSelection}
                 onClearQuote={() => onClearQuoteInPane?.(pane.id)}
                 pendingPdf={pendingPdf}
@@ -959,6 +987,14 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
                       : undefined
                   }
                   onPushVisionToLab={onPushVisionToLab}
+                  onTriggerVisionInspectorBridge={
+                    onTriggerVisionInspectorBridge
+                      ? (bridge, meta) => onTriggerVisionInspectorBridge(pane.id, bridge, meta)
+                      : undefined
+                  }
+                  onOpenVisionInspectorRedTeam={onOpenVisionInspectorRedTeam}
+                  onOpenVisionInspectorPhysicsPlot={onOpenVisionInspectorPhysicsPlot}
+                  onOpenVisionInspectorPhysicsLab={onOpenVisionInspectorPhysicsLab}
                 />
               )}
               style={styles.flatListStyle}
@@ -1004,7 +1040,7 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
             {/* Prompt Box Lucian #452 cố định ở đáy khi có tin nhắn */}
             <PromptBox
               ref={setInputBarRef}
-              onSendMessage={(text, imgBase64, imgUri, forceWebSearch, telemetry, quoteSel, visionMode) =>
+              onSendMessage={(text, imgBase64, imgUri, forceWebSearch, telemetry, quoteSel, visionMode, inspectorMode) =>
                 handleSendMessageInPane(
                   pane.id,
                   text,
@@ -1018,9 +1054,11 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
                   undefined,
                   undefined,
                   undefined,
-                  visionMode
+                  visionMode,
+                  inspectorMode ? { forcedMode: inspectorMode } : undefined
                 )
               }
+              onOpenVisionInspectorWithPendingImage={onOpenVisionInspectorWithPendingImage}
               quotedSelection={quotedSelection}
               onClearQuote={() => onClearQuoteInPane?.(pane.id)}
               pendingPdf={pendingPdf}
@@ -1105,6 +1143,12 @@ export default function App() {
   const [isPhase2AuditModalOpen, setIsPhase2AuditModalOpen] = useState<boolean>(false);
   const [isPhase3AuditModalOpen, setIsPhase3AuditModalOpen] = useState<boolean>(false);
   const [isVisionOcrStudioOpen, setIsVisionOcrStudioOpen] = useState<boolean>(false);
+  const [isVisionInspectorOpen, setIsVisionInspectorOpen] = useState<boolean>(false);
+  const [visionInspectorSeed, setVisionInspectorSeed] = useState<{
+    imageDataUrl?: string | null;
+    prompt?: string;
+    mode?: InspectorForcedOption;
+  }>({});
   const [isPyodideLabModalOpen, setIsPyodideLabModalOpen] = useState<boolean>(false);
   const [isMathLatexStudioOpen, setIsMathLatexStudioOpen] = useState<boolean>(false);
   const [isPhysicsLabOpen, setIsPhysicsLabOpen] = useState<boolean>(false);
@@ -2165,7 +2209,8 @@ export default function App() {
     chartContextTagOverride?: string,
     budgetContextTagOverride?: string,
     redTeamOptionsOverride?: RedTeamOptions,
-    visionOcrModeOverride?: VisionUserForcedMode
+    visionOcrModeOverride?: VisionUserForcedMode,
+    visionInspectorOptionsOverride?: VisionInspectorRequestOptions
   ) => {
     const targetPaneId = paneId;
     const activeQuote = quotedSelection ?? quotedByPaneId[targetPaneId] ?? null;
@@ -2552,7 +2597,8 @@ export default function App() {
           }));
         },
         activeRepo,
-        visionOcrModeOverride
+        visionOcrModeOverride,
+        visionInspectorOptionsOverride
       );
 
       const isDeepOrVision = Boolean(
@@ -2671,6 +2717,7 @@ export default function App() {
           paperRagMeta: index === 0 ? aiResponse.paperRagMeta : undefined,
           labNotebookMeta: index === 0 ? aiResponse.labNotebookMeta : undefined,
           visionOcrMeta: index === 0 ? aiResponse.visionOcrMeta : undefined,
+          visionInspector: index === 0 ? aiResponse.visionInspector : undefined,
           factVerification: isLastReply ? aiResponse.factVerification : undefined,
           piiShield: isLastReply ? aiResponse.piiShield : undefined,
         };
@@ -3665,7 +3712,7 @@ export default function App() {
               <Text style={[styles.headerTitle, { color: themeMode === 'dark' ? '#FFFFFF' : '#09090B' }]}>Tomorrow</Text>
               <View style={[styles.liveBadge, { backgroundColor: theme.liveBadgeBg }]}>
                 <Dot size={18} color={theme.liveBadgeText} />
-                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.42</Text>
+                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.43</Text>
               </View>
             </View>
           </View>
@@ -3993,6 +4040,33 @@ export default function App() {
                         setIsPyodideLabModalOpen(true);
                       }
                     }}
+                    onOpenVisionInspectorWithPendingImage={(imageDataUrl, currentText, inspectorMode) => {
+                      setVisionInspectorSeed({
+                        imageDataUrl,
+                        prompt: currentText,
+                        mode: inspectorMode,
+                      });
+                      setIsVisionInspectorOpen(true);
+                    }}
+                    onTriggerVisionInspectorBridge={(pId, bridge) => {
+                      if (bridge.type === 'ELECTRONICS_LAB') {
+                        setIsElectronicsLabOpen(true);
+                      } else if (bridge.type === 'MCU_PINOUT') {
+                        setIsMcuLabOpen(true);
+                      } else if (bridge.type === 'MARKET_CHART_HUD') {
+                        const sym = bridge.payload || pickDefaultChartSymbolFromMemory(userMemoryRef.current);
+                        triggerMarketChartCard(pId, sym, '3mo');
+                      } else if (bridge.type === 'PHYSICS_LAB') {
+                        if (bridge.payload === '/plot') {
+                          setIsPhysicsPlotStudioOpen(true);
+                        } else {
+                          setIsPhysicsLabOpen(true);
+                        }
+                      }
+                    }}
+                    onOpenVisionInspectorRedTeam={() => setIsRedTeamModalOpen(true)}
+                    onOpenVisionInspectorPhysicsPlot={() => setIsPhysicsPlotStudioOpen(true)}
+                    onOpenVisionInspectorPhysicsLab={() => setIsPhysicsLabOpen(true)}
                     statusText={statusText}
                     isDropdownOpen={openDropdownPaneId === pane.id}
                     showScrollDown={!!scrollDownByPane[pane.id]}
@@ -4114,6 +4188,10 @@ export default function App() {
           }}
           onOpenPhase3Audit={() => setIsPhase3AuditModalOpen(true)}
           onOpenVisionOcrStudio={() => setIsVisionOcrStudioOpen(true)}
+          onOpenVisionInspector={() => {
+            setVisionInspectorSeed({});
+            setIsVisionInspectorOpen(true);
+          }}
           onTriggerFactCheck={() => {
             setIsCommandPaletteOpen(false);
             const targetId = activePaneIdRef.current || panesRef.current[0]?.id || 'pane-1';
@@ -4345,6 +4423,38 @@ export default function App() {
               undefined,
               undefined,
               false
+            );
+          }}
+        />
+
+        {/* Modal Soi Ảnh Chuyên ngành & Khoanh Vùng ROI 0-Token (Ngày 47 — Phase 4) */}
+        <VisionInspectorModal
+          visible={isVisionInspectorOpen}
+          onClose={() => setIsVisionInspectorOpen(false)}
+          theme={theme}
+          themeMode={themeMode}
+          initialImageDataUrl={visionInspectorSeed.imageDataUrl}
+          initialPrompt={visionInspectorSeed.prompt}
+          initialMode={visionInspectorSeed.mode}
+          onSubmitToJarvis={(payload) => {
+            handleSendMessageInPane(
+              activePaneIdRef.current,
+              payload.promptText,
+              payload.imageBase64,
+              payload.imageUri,
+              false,
+              undefined,
+              null,
+              undefined,
+              null,
+              undefined,
+              undefined,
+              undefined,
+              'INCLUDE_IMAGE',
+              {
+                forcedMode: payload.forcedMode,
+                roiApplied: payload.roiApplied,
+              }
             );
           }}
         />

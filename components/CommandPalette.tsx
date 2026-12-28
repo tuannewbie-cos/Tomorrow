@@ -110,6 +110,7 @@ export interface CommandPaletteProps {
   onOpenLabFormulaNotebook?: () => void;
   onOpenPhase3Audit?: () => void;
   onOpenVisionOcrStudio?: () => void;
+  onOpenVisionInspector?: () => void;
   isSplitPanes?: boolean;
   theme: ThemeColors;
   themeMode: ThemeMode;
@@ -167,6 +168,7 @@ export interface PaletteItem {
     | 'lab_formula_notebook'
     | 'phase3_audit'
     | 'vision_ocr_studio'
+    | 'vision_inspector'
     | 'recall_turn';
   sessionId?: string;
   notebookId?: string;
@@ -273,6 +275,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onOpenLabFormulaNotebook,
   onOpenPhase3Audit,
   onOpenVisionOcrStudio,
+  onOpenVisionInspector,
   isSplitPanes = false,
   theme,
   themeMode,
@@ -840,8 +843,21 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           onOpenVisionOcrStudio?.();
         },
       },
+      {
+        id: 'act-vision-inspector',
+        type: 'action',
+        title: '🔬 Soi Ảnh Chuyên ngành (Mạch Breadboard • Biểu đồ • Cơ học)',
+        subtitle: 'Khoanh vùng ROI 0-token, kiểm tra nối dây breadboard/linh kiện, biểu đồ chứng khoán 2 chiều & sơ đồ lực FBD',
+        badge: 'Inspector',
+        iconType: 'vision_inspector',
+        group: 'stem_lab',
+        action: () => {
+          onClose();
+          onOpenVisionInspector?.();
+        },
+      },
     ],
-    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onOpenKnowledgeGraph, onOpenRedTeam, onOpenPrivacyCache, onOpenPhase2Audit, onOpenPyodideLab, onOpenMathLatexStudio, onOpenPhysicsLab, onOpenPhysicsPlotStudio, onOpenChemistryLab, onOpenPeriodicMolecule, onOpenBiologyLab, onOpenElectronicsLab, onOpenMcuLab, onOpenLiveCodeSandbox, onOpenAlgorithmLab, onOpenRepoContext, onOpenPaperExplorer, onOpenLabFormulaNotebook, onOpenPhase3Audit, onOpenVisionOcrStudio, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
+    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onOpenKnowledgeGraph, onOpenRedTeam, onOpenPrivacyCache, onOpenPhase2Audit, onOpenPyodideLab, onOpenMathLatexStudio, onOpenPhysicsLab, onOpenPhysicsPlotStudio, onOpenChemistryLab, onOpenPeriodicMolecule, onOpenBiologyLab, onOpenElectronicsLab, onOpenMcuLab, onOpenLiveCodeSandbox, onOpenAlgorithmLab, onOpenRepoContext, onOpenPaperExplorer, onOpenLabFormulaNotebook, onOpenPhase3Audit, onOpenVisionOcrStudio, onOpenVisionInspector, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
   );
 
   // Nhóm Các Phiên Gần Đây (hiển thị khi chưa tìm kiếm)
@@ -1546,6 +1562,37 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       }
     }
 
+    if (
+      'soi anh soi ảnh inspector circuit breadboard mach dien mạch điện linh kien linh kiện bieu do biểu đồ chung khoan chứng khoán nen nến co hoc cơ học fbd roi zoom'.includes(
+        q
+      ) ||
+      'soi anh'.includes(q) ||
+      'soi ảnh'.includes(q) ||
+      'inspector'.includes(q) ||
+      'circuit'.includes(q) ||
+      'breadboard'.includes(q) ||
+      'mach dien'.includes(q) ||
+      'mạch điện'.includes(q) ||
+      'linh kien'.includes(q) ||
+      'linh kiện'.includes(q) ||
+      'bieu do'.includes(q) ||
+      'biểu đồ'.includes(q) ||
+      'chung khoan'.includes(q) ||
+      'chứng khoán'.includes(q) ||
+      'nen'.includes(q) ||
+      'nến'.includes(q) ||
+      'co hoc'.includes(q) ||
+      'cơ học'.includes(q) ||
+      'fbd'.includes(q) ||
+      'roi'.includes(q) ||
+      'zoom'.includes(q)
+    ) {
+      const visionInspectorAction = quickActions.find((a) => a.id === 'act-vision-inspector');
+      if (visionInspectorAction && !matchedActions.includes(visionInspectorAction)) {
+        matchedActions.push(visionInspectorAction);
+      }
+    }
+
     const matchedSessions: PaletteItem[] = [];
 
     for (const sess of sessions) {
@@ -1781,6 +1828,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         return <FlaskConical size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'vision_ocr_studio':
         return <Eye size={16} color={isSelected ? activeColor : theme.textPrimary} />;
+      case 'vision_inspector':
+        return <Microscope size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'recall_turn':
         return <Clock size={15} color={isSelected ? activeColor : theme.textSecondary} />;
       case 'session':

@@ -35,7 +35,8 @@ export interface FactVerificationWarning {
     | 'NUMERIC_MISMATCH'
     | 'UNVERIFIED_LIVE_CLAIM'
     | 'MODEL_ONLY_NUMBERS'
-    | 'LOW_TRUST_SOURCE';
+    | 'LOW_TRUST_SOURCE'
+    | 'VISION_LOW_CLARITY_WARNING';
   message: string;
 }
 
@@ -94,6 +95,8 @@ export interface VerifyAssistantResponseInput {
   evidenceText?: string;
   sources?: Array<VerifiedSourceItem | RawSourceInput>;
   basisHint?: VerificationBasis;
+  visionLowClarity?: boolean;
+  visionClarityAdvisory?: string;
   now?: Date;
 }
 
@@ -1066,6 +1069,17 @@ export function verifyAssistantResponse(
     });
   }
 
+  // Day 47: Vision Low-Clarity Warning (blurry / underexposed / overexposed photo in Vision Inspector)
+  const hasVisionLowClarity = Boolean(input.visionLowClarity);
+  if (hasVisionLowClarity) {
+    pushWarning({
+      code: 'VISION_LOW_CLARITY_WARNING',
+      message:
+        (input.visionClarityAdvisory || '').trim() ||
+        'Ảnh soi chưa thật sự sắc nét — hãy đối chiếu kỹ chân linh kiện / mốc giá trước khi áp dụng.',
+    });
+  }
+
   // Compute deterministic confidence score (0..100)
   let score = 50;
   const hasLiveUnverified = warnings.some((w) => w.code === 'UNVERIFIED_LIVE_CLAIM');
@@ -1107,21 +1121,25 @@ export function verifyAssistantResponse(
     }
   }
 
+  if (hasVisionLowClarity) {
+    score = Math.min(score - 16, 68);
+  }
+
   score = Math.max(15, Math.min(98, Math.round(score)));
 
   // Determine VerificationLevel & Vietnamese Ember Badge Label
   let level: VerificationLevel;
   let badgeLabel: string;
 
-  if (score >= 82 && !hasMismatch && !hasLiveUnverified) {
+  if (score >= 82 && !hasMismatch && !hasLiveUnverified && !hasVisionLowClarity) {
     level = 'VERIFIED_HIGH';
     badgeLabel = 'Đã kiểm chứng • Cao';
   } else if (score >= 60 && !hasLiveUnverified) {
     level = 'VERIFIED_MEDIUM';
-    badgeLabel = 'Tham khảo • Khá';
+    badgeLabel = hasVisionLowClarity ? 'Ảnh hơi mờ • Cần đối chiếu' : 'Tham khảo • Khá';
   } else {
     level = 'CAUTION_UNVERIFIED';
-    badgeLabel = 'Chưa kiểm chứng nguồn';
+    badgeLabel = hasVisionLowClarity ? 'Ảnh mờ • Cần đối chiếu kỹ' : 'Chưa kiểm chứng nguồn';
   }
 
   return {

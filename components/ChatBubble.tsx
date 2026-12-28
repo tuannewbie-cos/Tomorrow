@@ -34,6 +34,11 @@ import { PaperEvidenceCard } from './PaperEvidenceCard';
 import { LabCheatsheetCard, type LabNotebookModalSeed } from './LabCheatsheetCard';
 import { VisionOcrCard } from './VisionOcrCard';
 import type { VisionOcrMessageMeta } from '../services/visionOcrRouter';
+import { VisionInspectorCard } from './VisionInspectorCard';
+import type {
+  InspectorQuickBridge,
+  VisionInspectorMessageMeta,
+} from '../services/visionInspectorService';
 import {
   extractSaveableFormulaFromMessage,
   inferLabDomainFromText,
@@ -92,6 +97,13 @@ interface ChatBubbleProps {
   onRateLabFlashcard?: (entryId: string, rating: SrsRating) => void;
   onResendVisionWithImage?: (meta: VisionOcrMessageMeta) => void;
   onPushVisionToLab?: (meta: VisionOcrMessageMeta) => void;
+  onTriggerVisionInspectorBridge?: (
+    bridge: InspectorQuickBridge,
+    meta: VisionInspectorMessageMeta
+  ) => void;
+  onOpenVisionInspectorRedTeam?: (meta: VisionInspectorMessageMeta) => void;
+  onOpenVisionInspectorPhysicsPlot?: (meta: VisionInspectorMessageMeta) => void;
+  onOpenVisionInspectorPhysicsLab?: (meta: VisionInspectorMessageMeta) => void;
 }
 
 const QUANT_CALCULATOR_LABELS: Record<string, string> = {
@@ -141,6 +153,10 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
   onRateLabFlashcard,
   onResendVisionWithImage,
   onPushVisionToLab,
+  onTriggerVisionInspectorBridge,
+  onOpenVisionInspectorRedTeam,
+  onOpenVisionInspectorPhysicsPlot,
+  onOpenVisionInspectorPhysicsLab,
 }) => {
   const { width } = useWindowDimensions();
   const isDesktop = propIsDesktop ?? width >= 768;
@@ -704,6 +720,19 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
         />
       ) : null}
 
+      {/* Thẻ Soi Ảnh Chuyên ngành Ember Monochrome (Ngày 47 — chỉ hiện khi có visionInspector) */}
+      {isAI && message.visionInspector ? (
+        <VisionInspectorCard
+          meta={message.visionInspector}
+          theme={theme}
+          compact={compact}
+          onTriggerBridge={onTriggerVisionInspectorBridge}
+          onOpenRedTeam={onOpenVisionInspectorRedTeam}
+          onOpenPhysicsPlot={onOpenVisionInspectorPhysicsPlot}
+          onOpenPhysicsLab={onOpenVisionInspectorPhysicsLab}
+        />
+      ) : null}
+
       {/* Thanh thông báo ẩn danh PII siêu mảnh đơn sắc Ember (Ngày 29 — chỉ hiện khi lượt chat có ẩn danh PII) */}
       {message.piiShield && message.piiShield.totalMasked > 0 ? (
         <PiiShieldNotice
@@ -804,6 +833,7 @@ export const ChatBubble = React.memo(ChatBubbleBase, (prevProps, nextProps) => {
     prevProps.message.paperRagMeta === nextProps.message.paperRagMeta &&
     prevProps.message.labNotebookMeta === nextProps.message.labNotebookMeta &&
     prevProps.message.visionOcrMeta === nextProps.message.visionOcrMeta &&
+    prevProps.message.visionInspector === nextProps.message.visionInspector &&
     prevProps.forceExpandFactCheck === nextProps.forceExpandFactCheck &&
     prevProps.isRefreshingBriefing === nextProps.isRefreshingBriefing &&
     prevProps.isUpdatingChart === nextProps.isUpdatingChart &&
