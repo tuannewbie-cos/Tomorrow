@@ -26,6 +26,7 @@ import type { LabFormulaVaultState } from '../services/labFormulaNotebookService
 import type { LabNotebookCompactMeta } from '../services/labNotebookRouter';
 import type { VisionOcrMessageMeta } from '../services/visionOcrRouter';
 import type { VisionInspectorMessageMeta } from '../services/visionInspectorService';
+import type { ScreenCopilotCompactMeta } from '../services/screenCopilotRouter';
 
 export interface EmotionData {
   emoji: string;
@@ -113,6 +114,7 @@ export interface ChatMessage {
   labNotebookMeta?: LabNotebookCompactMeta;
   visionOcrMeta?: VisionOcrMessageMeta;
   visionInspector?: VisionInspectorMessageMeta;
+  screenCopilotMeta?: ScreenCopilotCompactMeta;
 }
 
 export interface StudySubject {

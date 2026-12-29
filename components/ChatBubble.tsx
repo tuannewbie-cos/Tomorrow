@@ -35,6 +35,8 @@ import { LabCheatsheetCard, type LabNotebookModalSeed } from './LabCheatsheetCar
 import { VisionOcrCard } from './VisionOcrCard';
 import type { VisionOcrMessageMeta } from '../services/visionOcrRouter';
 import { VisionInspectorCard } from './VisionInspectorCard';
+import { ScreenCopilotCard } from './ScreenCopilotCard';
+import type { ScreenWorkspaceKind } from '../services/screenCopilotService';
 import type {
   InspectorQuickBridge,
   VisionInspectorMessageMeta,
@@ -104,6 +106,8 @@ interface ChatBubbleProps {
   onOpenVisionInspectorRedTeam?: (meta: VisionInspectorMessageMeta) => void;
   onOpenVisionInspectorPhysicsPlot?: (meta: VisionInspectorMessageMeta) => void;
   onOpenVisionInspectorPhysicsLab?: (meta: VisionInspectorMessageMeta) => void;
+  onRecaptureScreenCopilot?: (workspace: ScreenWorkspaceKind) => void;
+  onQuickPromptScreenCopilot?: (prompt: string) => void;
 }
 
 const QUANT_CALCULATOR_LABELS: Record<string, string> = {
@@ -157,6 +161,8 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
   onOpenVisionInspectorRedTeam,
   onOpenVisionInspectorPhysicsPlot,
   onOpenVisionInspectorPhysicsLab,
+  onRecaptureScreenCopilot,
+  onQuickPromptScreenCopilot,
 }) => {
   const { width } = useWindowDimensions();
   const isDesktop = propIsDesktop ?? width >= 768;
@@ -733,6 +739,17 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
         />
       ) : null}
 
+      {/* Thẻ Screen Co-Pilot Capture Ember Monochrome (Ngày 48 — chỉ hiện khi có screenCopilotMeta) */}
+      {isAI && message.screenCopilotMeta ? (
+        <ScreenCopilotCard
+          meta={message.screenCopilotMeta}
+          theme={theme}
+          compact={compact}
+          onRecaptureNextStep={onRecaptureScreenCopilot}
+          onSelectQuickPrompt={onQuickPromptScreenCopilot}
+        />
+      ) : null}
+
       {/* Thanh thông báo ẩn danh PII siêu mảnh đơn sắc Ember (Ngày 29 — chỉ hiện khi lượt chat có ẩn danh PII) */}
       {message.piiShield && message.piiShield.totalMasked > 0 ? (
         <PiiShieldNotice
@@ -834,6 +851,7 @@ export const ChatBubble = React.memo(ChatBubbleBase, (prevProps, nextProps) => {
     prevProps.message.labNotebookMeta === nextProps.message.labNotebookMeta &&
     prevProps.message.visionOcrMeta === nextProps.message.visionOcrMeta &&
     prevProps.message.visionInspector === nextProps.message.visionInspector &&
+    prevProps.message.screenCopilotMeta === nextProps.message.screenCopilotMeta &&
     prevProps.forceExpandFactCheck === nextProps.forceExpandFactCheck &&
     prevProps.isRefreshingBriefing === nextProps.isRefreshingBriefing &&
     prevProps.isUpdatingChart === nextProps.isUpdatingChart &&

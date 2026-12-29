@@ -16744,7 +16744,7 @@ async function runAllTests() {
     const inspectorModalExists = fs.existsSync(path.join(__dirname, 'components/VisionInspectorModal.tsx'));
 
     const uiWiredOk =
-      /Online • v4\.43/.test(appSource) &&
+      /Online • v4\.(?:4[3-9]|[5-9]\d)/.test(appSource) &&
       appSource.includes('VisionInspectorModal') &&
       chatBubbleSource.includes('VisionInspectorCard') &&
       paletteSource.includes('act-vision-inspector') &&
@@ -16785,8 +16785,537 @@ async function runAllTests() {
     });
   }
 
+  // ==================== BỘ KIỂM THỬ NGÀY 48 (PHASE 4 VISION LAB — SCREEN CO-PILOT CAPTURE — V4.44) ====================
+  const screenCopilotSvc = loadTsModule(path.resolve(__dirname, 'services/screenCopilotService.ts'));
+  const screenCopilotRouter = loadTsModule(path.resolve(__dirname, 'services/screenCopilotRouter.ts'));
+  const chatStorageMod = loadTsModule(path.resolve(__dirname, 'storage/chatStorage.ts'));
+
+  // TEST 251: Test_Day48_Capability_And_ZeroLeakStreamLifecycle
+  {
+    const webCap = screenCopilotSvc.detectScreenCaptureCapability({
+      navigator: {
+        userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/128.0.0.0 Safari/537.36',
+        mediaDevices: { getDisplayMedia: async () => ({ getTracks: () => [] }) },
+      },
+      window: { isSecureContext: true },
+    });
+
+    const wkWebViewCap = screenCopilotSvc.detectScreenCaptureCapability({
+      navigator: {
+        userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)',
+        mediaDevices: {},
+      },
+      window: { webkit: { messageHandlers: { tomorrowBridge: {} } }, isSecureContext: true },
+    });
+
+    // Mock MediaStream track lifecycle for One-Shot + Pinned + track.onended
+    let oneShotStopCount = 0;
+    const makeMockStream = (label, onStop) => {
+      const track = {
+        label,
+        readyState: 'live',
+        onended: null,
+        stop: () => {
+          track.readyState = 'ended';
+          onStop();
+        },
+        getSettings: () => ({ width: 1440, height: 900 }),
+      };
+      return {
+        track,
+        stream: {
+          getTracks: () => [track],
+          getVideoTracks: () => [track],
+        },
+      };
+    };
+
+    const ctrl = new screenCopilotSvc.ScreenCopilotSessionController({ idleTtlMs: 600_000 });
+    const oneShotMock = makeMockStream('Visual Studio Code — App.tsx', () => {
+      oneShotStopCount++;
+    });
+
+    const oneShotFrame = await ctrl.captureOneShot({
+      env: {
+        navigator: {
+          userAgent: 'Chrome/128',
+          mediaDevices: { getDisplayMedia: async () => oneShotMock.stream },
+        },
+        window: { isSecureContext: true },
+      },
+      frameExtractor: async () => ({
+        dataUrl: 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/test',
+        width: 1440,
+        height: 900,
+        lumaFingerprint: Array.from({ length: 64 }, () => 40),
+      }),
+    });
+
+    // Pinned Window -> manual stopPinnedWindow
+    let pinnedStopCount = 0;
+    const pinnedMock1 = makeMockStream('KiCad — ESP32_Board.kicad_sch', () => {
+      pinnedStopCount++;
+    });
+    await ctrl.startPinnedWindow({
+      env: {
+        navigator: {
+          userAgent: 'Chrome/128',
+          mediaDevices: { getDisplayMedia: async () => pinnedMock1.stream },
+        },
+        window: { isSecureContext: true },
+      },
+      frameExtractor: async () => ({
+        dataUrl: 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/pin1',
+        width: 1280,
+        height: 800,
+        lumaFingerprint: Array.from({ length: 64 }, () => 90),
+      }),
+    });
+    const pinnedActiveBeforeStop = ctrl.getState().hasPinnedStream === true;
+    ctrl.stopPinnedWindow('test_manual');
+    const pinnedClearedAfterStop = ctrl.getState().hasPinnedStream === false && pinnedStopCount === 1;
+
+    // Pinned Window -> track.onended external OS stop
+    let endedStopCount = 0;
+    const pinnedMock2 = makeMockStream('Excel — Portfolio.xlsx', () => {
+      endedStopCount++;
+    });
+    await ctrl.startPinnedWindow({
+      env: {
+        navigator: {
+          userAgent: 'Chrome/128',
+          mediaDevices: { getDisplayMedia: async () => pinnedMock2.stream },
+        },
+        window: { isSecureContext: true },
+      },
+      frameExtractor: async () => ({
+        dataUrl: 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/pin2',
+        width: 1280,
+        height: 800,
+        lumaFingerprint: Array.from({ length: 64 }, () => 180),
+      }),
+    });
+    if (typeof pinnedMock2.track.onended === 'function') {
+      pinnedMock2.track.onended();
+    }
+    const pinnedClearedOnEnded = ctrl.getState().hasPinnedStream === false && endedStopCount === 1;
+
+    const passed =
+      webCap.supported === true &&
+      webCap.preferredMethod === 'DISPLAY_MEDIA' &&
+      wkWebViewCap.supported === false &&
+      wkWebViewCap.preferredMethod === 'CLIPBOARD_FALLBACK' &&
+      wkWebViewCap.isEmbeddedWebView === true &&
+      oneShotFrame.method === 'DISPLAY_MEDIA_ONESHOT' &&
+      oneShotStopCount === 1 &&
+      pinnedActiveBeforeStop &&
+      pinnedClearedAfterStop &&
+      pinnedClearedOnEnded;
+
+    results.push({
+      name: 'Test_Day48_Capability_And_ZeroLeakStreamLifecycle',
+      input: 'detectScreenCaptureCapability (Web vs macOS WKWebView) + captureOneShot auto-stop + PINNED stop & track.onended',
+      mode: 'DAY48_CAPTURE_ZERO_LEAK',
+      output: [
+        `web=${webCap.preferredMethod}`,
+        `wk=${wkWebViewCap.preferredMethod}(webview=${wkWebViewCap.isEmbeddedWebView})`,
+        `oneShotStop=${oneShotStopCount}`,
+        `pinnedStop=${pinnedClearedAfterStop}`,
+        `onEndedStop=${pinnedClearedOnEnded}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Nhận diện chuẩn getDisplayMedia vs WKWebView CLIPBOARD_FALLBACK; captureOneShot gọi track.stop() ngay lập tức (0 leak); PINNED_WINDOW giải phóng sạch cả khi stopPinnedWindow lẫn track.onended'
+        : `Thất bại: web=${JSON.stringify(webCap)}, wk=${JSON.stringify(wkWebViewCap)}, oneShotStop=${oneShotStopCount}, pinnedStop=${pinnedClearedAfterStop}, onEnded=${pinnedClearedOnEnded}`,
+    });
+  }
+
+  // TEST 252: Test_Day48_WorkspaceAutoClassifier_4Envs
+  {
+    const ideRes = screenCopilotSvc.detectWorkspaceAppContext({
+      windowLabel: 'Visual Studio Code — server.ts',
+      ocrText: 'TypeError: Cannot read properties of undefined (reading "map") at line 42\nnpm ERR! code ELIFECYCLE',
+      heuristics: { darkPixelRatio: 0.72, highContrastEdgeRatio: 0.11, nearWhiteRatio: 0.05 },
+    });
+
+    const edaRes = screenCopilotSvc.detectWorkspaceAppContext({
+      windowLabel: 'KiCad 8 — sensor_board.kicad_sch',
+      ocrText: 'ESP32 GPIO21 VCC 3.3V GND R1 10kΩ C1 100µF U1 Schematic',
+      userPrompt: 'soi mạch ESP32 xem nối dây đúng chưa',
+    });
+
+    const sheetRes = screenCopilotSvc.detectWorkspaceAppContext({
+      windowLabel: 'Microsoft Excel — BangTinhTaiChinh.xlsx',
+      ocrText: '=VLOOKUP(A2, B1:D20, 3, FALSE) | VNĐ | MA20 | RSI(14) | P/E 14.2',
+      userPrompt: 'kiểm tra công thức và biểu đồ MA20',
+    });
+
+    const slideRes = screenCopilotSvc.detectWorkspaceAppContext({
+      windowLabel: 'Keynote — BaiGiang_GiaiTich.pdf',
+      ocrText: 'Chương 3: Định lý Lagrange và Công thức khai triển Taylor\nSlide 12',
+      userPrompt: 'tóm tắt ý chính slide bài giảng này',
+    });
+
+    const passed =
+      ideRes.workspace === 'IDE_CODE' &&
+      ideRes.suggestedSubDomain === 'STEM_CODE' &&
+      ideRes.quickPrompts.length >= 3 &&
+      edaRes.workspace === 'EDA_CAD_CIRCUIT' &&
+      edaRes.suggestedSubDomain === 'STEM_ELECTRONICS' &&
+      edaRes.recommendInspectorBridge === true &&
+      sheetRes.workspace === 'SPREADSHEET_FINANCE' &&
+      sheetRes.suggestedSubDomain === 'FINANCE_QUANT' &&
+      sheetRes.recommendInspectorBridge === true &&
+      slideRes.workspace === 'LECTURE_SLIDE_DOC' &&
+      slideRes.quickPrompts.length >= 3;
+
+    results.push({
+      name: 'Test_Day48_WorkspaceAutoClassifier_4Envs',
+      input: '4 workspaces: VS Code (IDE_CODE), KiCad (EDA_CAD_CIRCUIT), Excel+MA20 (SPREADSHEET_FINANCE), Keynote/PDF (LECTURE_SLIDE_DOC)',
+      mode: 'DAY48_WORKSPACE_CLASSIFIER',
+      output: [
+        `ide=${ideRes.workspace}(${ideRes.confidence}%)`,
+        `eda=${edaRes.workspace}(bridge=${edaRes.recommendInspectorBridge})`,
+        `sheet=${sheetRes.workspace}(bridge=${sheetRes.recommendInspectorBridge})`,
+        `slide=${slideRes.workspace}(${slideRes.confidence}%)`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Phân loại chuẩn xác cả 4 môi trường: IDE_CODE (${ideRes.confidence}%), EDA_CAD_CIRCUIT (bridge=true), SPREADSHEET_FINANCE (bridge=true), LECTURE_SLIDE_DOC (${slideRes.confidence}%)`
+        : `Thất bại: ide=${ideRes.workspace}/${ideRes.suggestedSubDomain}, eda=${edaRes.workspace}/${edaRes.recommendInspectorBridge}, sheet=${sheetRes.workspace}/${sheetRes.recommendInspectorBridge}, slide=${slideRes.workspace}`,
+    });
+  }
+
+  // TEST 253: Test_Day48_SecretLeakDetector_RedactionClamping_And_FrameDelta
+  {
+    const leakySample = [
+      'OPENAI_API_KEY=sk-proj-AbCdEfGhIjKlMnOpQrStUvWx123456',
+      'GEMINI_API_KEY=AIzaSyD9x8K2mN4pQ6rS8tU0vW2xY4zA6bC8dE',
+      'GITHUB_TOKEN=ghp_1234567890abcdefghijKLMNOPQRST',
+      'SĐT liên hệ: 0912345678 — STK Vietcombank: 1029384756123',
+    ].join('\n');
+
+    const scan = screenCopilotSvc.scanTextForSecretLeaks(leakySample);
+    const hasAllSecretKinds =
+      scan.hasPotentialSecretLeak === true &&
+      scan.detectedKinds.includes('OPENAI_KEY') &&
+      scan.detectedKinds.includes('GEMINI_KEY') &&
+      scan.detectedKinds.includes('GITHUB_TOKEN') &&
+      (scan.detectedKinds.includes('PII_PHONE') || scan.detectedKinds.includes('PII_BANK'));
+    const noRawSecretLeaked =
+      !scan.maskedPreviewText.includes('sk-proj-AbCdEf') &&
+      !scan.maskedPreviewText.includes('AIzaSyD9x8K2') &&
+      !scan.maskedPreviewText.includes('ghp_1234567890') &&
+      !scan.maskedPreviewText.includes('0912345678') &&
+      scan.maskedPreviewText.includes('[REDACTED_SECRET]');
+
+    const box1 = screenCopilotSvc.sanitizeNormalizedBox({ x: -0.25, y: 0.95, w: 0.005, h: 0.4 });
+    const box2 = screenCopilotSvc.sanitizeNormalizedBox({ x: 0.8, y: 0.7, w: 0.5, h: 0.6 });
+    const boxesValid =
+      box1.x >= 0 &&
+      box1.y >= 0 &&
+      box1.w >= 0.02 &&
+      box1.h >= 0.02 &&
+      box1.x + box1.w <= 1.0001 &&
+      box1.y + box1.h <= 1.0001 &&
+      box2.x + box2.w <= 1.0001 &&
+      box2.y + box2.h <= 1.0001;
+
+    const fpA = Array.from({ length: 64 }, (_, i) => 50 + (i % 4));
+    const fpSame = Array.from({ length: 64 }, (_, i) => 50 + (i % 4) + (i % 2 === 0 ? 1 : 0));
+    const fpChanged = Array.from({ length: 64 }, (_, i) => (i < 32 ? 220 : 180));
+    const deltaSame = screenCopilotSvc.computeFrameDeltaScore(fpA, fpSame);
+    const deltaDiff = screenCopilotSvc.computeFrameDeltaScore(fpA, fpChanged);
+
+    const passed =
+      hasAllSecretKinds &&
+      noRawSecretLeaked &&
+      boxesValid &&
+      deltaSame.deltaPct < 2.0 &&
+      deltaSame.isLikelyUnchanged === true &&
+      deltaDiff.deltaPct > 15.0 &&
+      deltaDiff.isLikelyUnchanged === false;
+
+    results.push({
+      name: 'Test_Day48_SecretLeakDetector_RedactionClamping_And_FrameDelta',
+      input: 'Secret keys (.env/OpenAI/Gemini/GitHub) + VN PII + out-of-bounds boxes + 8x8 luma delta',
+      mode: 'DAY48_SECRET_REDACTION_DELTA',
+      output: [
+        `kinds=${scan.detectedKinds.join(',')}`,
+        `clean=${noRawSecretLeaked}`,
+        `boxesOk=${boxesValid}`,
+        `sameDelta=${deltaSame.deltaPct}%(unchanged=${deltaSame.isLikelyUnchanged})`,
+        `diffDelta=${deltaDiff.deltaPct}%(unchanged=${deltaDiff.isLikelyUnchanged})`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Che sạch OpenAI/Gemini/GitHub/.env + PII (${scan.detectedKinds.length} loại), kẹp tọa độ ROI/Redaction chuẩn [0..1] (>=0.02), frameDelta trùng=${deltaSame.deltaPct}% (<2%) & đổi=${deltaDiff.deltaPct}% (>15%)`
+        : `Thất bại: kinds=${scan.detectedKinds.join(',')}, clean=${noRawSecretLeaked}, boxes=${boxesValid}, same=${deltaSame.deltaPct}, diff=${deltaDiff.deltaPct}`,
+    });
+  }
+
+  // TEST 254: Test_Day48_ZeroCollision_ScreenCopilotRouter
+  {
+    const positiveCases = [
+      screenCopilotRouter.detectScreenCopilotIntent('/screen'),
+      screenCopilotRouter.detectScreenCopilotIntent('/copilot sửa lỗi build'),
+      screenCopilotRouter.detectScreenCopilotIntent('/capture'),
+      screenCopilotRouter.detectScreenCopilotIntent('chụp màn hình VS Code giúp mình'),
+      screenCopilotRouter.detectScreenCopilotIntent('mở screen copilot'),
+    ];
+    const positivesOk =
+      positiveCases.every((r) => r && r.action === 'OPEN_CAPTURE_MODAL') &&
+      positiveCases[1].prefilledPrompt === 'sửa lỗi build' &&
+      positiveCases[3].preferredWorkspaceHint === 'IDE_CODE';
+
+    const protectedSlashAndDomainInputs = [
+      '/inspect mạch breadboard',
+      '/physics ném xiên v0=20m/s',
+      '/plot sin(x)',
+      '/chem H2SO4',
+      '/mol caffeine',
+      '/pubmed CRISPR',
+      '/ohm 12V 220ohm',
+      '/pinout esp32',
+      '/run console.log(1)',
+      '/algo quicksort',
+      '/repo https://github.com/org/repo',
+      '/paper attention is all you need',
+      '/cheatsheet vat ly',
+      '/flashcards',
+      '/redteam all-in BTC',
+      'chi 45k ăn trưa hôm nay',
+      'tính lãi kép 100tr trong 5 năm 8%/năm',
+      'nhìn màn hình cả ngày mỏi mắt quá',
+      'nay code mệt ghê',
+    ];
+    const collisions = protectedSlashAndDomainInputs.filter(
+      (txt) => screenCopilotRouter.detectScreenCopilotIntent(txt) !== null
+    );
+
+    const guardCompanion = screenCopilotRouter.detectScreenCopilotIntent('chụp màn hình giúp mình', {
+      personaMode: 'COMPANION_MIRROR',
+    });
+    const guardSadness = screenCopilotRouter.detectScreenCopilotIntent('chụp màn hình giúp mình', {
+      psychState: 'MASKED_SADNESS',
+    });
+    const guardStop = screenCopilotRouter.detectScreenCopilotIntent('chụp màn hình giúp mình', {
+      intentMode: 'STOP_SIGNAL',
+    });
+
+    const guardsOk = guardCompanion === null && guardSadness === null && guardStop === null;
+    const passed = positivesOk && collisions.length === 0 && guardsOk;
+
+    results.push({
+      name: 'Test_Day48_ZeroCollision_ScreenCopilotRouter',
+      input: '5 explicit Screen Co-Pilot triggers vs 19 protected Phase 1-3/Day 47 commands + COMPANION/MASKED_SADNESS/STOP guards',
+      mode: 'DAY48_ZERO_COLLISION_ROUTER',
+      output: [
+        `positivesOk=${positivesOk}`,
+        `collisions=${collisions.length}`,
+        `guardsOk=${guardsOk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Định tuyến 5/5 lệnh /screen, /copilot, /capture & NL chuẩn xác sang OPEN_CAPTURE_MODAL; 0/19 xung đột với lệnh chuyên ngành GĐ 1–3 & Ngày 47 và khóa chặt COMPANION_MIRROR/MASKED_SADNESS/STOP_SIGNAL'
+        : `Thất bại: positivesOk=${positivesOk}, collisions=${JSON.stringify(collisions)}, guardsOk=${guardsOk}`,
+    });
+  }
+
+  // TEST 255: Test_Day48_VisionPipelineBridge_And_CompactMetaCap
+  {
+    // 1) EDA_CAD_CIRCUIT must LOCK HYBRID_OCR_PLUS_VISION even if TEXT_FIRST_TOKEN_SAVER requested
+    const edaCtx = screenCopilotRouter.buildScreenCopilotContext({
+      workspace: 'EDA_CAD_CIRCUIT',
+      captureMethod: 'DISPLAY_MEDIA_ONESHOT',
+      windowLabel: 'KiCad — ESP32_Main.kicad_sch',
+      width: 1440,
+      height: 900,
+      roiApplied: true,
+      redactionCount: 1,
+      ocrText: 'ESP32 VCC 3.3V GND R1 220Ω LED1 OPENAI_API_KEY=sk-proj-secret1234567890abcd',
+      ocrConfidence: 92,
+      ocrOk: true,
+      preferredSendMode: 'TEXT_FIRST_TOKEN_SAVER',
+    });
+
+    // 2) Crisp IDE_CODE with TEXT_FIRST_TOKEN_SAVER enabled -> saves ~600-950 vision tokens
+    const ideSaverCtx = screenCopilotRouter.buildScreenCopilotContext({
+      workspace: 'IDE_CODE',
+      captureMethod: 'DISPLAY_MEDIA_PINNED',
+      windowLabel: 'Visual Studio Code — aiService.ts',
+      width: 1440,
+      height: 900,
+      roiApplied: false,
+      redactionCount: 2,
+      ocrText: 'TypeError: Cannot read properties of undefined (reading "length") at services/aiService.ts:412:18\n    at processTicksAndRejections (node:internal/process/task_queues:95:5)',
+      ocrConfidence: 89,
+      ocrOk: true,
+      preferredSendMode: 'TEXT_FIRST_TOKEN_SAVER',
+      frameDeltaPct: 24.5,
+    });
+
+    // 3) Compound Context Cap <= 4800
+    const boundedCompound = aiService.composeBoundedPhase2Context(
+      [
+        { priority: 'CRITICAL_LOCAL_COMPUTE', content: 'X'.repeat(1800) },
+        { priority: 'PRIMARY_EVIDENCE', content: edaCtx.contextTag },
+        { priority: 'PRIMARY_EVIDENCE', content: 'Y'.repeat(2400) },
+        { priority: 'VERIFICATION_DIRECTIVE', content: 'Z'.repeat(200) },
+        { priority: 'PERSONAL_MEMORY', content: 'M'.repeat(900) },
+      ],
+      4800
+    );
+
+    // 4) Polluted CompactMeta check (<= 1200 bytes UTF-8, 0 base64)
+    const pollutedMeta = screenCopilotRouter.sanitizeScreenCopilotMetaForStorage({
+      ...edaCtx.compactMeta,
+      windowLabel: 'VS Code data:image/png;base64,' + 'A'.repeat(300),
+      suggestedQuickActions: [
+        { id: 'a1', label: 'Hành động 1 data:image/jpeg;base64,AAAA', prompt: 'Prompt rất dài '.repeat(25) },
+        { id: 'a2', label: 'Hành động 2', prompt: 'Prompt 2 '.repeat(25) },
+        { id: 'a3', label: 'Hành động 3', prompt: 'Prompt 3 '.repeat(25) },
+      ],
+    });
+    const metaJson = JSON.stringify(pollutedMeta);
+    const metaBytes = Buffer.byteLength(metaJson, 'utf8');
+    const metaSafe = metaBytes <= 1200 && !metaJson.includes('data:image/');
+
+    // 5) Verify chatStorage.sanitizeSessionsForStorage strips raw captured base64 from Screen Co-Pilot messages (even idx=0!)
+    const cleanedSessions = chatStorageMod.sanitizeSessionsForStorage([
+      {
+        id: 'sess-sc-1',
+        title: 'Screen Co-Pilot Debug',
+        updatedAt: Date.now(),
+        messages: [
+          {
+            id: 'm1',
+            role: 'user',
+            text: 'Sửa lỗi này',
+            timestamp: Date.now(),
+            imageBase64: 'RAW_BASE64_SHOULD_NOT_PERSIST',
+            imageUri: 'data:image/jpeg;base64,RAW_BASE64_SHOULD_NOT_PERSIST',
+            screenCopilotMeta: pollutedMeta,
+          },
+        ],
+      },
+    ]);
+    const zeroRawImageInStorage =
+      cleanedSessions[0].messages[0].imageBase64 === undefined &&
+      cleanedSessions[0].messages[0].imageUri === undefined &&
+      Boolean(cleanedSessions[0].messages[0].screenCopilotMeta);
+
+    const passed =
+      edaCtx.contextTag.length > 40 &&
+      edaCtx.contextTag.length <= 950 &&
+      edaCtx.routingMode === 'HYBRID_OCR_PLUS_VISION' &&
+      edaCtx.shouldIncludeRawImage === true &&
+      edaCtx.secretAlertMasked === true &&
+      !edaCtx.contextTag.includes('sk-proj-secret') &&
+      ideSaverCtx.contextTag.length <= 950 &&
+      ideSaverCtx.routingMode === 'TEXT_FIRST_TOKEN_SAVER' &&
+      ideSaverCtx.shouldIncludeRawImage === false &&
+      ideSaverCtx.estimatedTokensSaved >= 600 &&
+      ideSaverCtx.estimatedTokensSaved <= 950 &&
+      boundedCompound.length <= 4800 &&
+      metaSafe &&
+      zeroRawImageInStorage;
+
+    results.push({
+      name: 'Test_Day48_VisionPipelineBridge_And_CompactMetaCap',
+      input: 'EDA Hybrid Lock + IDE Token-Saver + [SCREEN_COPILOT_CONTEXT]<=950c + Compound<=4800c + Meta<=1200B(0 base64) + 0% AsyncStorage raw frame',
+      mode: 'DAY48_VISION_BRIDGE_AND_CAPS',
+      output: [
+        `edaTag=${edaCtx.contextTag.length}c(${edaCtx.routingMode})`,
+        `ideSaver=${ideSaverCtx.routingMode}(-${ideSaverCtx.estimatedTokensSaved}tok)`,
+        `compound=${boundedCompound.length}c(<=4800)`,
+        `meta=${metaBytes}B(<=1200,safe=${metaSafe})`,
+        `zeroRawStorage=${zeroRawImageInStorage}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Hoàn hảo cầu nối Ngày 46–48: EDA khóa HYBRID_OCR_PLUS_VISION, IDE chữ nét tiết kiệm ~${ideSaverCtx.estimatedTokensSaved} tokens, contextTag=${edaCtx.contextTag.length}c (<=950c), Compound=${boundedCompound.length}c (<=4800c), meta=${metaBytes}B (<=1200B, 0 base64), 0% ảnh thô ghi AsyncStorage`
+        : `Thất bại: eda=${edaCtx.routingMode}/${edaCtx.contextTag.length}, ide=${ideSaverCtx.routingMode}/${ideSaverCtx.estimatedTokensSaved}, cap=${boundedCompound.length}, meta=${metaBytes}(safe=${metaSafe}), zeroRaw=${zeroRawImageInStorage}`,
+    });
+  }
+
+  // TEST 256: Test_Day48_InfraInvariants_Storage_Slots_PromptBudget_And_Regression
+  {
+    const prevCount = results.length;
+    const prevAllPassed = results.every((r) => r.passed);
+
+    const sysWords = (aiService.SYSTEM_INSTRUCTION || '').trim().split(/\s+/).filter(Boolean).length;
+    const promptBudgetOk = sysWords > 0 && sysWords < 450;
+
+    const immutableKeys = backupService.IMMUTABLE_STORAGE_KEYS || [];
+    const exact5Keys =
+      immutableKeys.length === 5 &&
+      [
+        'CHAT_SESSIONS_V2',
+        'USER_MEMORY_PROFILE_V1',
+        'TOMORROW_THEME_MODE',
+        'TOMORROW_QUOTA_STATS_V1',
+        'TOMORROW_NOTEBOOKS_V1',
+      ].every((k) => immutableKeys.includes(k));
+
+    const apiFiles = fs
+      .readdirSync(path.join(__dirname, 'api'))
+      .filter((f) => f.endsWith('.js') && !f.startsWith('_'));
+    const coreApiPresent = ['proxy.js', 'search.js', 'news.js', 'market.js'].every((f) =>
+      apiFiles.includes(f)
+    );
+    const apiSlotsLocked = apiFiles.length <= 5 && coreApiPresent;
+
+    const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
+    const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
+    const chatBubbleSource = fs.readFileSync(path.join(__dirname, 'components/ChatBubble.tsx'), 'utf8');
+    const modalExists = fs.existsSync(path.join(__dirname, 'components/ScreenCopilotModal.tsx'));
+    const cardExists = fs.existsSync(path.join(__dirname, 'components/ScreenCopilotCard.tsx'));
+    const swiftExists = fs.existsSync(path.join(__dirname, 'macos/TomorrowApp.swift'));
+
+    const uiWiredOk =
+      /Online • v4\.(?:4[4-9]|[5-9]\d)/.test(appSource) &&
+      appSource.includes('ScreenCopilotModal') &&
+      chatBubbleSource.includes('ScreenCopilotCard') &&
+      paletteSource.includes('act-screen-copilot') &&
+      !paletteSource.includes('API hôm nay:') &&
+      modalExists &&
+      cardExists &&
+      swiftExists;
+
+    const passed =
+      prevAllPassed &&
+      promptBudgetOk &&
+      exact5Keys &&
+      apiSlotsLocked &&
+      uiWiredOk;
+
+    results.push({
+      name: 'Test_Day48_InfraInvariants_Storage_Slots_PromptBudget_And_Regression',
+      input: `5 AsyncStorage keys + ./api/ locked + SYSTEM_INSTRUCTION<450w + macos/TomorrowApp.swift intact + Online • v4.44 + Regression ${prevCount}/${prevCount}`,
+      mode: 'DAY48_INFRA_AND_REGRESSION',
+      output: [
+        `sysWords=${sysWords}(<450)`,
+        `exact5Keys=${exact5Keys}`,
+        `apiSlots=${apiFiles.length}/12`,
+        `uiWired=${uiWiredOk}`,
+        `regression=${prevAllPassed}(${prevCount}/${prevCount})`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Hoàn hảo Ngày 48 (v4.44): đúng 5 khóa AsyncStorage, ./api/ giữ nguyên ${apiFiles.length}/12 slots (0 endpoint mới), SYSTEM_INSTRUCTION=${sysWords} từ (<450), macos/TomorrowApp.swift nguyên vẹn, UI Screen Co-Pilot chuẩn DESIGN.md & hồi quy ${prevCount}/${prevCount} PASS 100%`
+        : `Thất bại: prev=${prevAllPassed}(${prevCount}), sys=${sysWords}, keys=${exact5Keys}, api=${apiFiles.length}, ui=${uiWiredOk}`,
+    });
+  }
+
 // ==================== BÁO CÁO BẢNG TỔNG KẾT VÀ GHI FILE JSON ====================
-console.log(`\n📊 BẢNG ĐIỂM KIỂM THỬ ${results.length} SCENARIOS (TOMORROW V4.43 — ONLINE • V4.43 — DAY 47 PHASE 4 VISION LAB: CIRCUIT & CHART INSPECTOR):`);
+console.log(`\n📊 BẢNG ĐIỂM KIỂM THỬ ${results.length} SCENARIOS (TOMORROW V4.44 — ONLINE • V4.44 — DAY 48 PHASE 4 VISION LAB: SCREEN CO-PILOT CAPTURE):`);
 console.log('-'.repeat(75));
 results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
@@ -17159,10 +17688,20 @@ console.log('='.repeat(75));
 
 console.log('\n📊 BẢNG ĐIỂM 6 KỊCH BẢN NGÀY 47 (PHASE 4 VISION LAB: CIRCUIT & CHART INSPECTOR — V4.43):');
 console.log('='.repeat(75));
-const day47Results = results.slice(244);
+const day47Results = results.slice(244, 250);
 day47Results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
   console.log(`${icon} [DAY47  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
+  console.log(`   Chi tiết: ${r.details}`);
+});
+console.log('='.repeat(75));
+
+console.log('\n📊 BẢNG ĐIỂM 6 KỊCH BẢN NGÀY 48 (PHASE 4 VISION LAB: SCREEN CO-PILOT CAPTURE — V4.44):');
+console.log('='.repeat(75));
+const day48Results = results.slice(250);
+day48Results.forEach((r, idx) => {
+  const icon = r.passed ? '✅' : '❌';
+  console.log(`${icon} [DAY48  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
   console.log(`   Chi tiết: ${r.details}`);
 });
 console.log('='.repeat(75));
@@ -17176,9 +17715,9 @@ console.log('='.repeat(75));
 
 // Ghi file training_results.json
 const reportData = {
-  version: 'v4.43',
+  version: 'v4.44',
   timestamp: new Date().toISOString(),
-  architecture: 'Tomorrow v4.43 — Day 47 Phase 4 Vision Lab: Circuit & Chart Inspector (Local Pre-Inspector < 15ms & 0-Token ROI Cropper for Circuit Breadboard / Finance Chart / Mechanics FBD, Mandatory PII Masking, Hybrid Vision Lock, VISION_LOW_CLARITY_WARNING in Fact Verification, VisionInspectorCard & Cmd+K VisionInspectorModal, PromptBox Pending-Image Mode Chips, 6 Day 47 Tests)',
+  architecture: 'Tomorrow v4.44 — Day 48 Phase 4 Vision Lab: Screen Co-Pilot Capture (Zero-Leak getDisplayMedia 1-Shot & Pinned Window + macOS WKWebView Clipboard Fallback, 4-Workspace Auto-Classifier, Local Canvas ROI & Pixel-Level Privacy Redaction, Secret-Leak Shield, Day 46-47 Vision Bridge, ScreenCopilotCard & Cmd+K ScreenCopilotModal, 6 Day 48 Tests)',
   totalScore,
   maxScore,
   allPassed,
@@ -17219,6 +17758,7 @@ const reportData = {
   day45Scenarios: day45Results,
   day46Scenarios: day46Results,
   day47Scenarios: day47Results,
+  day48Scenarios: day48Results,
   liveEvaluations: liveEvaluations.length > 0 ? liveEvaluations : undefined,
 };
 

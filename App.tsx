@@ -152,8 +152,14 @@ import type {
   VisionInspectorMessageMeta,
 } from './services/visionInspectorService';
 import type { InspectorForcedOption } from './services/visionInspectorRouter';
-import type { VisionInspectorRequestOptions } from './services/aiService';
+import type {
+  VisionInspectorRequestOptions,
+  ScreenCopilotRequestOptions,
+} from './services/aiService';
 import type { VisionUserForcedMode } from './services/visionClassifierService';
+import { ScreenCopilotModal } from './components/ScreenCopilotModal';
+import type { ScreenWorkspaceKind } from './services/screenCopilotService';
+import { detectScreenCopilotIntent } from './services/screenCopilotRouter';
 import { RestoreBackupResult } from './services/backupService';
 import { detectDeepResearchIntent } from './services/webResearcherService';
 import { extractPdfFromFile } from './services/pdfReaderService';
@@ -243,7 +249,8 @@ interface ChatPaneViewProps {
     budgetContextTagOverride?: string,
     redTeamOptionsOverride?: RedTeamOptions,
     visionOcrModeOverride?: VisionUserForcedMode,
-    visionInspectorOptionsOverride?: VisionInspectorRequestOptions
+    visionInspectorOptionsOverride?: VisionInspectorRequestOptions,
+    screenCopilotOptionsOverride?: ScreenCopilotRequestOptions
   ) => void;
   quotedSelection?: QuotedSelection | null;
   onClearQuoteInPane?: (paneId: string) => void;
@@ -299,6 +306,8 @@ interface ChatPaneViewProps {
   onOpenVisionInspectorRedTeam?: (meta: VisionInspectorMessageMeta) => void;
   onOpenVisionInspectorPhysicsPlot?: (meta: VisionInspectorMessageMeta) => void;
   onOpenVisionInspectorPhysicsLab?: (meta: VisionInspectorMessageMeta) => void;
+  onRecaptureScreenCopilot?: (workspace: ScreenWorkspaceKind) => void;
+  onQuickPromptScreenCopilot?: (paneId: string, prompt: string) => void;
   onScroll: (e: any) => void;
   onScrollDownPress: () => void;
   setFlatListRef: (r: FlatList<ChatMessage> | null) => void;
@@ -359,6 +368,8 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
   onOpenVisionInspectorRedTeam,
   onOpenVisionInspectorPhysicsPlot,
   onOpenVisionInspectorPhysicsLab,
+  onRecaptureScreenCopilot,
+  onQuickPromptScreenCopilot,
   statusText,
   isDropdownOpen,
   showScrollDown,
@@ -995,6 +1006,12 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
                   onOpenVisionInspectorRedTeam={onOpenVisionInspectorRedTeam}
                   onOpenVisionInspectorPhysicsPlot={onOpenVisionInspectorPhysicsPlot}
                   onOpenVisionInspectorPhysicsLab={onOpenVisionInspectorPhysicsLab}
+                  onRecaptureScreenCopilot={onRecaptureScreenCopilot}
+                  onQuickPromptScreenCopilot={
+                    onQuickPromptScreenCopilot
+                      ? (promptText) => onQuickPromptScreenCopilot(pane.id, promptText)
+                      : undefined
+                  }
                 />
               )}
               style={styles.flatListStyle}
@@ -1148,6 +1165,11 @@ export default function App() {
     imageDataUrl?: string | null;
     prompt?: string;
     mode?: InspectorForcedOption;
+  }>({});
+  const [isScreenCopilotOpen, setIsScreenCopilotOpen] = useState<boolean>(false);
+  const [screenCopilotSeed, setScreenCopilotSeed] = useState<{
+    prompt?: string;
+    workspaceHint?: ScreenWorkspaceKind;
   }>({});
   const [isPyodideLabModalOpen, setIsPyodideLabModalOpen] = useState<boolean>(false);
   const [isMathLatexStudioOpen, setIsMathLatexStudioOpen] = useState<boolean>(false);
@@ -2210,7 +2232,8 @@ export default function App() {
     budgetContextTagOverride?: string,
     redTeamOptionsOverride?: RedTeamOptions,
     visionOcrModeOverride?: VisionUserForcedMode,
-    visionInspectorOptionsOverride?: VisionInspectorRequestOptions
+    visionInspectorOptionsOverride?: VisionInspectorRequestOptions,
+    screenCopilotOptionsOverride?: ScreenCopilotRequestOptions
   ) => {
     const targetPaneId = paneId;
     const activeQuote = quotedSelection ?? quotedByPaneId[targetPaneId] ?? null;
@@ -2256,6 +2279,15 @@ export default function App() {
       if (algoLabFastCheck.shouldHandle && algoLabFastCheck.openModal) {
         setAlgorithmLabSeed({ tab: algoLabFastCheck.modalTab || 'bigo' });
         setIsAlgorithmLabOpen(true);
+        return;
+      }
+      const screenCopilotFastCheck = detectScreenCopilotIntent(text);
+      if (screenCopilotFastCheck && screenCopilotFastCheck.action === 'OPEN_CAPTURE_MODAL') {
+        setScreenCopilotSeed({
+          prompt: screenCopilotFastCheck.prefilledPrompt,
+          workspaceHint: screenCopilotFastCheck.preferredWorkspaceHint,
+        });
+        setIsScreenCopilotOpen(true);
         return;
       }
     }
@@ -2310,6 +2342,27 @@ export default function App() {
       timestamp: Date.now(),
       imageUri: resolvedUri,
       imageBase64: resolvedBase64,
+      ...(screenCopilotOptionsOverride
+        ? {
+            screenCopilotMeta: {
+              workspace: screenCopilotOptionsOverride.workspace,
+              captureMethod: screenCopilotOptionsOverride.captureMethod,
+              ...(screenCopilotOptionsOverride.windowLabel
+                ? { windowLabel: screenCopilotOptionsOverride.windowLabel.slice(0, 64) }
+                : {}),
+              resolutionLabel: `${screenCopilotOptionsOverride.width || 1440}×${screenCopilotOptionsOverride.height || 900}`,
+              roiApplied: Boolean(screenCopilotOptionsOverride.roiApplied),
+              redactionCount: screenCopilotOptionsOverride.redactionCount || 0,
+              secretAlertMasked: Boolean(screenCopilotOptionsOverride.secretAlertMasked),
+              routingMode:
+                screenCopilotOptionsOverride.preferredSendMode === 'TEXT_FIRST_TOKEN_SAVER'
+                  ? 'TEXT_FIRST_TOKEN_SAVER'
+                  : 'HYBRID_OCR_PLUS_VISION',
+              estimatedTokensSaved: 0,
+              suggestedQuickActions: [],
+            },
+          }
+        : {}),
       quotedText: activeQuote?.text,
       quotedMessageId: activeQuote?.messageId,
       ...(activePdf
@@ -2598,7 +2651,8 @@ export default function App() {
         },
         activeRepo,
         visionOcrModeOverride,
-        visionInspectorOptionsOverride
+        visionInspectorOptionsOverride,
+        screenCopilotOptionsOverride
       );
 
       const isDeepOrVision = Boolean(
@@ -2718,6 +2772,7 @@ export default function App() {
           labNotebookMeta: index === 0 ? aiResponse.labNotebookMeta : undefined,
           visionOcrMeta: index === 0 ? aiResponse.visionOcrMeta : undefined,
           visionInspector: index === 0 ? aiResponse.visionInspector : undefined,
+          screenCopilotMeta: index === 0 ? aiResponse.screenCopilotMeta : undefined,
           factVerification: isLastReply ? aiResponse.factVerification : undefined,
           piiShield: isLastReply ? aiResponse.piiShield : undefined,
         };
@@ -3712,7 +3767,7 @@ export default function App() {
               <Text style={[styles.headerTitle, { color: themeMode === 'dark' ? '#FFFFFF' : '#09090B' }]}>Tomorrow</Text>
               <View style={[styles.liveBadge, { backgroundColor: theme.liveBadgeBg }]}>
                 <Dot size={18} color={theme.liveBadgeText} />
-                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.43</Text>
+                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.44</Text>
               </View>
             </View>
           </View>
@@ -4067,6 +4122,13 @@ export default function App() {
                     onOpenVisionInspectorRedTeam={() => setIsRedTeamModalOpen(true)}
                     onOpenVisionInspectorPhysicsPlot={() => setIsPhysicsPlotStudioOpen(true)}
                     onOpenVisionInspectorPhysicsLab={() => setIsPhysicsLabOpen(true)}
+                    onRecaptureScreenCopilot={(workspaceHint) => {
+                      setScreenCopilotSeed({ workspaceHint });
+                      setIsScreenCopilotOpen(true);
+                    }}
+                    onQuickPromptScreenCopilot={(pId, promptText) => {
+                      handleSendMessageInPane(pId, promptText, undefined, undefined, false);
+                    }}
                     statusText={statusText}
                     isDropdownOpen={openDropdownPaneId === pane.id}
                     showScrollDown={!!scrollDownByPane[pane.id]}
@@ -4191,6 +4253,10 @@ export default function App() {
           onOpenVisionInspector={() => {
             setVisionInspectorSeed({});
             setIsVisionInspectorOpen(true);
+          }}
+          onOpenScreenCopilot={() => {
+            setScreenCopilotSeed({});
+            setIsScreenCopilotOpen(true);
           }}
           onTriggerFactCheck={() => {
             setIsCommandPaletteOpen(false);
@@ -4456,6 +4522,62 @@ export default function App() {
                 roiApplied: payload.roiApplied,
               }
             );
+          }}
+        />
+
+        {/* Modal Screen Co-Pilot Capture — Chụp Cửa Sổ RAM Cục Bộ & Che Vùng Nhạy Cảm (Ngày 48 — Phase 4) */}
+        <ScreenCopilotModal
+          visible={isScreenCopilotOpen}
+          onClose={() => setIsScreenCopilotOpen(false)}
+          theme={theme}
+          themeMode={themeMode}
+          initialPrompt={screenCopilotSeed.prompt}
+          initialWorkspaceHint={screenCopilotSeed.workspaceHint}
+          onSubmitToTomorrow={(payload) => {
+            handleSendMessageInPane(
+              activePaneIdRef.current,
+              payload.promptText,
+              payload.imageBase64,
+              payload.imageDataUrl,
+              false,
+              undefined,
+              null,
+              undefined,
+              null,
+              undefined,
+              undefined,
+              undefined,
+              payload.preferredSendMode === 'TEXT_FIRST_TOKEN_SAVER'
+                ? 'OCR_ONLY'
+                : payload.preferredSendMode === 'HYBRID_OCR_PLUS_VISION'
+                ? 'INCLUDE_IMAGE'
+                : 'AUTO',
+              undefined,
+              {
+                workspace: payload.workspace,
+                captureMethod: payload.captureMethod,
+                windowLabel: payload.windowLabel,
+                width: payload.width,
+                height: payload.height,
+                roiApplied: payload.roiApplied,
+                redactionCount: payload.redactionCount,
+                secretAlertMasked: payload.secretAlertMasked,
+                preferredSendMode: payload.preferredSendMode,
+                hasChartOrDiagram: payload.hasChartOrDiagram,
+                recommendInspectorBridge: payload.recommendInspectorBridge,
+                frameDeltaPct: payload.frameDeltaPct,
+                preOcrText: payload.preOcrText,
+                preOcrConfidence: payload.preOcrConfidence,
+              }
+            );
+          }}
+          onBridgeToVisionInspector={(bridge) => {
+            setVisionInspectorSeed({
+              imageDataUrl: bridge.imageDataUrl,
+              prompt: bridge.prompt,
+              mode: bridge.mode,
+            });
+            setIsVisionInspectorOpen(true);
           }}
         />
 

@@ -50,6 +50,7 @@ import {
   BookOpen,
   BookMarked,
   Eye,
+  Monitor,
 } from 'lucide-react-native';
 import { ChatSession, UserMemoryProfile } from '../types/chat';
 import { ThemeColors, ThemeMode } from '../constants/theme';
@@ -111,6 +112,7 @@ export interface CommandPaletteProps {
   onOpenPhase3Audit?: () => void;
   onOpenVisionOcrStudio?: () => void;
   onOpenVisionInspector?: () => void;
+  onOpenScreenCopilot?: () => void;
   isSplitPanes?: boolean;
   theme: ThemeColors;
   themeMode: ThemeMode;
@@ -169,6 +171,7 @@ export interface PaletteItem {
     | 'phase3_audit'
     | 'vision_ocr_studio'
     | 'vision_inspector'
+    | 'screen_copilot'
     | 'recall_turn';
   sessionId?: string;
   notebookId?: string;
@@ -276,6 +279,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onOpenPhase3Audit,
   onOpenVisionOcrStudio,
   onOpenVisionInspector,
+  onOpenScreenCopilot,
   isSplitPanes = false,
   theme,
   themeMode,
@@ -856,8 +860,21 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           onOpenVisionInspector?.();
         },
       },
+      {
+        id: 'act-screen-copilot',
+        type: 'action',
+        title: '🖥️ Screen Co-Pilot Capture (Chụp cửa sổ VS Code / KiCad / Excel • RAM cục bộ)',
+        subtitle: 'Chụp 1-Shot tự ngắt hoặc dán Clipboard, khoanh ROI, che vùng nhạy cảm, cảnh báo lộ .env/Key & soi đa workspace',
+        badge: 'Co-Pilot',
+        iconType: 'screen_copilot',
+        group: 'stem_lab',
+        action: () => {
+          onClose();
+          onOpenScreenCopilot?.();
+        },
+      },
     ],
-    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onOpenKnowledgeGraph, onOpenRedTeam, onOpenPrivacyCache, onOpenPhase2Audit, onOpenPyodideLab, onOpenMathLatexStudio, onOpenPhysicsLab, onOpenPhysicsPlotStudio, onOpenChemistryLab, onOpenPeriodicMolecule, onOpenBiologyLab, onOpenElectronicsLab, onOpenMcuLab, onOpenLiveCodeSandbox, onOpenAlgorithmLab, onOpenRepoContext, onOpenPaperExplorer, onOpenLabFormulaNotebook, onOpenPhase3Audit, onOpenVisionOcrStudio, onOpenVisionInspector, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
+    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onOpenKnowledgeGraph, onOpenRedTeam, onOpenPrivacyCache, onOpenPhase2Audit, onOpenPyodideLab, onOpenMathLatexStudio, onOpenPhysicsLab, onOpenPhysicsPlotStudio, onOpenChemistryLab, onOpenPeriodicMolecule, onOpenBiologyLab, onOpenElectronicsLab, onOpenMcuLab, onOpenLiveCodeSandbox, onOpenAlgorithmLab, onOpenRepoContext, onOpenPaperExplorer, onOpenLabFormulaNotebook, onOpenPhase3Audit, onOpenVisionOcrStudio, onOpenVisionInspector, onOpenScreenCopilot, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
   );
 
   // Nhóm Các Phiên Gần Đây (hiển thị khi chưa tìm kiếm)
@@ -1592,6 +1609,28 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         matchedActions.push(visionInspectorAction);
       }
     }
+    if (
+      'screen copilot capture chup man hinh chụp màn hình cua so cửa sổ vs code kicad excel slide bai giang bài giảng share'.includes(q) ||
+      'screen'.includes(q) ||
+      'copilot'.includes(q) ||
+      'capture'.includes(q) ||
+      'chụp màn hình'.includes(q) ||
+      'chup man hinh'.includes(q) ||
+      'cửa sổ'.includes(q) ||
+      'cua so'.includes(q) ||
+      'vs code'.includes(q) ||
+      'kicad'.includes(q) ||
+      'excel'.includes(q) ||
+      'slide'.includes(q) ||
+      'bài giảng'.includes(q) ||
+      'bai giang'.includes(q) ||
+      'share'.includes(q)
+    ) {
+      const screenCopilotAction = quickActions.find((a) => a.id === 'act-screen-copilot');
+      if (screenCopilotAction && !matchedActions.includes(screenCopilotAction)) {
+        matchedActions.push(screenCopilotAction);
+      }
+    }
 
     const matchedSessions: PaletteItem[] = [];
 
@@ -1830,6 +1869,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         return <Eye size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'vision_inspector':
         return <Microscope size={16} color={isSelected ? activeColor : theme.textPrimary} />;
+      case 'screen_copilot':
+        return <Monitor size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'recall_turn':
         return <Clock size={15} color={isSelected ? activeColor : theme.textSecondary} />;
       case 'session':

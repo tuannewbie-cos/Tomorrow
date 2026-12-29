@@ -6,9 +6,10 @@ import type { BioRagCompactMeta } from '../services/biologyRouter';
 import type { CompactRepoSummaryCard } from '../services/repoContextService';
 import type { PaperRagCompactMeta } from '../services/paperRagRouter';
 import type { LabNotebookCompactMeta } from '../services/labNotebookRouter';
+import type { ScreenCopilotCompactMeta } from '../services/screenCopilotRouter';
 import { migrateAndNormalizeVault, DEFAULT_STRUCTURED_VAULT } from '../services/memoryVaultService';
 
-export type { ChatMessage, RedTeamMessageMeta, MoleculeViewCompactMeta, BioRagCompactMeta, CompactRepoSummaryCard, PaperRagCompactMeta, LabNotebookCompactMeta };
+export type { ChatMessage, RedTeamMessageMeta, MoleculeViewCompactMeta, BioRagCompactMeta, CompactRepoSummaryCard, PaperRagCompactMeta, LabNotebookCompactMeta, ScreenCopilotCompactMeta };
 
 export const STORAGE_KEYS = {
   CHAT_SESSIONS: 'CHAT_SESSIONS_V2',
@@ -505,8 +506,30 @@ export async function loadSessions(): Promise<ChatSession[]> {
  */
 export function sanitizeSessionsForStorage(sessions: ChatSession[]): ChatSession[] {
   return sessions.map((sess, idx) => {
-    // 2 phiên gần nhất (idx 0 và idx 1) giữ nguyên toàn bộ ảnh Base64
-    if (idx <= 1) return sess;
+    // Ngày 48: 0% lưu ảnh gốc chụp từ Screen Co-Pilot vào AsyncStorage (kể cả phiên mới nhất), chỉ giữ screenCopilotMeta gọn <= 1200B
+    const hasScreenCopilotRawImage = sess.messages.some(
+      (m) =>
+        Boolean(m.screenCopilotMeta) &&
+        Boolean(m.imageBase64 || (m.imageUri && m.imageUri.startsWith('data:image')))
+    );
+
+    // 2 phiên gần nhất (idx 0 và idx 1) giữ ảnh thường, nhưng vẫn lược ảnh thô của Screen Co-Pilot
+    if (idx <= 1) {
+      if (!hasScreenCopilotRawImage) return sess;
+      return {
+        ...sess,
+        messages: sess.messages.map((m) =>
+          m.screenCopilotMeta &&
+          (m.imageBase64 || (m.imageUri && m.imageUri.startsWith('data:image')))
+            ? {
+                ...m,
+                imageBase64: undefined,
+                imageUri: undefined,
+              }
+            : m
+        ),
+      };
+    }
 
     const hasHeavyImage = sess.messages.some(
       (m) => m.imageBase64 || (m.imageUri && m.imageUri.startsWith('data:image'))
