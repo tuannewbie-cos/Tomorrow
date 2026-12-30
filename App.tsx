@@ -160,6 +160,10 @@ import type { VisionUserForcedMode } from './services/visionClassifierService';
 import { ScreenCopilotModal } from './components/ScreenCopilotModal';
 import type { ScreenWorkspaceKind } from './services/screenCopilotService';
 import { detectScreenCopilotIntent } from './services/screenCopilotRouter';
+import { CameraPrivacyIndicator } from './components/CameraPrivacyIndicator';
+import { CameraSandboxModal } from './components/CameraSandboxModal';
+import { cameraSandboxController } from './services/cameraSandboxService';
+import { detectCameraSandboxIntent } from './services/cameraSandboxRouter';
 import { RestoreBackupResult } from './services/backupService';
 import { detectDeepResearchIntent } from './services/webResearcherService';
 import { extractPdfFromFile } from './services/pdfReaderService';
@@ -1171,6 +1175,14 @@ export default function App() {
     prompt?: string;
     workspaceHint?: ScreenWorkspaceKind;
   }>({});
+  const [isCameraSandboxOpen, setIsCameraSandboxOpen] = useState<boolean>(false);
+
+  // Bảo vệ Zero-Leak: luôn ngắt phần cứng webcam khi App unmount
+  useEffect(() => {
+    return () => {
+      cameraSandboxController.killCamera('app_unmount');
+    };
+  }, []);
   const [isPyodideLabModalOpen, setIsPyodideLabModalOpen] = useState<boolean>(false);
   const [isMathLatexStudioOpen, setIsMathLatexStudioOpen] = useState<boolean>(false);
   const [isPhysicsLabOpen, setIsPhysicsLabOpen] = useState<boolean>(false);
@@ -2289,6 +2301,15 @@ export default function App() {
         });
         setIsScreenCopilotOpen(true);
         return;
+      }
+      const cameraSandboxFastCheck = detectCameraSandboxIntent(text);
+      if (cameraSandboxFastCheck && cameraSandboxFastCheck.action === 'OPEN_CAMERA_MODAL') {
+        // Tuyệt đối KHÔNG tự bật phần cứng camera từ lệnh chat — chỉ mở Studio ở trạng thái OFF
+        setIsCameraSandboxOpen(true);
+        return;
+      }
+      if (cameraSandboxFastCheck && cameraSandboxFastCheck.action === 'KILL_CAMERA_IMMEDIATELY') {
+        cameraSandboxController.killCamera('user_command');
       }
     }
 
@@ -3767,7 +3788,7 @@ export default function App() {
               <Text style={[styles.headerTitle, { color: themeMode === 'dark' ? '#FFFFFF' : '#09090B' }]}>Tomorrow</Text>
               <View style={[styles.liveBadge, { backgroundColor: theme.liveBadgeBg }]}>
                 <Dot size={18} color={theme.liveBadgeText} />
-                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.44</Text>
+                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.45</Text>
               </View>
             </View>
           </View>
@@ -3785,6 +3806,12 @@ export default function App() {
             )}
           </View>
         </View>
+
+        {/* Đèn báo Phần cứng Camera Có điều kiện (Ngày 49 — trả về null khi OFF, nổi trên 4 tab khi đang bật) */}
+        <CameraPrivacyIndicator
+          onOpenStudio={() => setIsCameraSandboxOpen(true)}
+          theme={theme}
+        />
 
         {/* 2. Thân Màn Hình: Bố cục Split-View 280px co giãn 100% */}
         <View style={styles.mainLayoutBody}>
@@ -4258,6 +4285,7 @@ export default function App() {
             setScreenCopilotSeed({});
             setIsScreenCopilotOpen(true);
           }}
+          onOpenCameraSandbox={() => setIsCameraSandboxOpen(true)}
           onTriggerFactCheck={() => {
             setIsCommandPaletteOpen(false);
             const targetId = activePaneIdRef.current || panesRef.current[0]?.id || 'pane-1';
@@ -4579,6 +4607,14 @@ export default function App() {
             });
             setIsVisionInspectorOpen(true);
           }}
+        />
+
+        {/* Modal Camera Sandbox Zero-Trust Cục bộ (Ngày 49 — Phase 4 • 0% Cloud • 0% Disk) */}
+        <CameraSandboxModal
+          visible={isCameraSandboxOpen}
+          onClose={() => setIsCameraSandboxOpen(false)}
+          theme={theme}
+          themeMode={themeMode}
         />
 
         {/* Modal Phòng Lab Python WASM — Pyodide SymPy & NumPy (Ngày 31) */}

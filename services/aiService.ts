@@ -332,6 +332,12 @@ import {
   type ScreenCopilotCompactMeta,
   type ScreenCopilotUserSendMode,
 } from './screenCopilotRouter';
+import { cameraSandboxController } from './cameraSandboxService';
+import {
+  detectCameraSandboxIntent,
+  CAMERA_KILL_LOCAL_REPLY,
+  CAMERA_OPEN_LOCAL_REPLY,
+} from './cameraSandboxRouter';
 
 export interface VisionInspectorRequestOptions {
   forcedMode?: InspectorForcedOption;
@@ -1308,6 +1314,7 @@ export interface AIResponsePayload {
   visionOcrMeta?: VisionOcrMessageMeta;
   visionInspector?: VisionInspectorMessageMeta;
   screenCopilotMeta?: ScreenCopilotCompactMeta;
+  openCameraSandboxModal?: boolean;
   // Các trường tương thích ngược nếu module cũ có tham chiếu
   reply?: string;
   emotion?: EmotionData;
@@ -4646,6 +4653,44 @@ async function doSendMessageToTomorrow(
           memory_note: '',
           jarvis_intent: 'system_command',
           memoryUpdate,
+        };
+      }
+    }
+
+    // 0-CAM. XỬ LÝ LỆNH CAMERA SANDBOX ZERO-TRUST CỤC BỘ (< 2ms, 0 TOKEN AI — Ngày 49)
+    // Khóa bảo vệ AI Payload: tuyệt đối KHÔNG đọc hay đính kèm bất kỳ khung hình camera nào.
+    if (
+      !attachedPdf &&
+      !imageBase64 &&
+      !quotedSelection?.text &&
+      !forceWebSearch &&
+      !precomputedFinancialResult &&
+      !screenCopilotOptions
+    ) {
+      const camIntent = detectCameraSandboxIntent(userText);
+      if (camIntent?.action === 'KILL_CAMERA_IMMEDIATELY') {
+        cameraSandboxController.killCamera('user_command');
+        return {
+          replies: [CAMERA_KILL_LOCAL_REPLY],
+          reply: CAMERA_KILL_LOCAL_REPLY,
+          session_title: 'Camera Sandbox • Đã ngắt',
+          should_update_title: recentChats.length === 0,
+          conversation_state: 'expert_guidance',
+          memory_note: '',
+          jarvis_intent: 'system_command',
+        };
+      }
+      if (camIntent?.action === 'OPEN_CAMERA_MODAL') {
+        // Tuyệt đối KHÔNG tự bật phần cứng camera từ lệnh chat — chỉ trả tín hiệu mở Studio ở trạng thái OFF
+        return {
+          replies: [CAMERA_OPEN_LOCAL_REPLY],
+          reply: CAMERA_OPEN_LOCAL_REPLY,
+          session_title: 'Camera Sandbox Cục bộ',
+          should_update_title: recentChats.length === 0,
+          conversation_state: 'expert_guidance',
+          memory_note: '',
+          jarvis_intent: 'system_command',
+          openCameraSandboxModal: true,
         };
       }
     }

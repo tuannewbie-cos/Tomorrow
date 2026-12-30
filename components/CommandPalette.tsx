@@ -51,6 +51,7 @@ import {
   BookMarked,
   Eye,
   Monitor,
+  Camera,
 } from 'lucide-react-native';
 import { ChatSession, UserMemoryProfile } from '../types/chat';
 import { ThemeColors, ThemeMode } from '../constants/theme';
@@ -64,6 +65,10 @@ import {
   triggerJsonDownload,
   CURRENT_APP_VERSION,
 } from '../services/backupService';
+import {
+  cameraSandboxController,
+  type CameraSandboxState,
+} from '../services/cameraSandboxService';
 
 export interface CommandPaletteProps {
   visible: boolean;
@@ -113,6 +118,7 @@ export interface CommandPaletteProps {
   onOpenVisionOcrStudio?: () => void;
   onOpenVisionInspector?: () => void;
   onOpenScreenCopilot?: () => void;
+  onOpenCameraSandbox?: () => void;
   isSplitPanes?: boolean;
   theme: ThemeColors;
   themeMode: ThemeMode;
@@ -172,6 +178,7 @@ export interface PaletteItem {
     | 'vision_ocr_studio'
     | 'vision_inspector'
     | 'screen_copilot'
+    | 'camera_sandbox'
     | 'recall_turn';
   sessionId?: string;
   notebookId?: string;
@@ -280,6 +287,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onOpenVisionOcrStudio,
   onOpenVisionInspector,
   onOpenScreenCopilot,
+  onOpenCameraSandbox,
   isSplitPanes = false,
   theme,
   themeMode,
@@ -289,7 +297,19 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [quotaSummary, setQuotaSummary] = useState(getQuotaSummarySync());
   const [backupNotice, setBackupNotice] = useState<string | null>(null);
+  const [cameraSandboxState, setCameraSandboxState] = useState<CameraSandboxState>(() =>
+    cameraSandboxController.getTelemetry().state
+  );
   const inputRef = useRef<TextInputInstance>(null);
+
+  // Đồng bộ trạng thái Camera Sandbox khi mở Command Palette
+  useEffect(() => {
+    if (!visible) return;
+    setCameraSandboxState(cameraSandboxController.getTelemetry().state);
+    return cameraSandboxController.subscribeTelemetry((t) => {
+      setCameraSandboxState(t.state);
+    });
+  }, [visible]);
 
   // Focus ô tìm kiếm khi mở Modal và đồng bộ Quota Shield
   useEffect(() => {
@@ -873,8 +893,27 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           onOpenScreenCopilot?.();
         },
       },
+      {
+        id: 'act-camera-sandbox',
+        type: 'action',
+        title: '📷 Camera Sandbox Cục bộ (Zero-Trust • 0% Cloud)',
+        subtitle:
+          cameraSandboxState === 'LIVE_LOCAL' || cameraSandboxState === 'PAUSED_SHUTTER'
+            ? 'Đang bật • Quản lý / Ngắt ngay • RAM cục bộ 100%, 0% tải video lên mây'
+            : 'Luồng webcam 100% trên RAM, công tắc ngắt vật lý 1 chạm (⌘⇧X), màn trập riêng tư & tường lửa 0% Cloud',
+        badge:
+          cameraSandboxState === 'LIVE_LOCAL' || cameraSandboxState === 'PAUSED_SHUTTER'
+            ? 'Đang bật'
+            : 'Zero-Trust',
+        iconType: 'camera_sandbox',
+        group: 'stem_lab',
+        action: () => {
+          onClose();
+          onOpenCameraSandbox?.();
+        },
+      },
     ],
-    [themeMode, isSplitPanes, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onOpenKnowledgeGraph, onOpenRedTeam, onOpenPrivacyCache, onOpenPhase2Audit, onOpenPyodideLab, onOpenMathLatexStudio, onOpenPhysicsLab, onOpenPhysicsPlotStudio, onOpenChemistryLab, onOpenPeriodicMolecule, onOpenBiologyLab, onOpenElectronicsLab, onOpenMcuLab, onOpenLiveCodeSandbox, onOpenAlgorithmLab, onOpenRepoContext, onOpenPaperExplorer, onOpenLabFormulaNotebook, onOpenPhase3Audit, onOpenVisionOcrStudio, onOpenVisionInspector, onOpenScreenCopilot, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
+    [themeMode, isSplitPanes, cameraSandboxState, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onOpenKnowledgeGraph, onOpenRedTeam, onOpenPrivacyCache, onOpenPhase2Audit, onOpenPyodideLab, onOpenMathLatexStudio, onOpenPhysicsLab, onOpenPhysicsPlotStudio, onOpenChemistryLab, onOpenPeriodicMolecule, onOpenBiologyLab, onOpenElectronicsLab, onOpenMcuLab, onOpenLiveCodeSandbox, onOpenAlgorithmLab, onOpenRepoContext, onOpenPaperExplorer, onOpenLabFormulaNotebook, onOpenPhase3Audit, onOpenVisionOcrStudio, onOpenVisionInspector, onOpenScreenCopilot, onOpenCameraSandbox, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
   );
 
   // Nhóm Các Phiên Gần Đây (hiển thị khi chưa tìm kiếm)
@@ -1631,6 +1670,21 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         matchedActions.push(screenCopilotAction);
       }
     }
+    if (
+      'camera cam webcam sandbox zero-trust zero trust 0% cloud man trap màn trập ngat cam ngắt cam cuc bo cục bộ ram'.includes(q) ||
+      'camera'.includes(q) ||
+      'webcam'.includes(q) ||
+      'cam'.includes(q) ||
+      'zero-trust'.includes(q) ||
+      'màn trập'.includes(q) ||
+      'man trap'.includes(q) ||
+      'kill-cam'.includes(q)
+    ) {
+      const cameraSandboxAction = quickActions.find((a) => a.id === 'act-camera-sandbox');
+      if (cameraSandboxAction && !matchedActions.includes(cameraSandboxAction)) {
+        matchedActions.push(cameraSandboxAction);
+      }
+    }
 
     const matchedSessions: PaletteItem[] = [];
 
@@ -1871,6 +1925,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         return <Microscope size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'screen_copilot':
         return <Monitor size={16} color={isSelected ? activeColor : theme.textPrimary} />;
+      case 'camera_sandbox':
+        return <Camera size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'recall_turn':
         return <Clock size={15} color={isSelected ? activeColor : theme.textSecondary} />;
       case 'session':

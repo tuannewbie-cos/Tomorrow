@@ -17314,8 +17314,544 @@ async function runAllTests() {
     });
   }
 
+  // ==================== BỘ KIỂM THỬ NGÀY 49 (PHASE 4 VISION LAB — ZERO-TRUST CAMERA SANDBOX — V4.45) ====================
+  const cameraSandboxSvc = loadTsModule(path.resolve(__dirname, 'services/cameraSandboxService.ts'));
+  const cameraSandboxRouter = loadTsModule(path.resolve(__dirname, 'services/cameraSandboxRouter.ts'));
+
+  // TEST 257: Test_Day49_ZeroTrust_Policy_And_ExplicitGesture_Guard
+  {
+    const pol = cameraSandboxSvc.CAMERA_ZERO_TRUST_POLICY;
+    const policyLocked =
+      pol.allowRawVideoUpload === false &&
+      pol.allowFrameDiskPersistence === false &&
+      pol.allowSilentAutoStart === false &&
+      pol.requireExplicitUserGesture === true &&
+      pol.audioEnabled === false &&
+      pol.maxConcurrentStreams === 1 &&
+      Object.isFrozen(pol);
+
+    let gumCalls = 0;
+    const silentGuardCtrl = new cameraSandboxSvc.CameraSandboxController({
+      enableAutoFrameLoop: false,
+      adapter: {
+        getUserMedia: async () => {
+          gumCalls += 1;
+          return { getTracks: () => [] };
+        },
+      },
+    });
+    const silentStartRes = await silentGuardCtrl.startCamera({ userInitiated: false });
+    const silentTelemetry = silentGuardCtrl.getTelemetry();
+    const silentBlockedOk =
+      silentStartRes.ok === false &&
+      silentStartRes.errorCode === 'SILENT_START_BLOCKED' &&
+      gumCalls === 0 &&
+      silentTelemetry.state === 'OFF' &&
+      silentTelemetry.auditLog.some((e) => e.event === 'SILENT_START_BLOCKED');
+
+    const browserCap = cameraSandboxSvc.detectCameraCapability({
+      navigator: {
+        userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/128.0.0.0 Safari/537.36',
+        mediaDevices: { getUserMedia: async () => ({ getTracks: () => [] }) },
+      },
+      window: { isSecureContext: true, location: { protocol: 'https:', hostname: 'tomorrow.vercel.app' } },
+      webgl2Ready: true,
+      wasmReady: true,
+    });
+
+    const wkWebViewCap = cameraSandboxSvc.detectCameraCapability({
+      navigator: {
+        userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)',
+        mediaDevices: {},
+      },
+      window: { webkit: { messageHandlers: { tomorrowBridge: {} } }, isSecureContext: true },
+      webgl2Ready: true,
+      wasmReady: true,
+    });
+
+    const capsOk =
+      browserCap.supported === true &&
+      browserCap.reasonCode === 'READY' &&
+      browserCap.webgl2Ready === true &&
+      browserCap.wasmReady === true &&
+      wkWebViewCap.supported === false &&
+      wkWebViewCap.isEmbeddedWebView === true &&
+      wkWebViewCap.reasonCode === 'EMBEDDED_WEBVIEW_RESTRICTED' &&
+      wkWebViewCap.guidanceVi.includes('System Settings');
+
+    const passed = policyLocked && silentBlockedOk && capsOk;
+
+    results.push({
+      name: 'Test_Day49_ZeroTrust_Policy_And_ExplicitGesture_Guard',
+      input: 'CAMERA_ZERO_TRUST_POLICY frozen invariants + startCamera({userInitiated:false}) blocked + detectCameraCapability (Browser vs WKWebView)',
+      mode: 'DAY49_POLICY_AND_GESTURE_GUARD',
+      output: [
+        `policyLocked=${policyLocked}`,
+        `silentBlocked=${silentBlockedOk}(gumCalls=${gumCalls})`,
+        `browserCap=${browserCap.reasonCode}`,
+        `wkCap=${wkWebViewCap.reasonCode}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Khóa bất biến CAMERA_ZERO_TRUST_POLICY (0% Cloud/Disk/Silent, audio=false, max=1); chặn 100% startCamera({userInitiated:false}) bằng SILENT_START_BLOCKED (0 gọi getUserMedia); nhận diện mượt Browser READY vs WKWebView EMBEDDED_WEBVIEW_RESTRICTED'
+        : `Thất bại: policy=${policyLocked}, silent=${silentBlockedOk}(gum=${gumCalls}), caps=${capsOk}`,
+    });
+  }
+
+  // TEST 258: Test_Day49_Hardware_KillSwitch_And_Shutter_Lifecycle
+  {
+    let capturedConstraints = null;
+    let stopCalls = 0;
+    const mockTrack = {
+      kind: 'video',
+      label: 'FaceTime HD Camera (Built-in)',
+      enabled: true,
+      readyState: 'live',
+      onended: null,
+      stop: () => {
+        mockTrack.readyState = 'ended';
+        stopCalls += 1;
+      },
+      getSettings: () => ({ width: 640, height: 360, frameRate: 15, deviceId: 'facetime-hd-1' }),
+    };
+    const mockStream = {
+      id: 'local-cam-stream-1',
+      getTracks: () => [mockTrack],
+      getVideoTracks: () => [mockTrack],
+    };
+
+    const ctrl = new cameraSandboxSvc.CameraSandboxController({
+      enableAutoFrameLoop: false,
+      adapter: {
+        getUserMedia: async (constraints) => {
+          capturedConstraints = constraints;
+          return mockStream;
+        },
+        enumerateVideoDevices: async () => [
+          { deviceId: 'facetime-hd-1', label: 'FaceTime HD Camera (Built-in)' },
+        ],
+        sampleFrameLuma: (_stream, buf) => {
+          buf.fill(128);
+          return { width: 640, height: 360 };
+        },
+      },
+    });
+
+    const initialOff = ctrl.getTelemetry().state === 'OFF';
+    const startRes = await ctrl.startCamera({ userInitiated: true, targetFps: 15 });
+    const liveTel = ctrl.getTelemetry();
+    const sampled = ctrl.processSingleLocalFrame();
+    const audioLockedFalse = Boolean(capturedConstraints && capturedConstraints.audio === false);
+
+    const pausedOk = ctrl.pauseShutter();
+    const pausedTel = ctrl.getTelemetry();
+    const trackDisabledOnPause = mockTrack.enabled === false && pausedTel.shutterClosed === true && pausedTel.state === 'PAUSED_SHUTTER';
+
+    const resumedOk = ctrl.resumeShutter();
+    const resumedTel = ctrl.getTelemetry();
+    const trackEnabledOnResume = mockTrack.enabled === true && resumedTel.shutterClosed === false && resumedTel.state === 'LIVE_LOCAL';
+
+    const killedOk = ctrl.killCamera('hardware_kill_switch');
+    const finalTel = ctrl.getTelemetry();
+    const events = finalTel.auditLog.map((e) => e.event);
+    const hasFullAuditChain =
+      events.includes('SESSION_STARTED') &&
+      events.includes('SHUTTER_PAUSED') &&
+      events.includes('SHUTTER_RESUMED') &&
+      events.includes('HARDWARE_KILLED');
+
+    const passed =
+      initialOff &&
+      startRes.ok === true &&
+      liveTel.state === 'LIVE_LOCAL' &&
+      audioLockedFalse &&
+      Boolean(sampled && sampled.width === 640) &&
+      pausedOk &&
+      trackDisabledOnPause &&
+      resumedOk &&
+      trackEnabledOnResume &&
+      killedOk &&
+      stopCalls === 1 &&
+      finalTel.state === 'OFF' &&
+      finalTel.latestMetrics === null &&
+      finalTel.lastKillReason === 'hardware_kill_switch' &&
+      hasFullAuditChain;
+
+    results.push({
+      name: 'Test_Day49_Hardware_KillSwitch_And_Shutter_Lifecycle',
+      input: 'OFF -> startCamera(userInitiated:true, audio:false) -> LIVE_LOCAL -> pauseShutter -> resumeShutter -> killCamera(hardware_kill_switch)',
+      mode: 'DAY49_KILL_SWITCH_SHUTTER',
+      output: [
+        `audioFalse=${audioLockedFalse}`,
+        `pause=${trackDisabledOnPause}`,
+        `resume=${trackEnabledOnResume}`,
+        `stopCalls=${stopCalls}`,
+        `finalState=${finalTel.state}`,
+        `audit=${events.join('->')}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Vòng đời phần cứng hoàn hảo: audio=false, màn trập bật/tắt track.enabled chuẩn xác, killCamera gọi track.stop() (${stopCalls} lần), state=OFF, latestMetrics=null, audit=${events.join(' -> ')}`
+        : `Thất bại: start=${startRes.ok}, audio=${audioLockedFalse}, pause=${trackDisabledOnPause}, resume=${trackEnabledOnResume}, stop=${stopCalls}, final=${finalTel.state}, audit=${events.join(',')}`,
+    });
+  }
+
+  // TEST 259: Test_Day49_AutoSafety_Watchdogs_HiddenTab_And_Idle
+  {
+    const makeTrackAndStream = (onStop) => {
+      const tr = {
+        kind: 'video',
+        label: 'Local Cam',
+        enabled: true,
+        readyState: 'live',
+        onended: null,
+        stop: () => {
+          tr.readyState = 'ended';
+          onStop();
+        },
+        getSettings: () => ({ width: 640, height: 360 }),
+      };
+      return {
+        track: tr,
+        stream: { getTracks: () => [tr], getVideoTracks: () => [tr] },
+      };
+    };
+
+    // 1) Hidden tab auto-kill (fast timer 25ms)
+    let hiddenStopCount = 0;
+    const hiddenMock = makeTrackAndStream(() => { hiddenStopCount += 1; });
+    const hiddenCtrl = new cameraSandboxSvc.CameraSandboxController({
+      enableAutoFrameLoop: false,
+      hiddenTabAutoKillMs: 25,
+      idleAutoKillMs: 60_000,
+      adapter: { getUserMedia: async () => hiddenMock.stream },
+    });
+    await hiddenCtrl.startCamera({ userInitiated: true });
+    hiddenCtrl.handleVisibilityChange(true);
+    await new Promise((r) => setTimeout(r, 60));
+    const hiddenTel = hiddenCtrl.getTelemetry();
+    const hiddenOk =
+      hiddenTel.state === 'OFF' &&
+      hiddenTel.lastKillReason === 'hidden_tab_safety' &&
+      hiddenStopCount === 1;
+
+    // 2) Idle timeout auto-kill (fast timer 25ms)
+    let idleStopCount = 0;
+    const idleMock = makeTrackAndStream(() => { idleStopCount += 1; });
+    const idleCtrl = new cameraSandboxSvc.CameraSandboxController({
+      enableAutoFrameLoop: false,
+      hiddenTabAutoKillMs: 60_000,
+      idleAutoKillMs: 25,
+      adapter: { getUserMedia: async () => idleMock.stream },
+    });
+    await idleCtrl.startCamera({ userInitiated: true });
+    await new Promise((r) => setTimeout(r, 60));
+    const idleTel = idleCtrl.getTelemetry();
+    const idleOk =
+      idleTel.state === 'OFF' &&
+      idleTel.lastKillReason === 'idle_timeout' &&
+      idleStopCount === 1;
+
+    // 3) OS external track.onended
+    let osStopCount = 0;
+    const osMock = makeTrackAndStream(() => { osStopCount += 1; });
+    const osCtrl = new cameraSandboxSvc.CameraSandboxController({
+      enableAutoFrameLoop: false,
+      hiddenTabAutoKillMs: 60_000,
+      idleAutoKillMs: 60_000,
+      adapter: { getUserMedia: async () => osMock.stream },
+    });
+    await osCtrl.startCamera({ userInitiated: true });
+    if (typeof osMock.track.onended === 'function') {
+      osMock.track.onended();
+    }
+    const osTel = osCtrl.getTelemetry();
+    const osOk =
+      osTel.state === 'OFF' &&
+      osTel.lastKillReason === 'track_ended_by_os' &&
+      osStopCount === 1;
+
+    const passed = hiddenOk && idleOk && osOk;
+
+    results.push({
+      name: 'Test_Day49_AutoSafety_Watchdogs_HiddenTab_And_Idle',
+      input: 'hiddenTabAutoKill (hidden_tab_safety) + idleAutoKill (idle_timeout) + OS track.onended (track_ended_by_os)',
+      mode: 'DAY49_AUTO_SAFETY_WATCHDOGS',
+      output: [
+        `hidden=${hiddenOk}(reason=${hiddenTel.lastKillReason})`,
+        `idle=${idleOk}(reason=${idleTel.lastKillReason})`,
+        `osEnded=${osOk}(reason=${osTel.lastKillReason})`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Cả 3 bộ bảo vệ tự động đều ngắt sạch track.stop() và đưa state về OFF: hidden_tab_safety, idle_timeout, track_ended_by_os'
+        : `Thất bại: hidden=${hiddenOk}(${hiddenTel.lastKillReason}), idle=${idleOk}(${idleTel.lastKillReason}), os=${osOk}(${osTel.lastKillReason})`,
+    });
+  }
+
+  // TEST 260: Test_Day49_ZeroCloud_Firewall_And_Local_FrameMetrics
+  {
+    const fwCtrl = new cameraSandboxSvc.CameraSandboxController({ enableAutoFrameLoop: false });
+    const blockDataUrl = cameraSandboxSvc.assertZeroCloudCameraPayload(
+      { img: 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD' },
+      fwCtrl
+    );
+    const blockBlob = cameraSandboxSvc.assertZeroCloudCameraPayload(
+      { nested: { url: 'blob:http://localhost:8081/abc-123' } },
+      fwCtrl
+    );
+    const blockTyped = cameraSandboxSvc.assertZeroCloudCameraPayload(
+      { rawPixels: new Uint8ClampedArray([10, 20, 30, 255]) },
+      fwCtrl
+    );
+    const allowCleanMeta = cameraSandboxSvc.assertZeroCloudCameraPayload(
+      {
+        state: 'LIVE_LOCAL',
+        resolutionLabel: '640×360',
+        lightingQuality: 'OK',
+        brightnessPct: 52.3,
+        visualTag: '[Visual: user focused, good lighting]',
+      },
+      fwCtrl
+    );
+    const selfTestRes = fwCtrl.runZeroCloudSelfTest();
+    const fwTel = fwCtrl.getTelemetry();
+
+    const firewallOk =
+      blockDataUrl.allowed === false &&
+      blockBlob.allowed === false &&
+      blockTyped.allowed === false &&
+      allowCleanMeta.allowed === true &&
+      selfTestRes.passed === true &&
+      fwTel.blockedUploadAttempts === 4 &&
+      fwTel.bytesSentToCloud === 0 &&
+      fwTel.bytesPersistedToDisk === 0;
+
+    // Local frame metrics: DARK, OK, OVEREXPOSED + motionDeltaPct
+    const sampleSize = 64 * 36;
+    const darkBuf = new Uint8Array(sampleSize).fill(20); // ~7.8% -> DARK
+    const okBuf = new Uint8Array(sampleSize).fill(128); // ~50.2% -> OK
+    const overBuf = new Uint8Array(sampleSize).fill(240); // ~94.1% -> OVEREXPOSED
+
+    const mDark = cameraSandboxSvc.analyzeLocalFrameMetrics(darkBuf, null, 640, 360, 15);
+    const mOk = cameraSandboxSvc.analyzeLocalFrameMetrics(okBuf, darkBuf, 640, 360, 15);
+    const mOver = cameraSandboxSvc.analyzeLocalFrameMetrics(overBuf, okBuf, 640, 360, 15);
+
+    const metricsOk =
+      mDark.lightingQuality === 'DARK' &&
+      mDark.brightnessPct < 18 &&
+      mOk.lightingQuality === 'OK' &&
+      mOk.motionDeltaPct > 35 &&
+      mOver.lightingQuality === 'OVEREXPOSED' &&
+      mOver.brightnessPct > 88 &&
+      mOver.ramBufferKb <= 16;
+
+    const passed = firewallOk && metricsOk;
+
+    results.push({
+      name: 'Test_Day49_ZeroCloud_Firewall_And_Local_FrameMetrics',
+      input: 'assertZeroCloudCameraPayload (data:image, blob:, Uint8ClampedArray vs clean telemetry) + analyzeLocalFrameMetrics (DARK/OK/OVEREXPOSED + motionDelta)',
+      mode: 'DAY49_FIREWALL_AND_METRICS',
+      output: [
+        `blocked=${fwTel.blockedUploadAttempts}`,
+        `cloud=${fwTel.bytesSentToCloud}B`,
+        `cleanAllowed=${allowCleanMeta.allowed}`,
+        `light=${mDark.lightingQuality}/${mOk.lightingQuality}/${mOver.lightingQuality}`,
+        `motion=${mOk.motionDeltaPct}%`,
+        `ram=${mOver.ramBufferKb}KB`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Tường lửa chặn 100% data:image/, blob:, Uint8ClampedArray & self-test (${fwTel.blockedUploadAttempts} lượt, Cloud=0B/Disk=0B), cho phép metadata sạch; đo ánh sáng chuẩn DARK(${mDark.brightnessPct}%)/OK(${mOk.brightnessPct}%)/OVEREXPOSED(${mOver.brightnessPct}%), motion=${mOk.motionDeltaPct}%, RAM=${mOver.ramBufferKb}KB`
+        : `Thất bại: fw=${firewallOk}(blocked=${fwTel.blockedUploadAttempts}), metrics=${metricsOk}(dark=${mDark.lightingQuality}, ok=${mOk.lightingQuality}/${mOk.motionDeltaPct}, over=${mOver.lightingQuality})`,
+    });
+  }
+
+  // TEST 261: Test_Day49_Router_Exclusion_And_ZeroCollision
+  {
+    const openCases = [
+      cameraSandboxRouter.detectCameraSandboxIntent('/camera'),
+      cameraSandboxRouter.detectCameraSandboxIntent('/cam'),
+      cameraSandboxRouter.detectCameraSandboxIntent('mở camera sandbox'),
+    ];
+    const openOk = openCases.every(
+      (r) => r && r.action === 'OPEN_CAMERA_MODAL' && r.autoStartHardware === false
+    );
+
+    const killCases = [
+      cameraSandboxRouter.detectCameraSandboxIntent('/kill-cam'),
+      cameraSandboxRouter.detectCameraSandboxIntent('/cam-off'),
+      cameraSandboxRouter.detectCameraSandboxIntent('tắt camera ngay'),
+    ];
+    const killOk = killCases.every((r) => r && r.action === 'KILL_CAMERA_IMMEDIATELY');
+
+    const excludedCasualAndProtected = [
+      'mới mua camera hành trình',
+      'camera điện thoại này chụp đẹp ghê',
+      'chụp ảnh đẹp quá',
+      'hôm nay quay bài mệt quá',
+      'mắt hơi mờ',
+      'hôm nay mệt ghê',
+      'chụp màn hình VS Code giúp mình',
+      '/screen',
+      '/copilot sửa lỗi',
+      '/capture',
+      '/inspect mạch breadboard',
+      '/soi biểu đồ',
+      '/ocr giải bài tập',
+      '/py print(1+1)',
+      '/physics ném xiên',
+      '/plot sin(x)',
+      '/chem H2SO4',
+      '/bio DNA',
+      '/ohm 12V 220ohm',
+      '/mcu esp32',
+      '/run console.log(1)',
+      '/js 1+2',
+      '/algo quicksort',
+      '/repo https://github.com/a/b',
+      '/paper attention',
+      '/cheatsheet vat ly',
+      '/flashcards',
+      '/redteam all-in',
+    ];
+    const collisions = excludedCasualAndProtected.filter(
+      (txt) => cameraSandboxRouter.detectCameraSandboxIntent(txt) !== null
+    );
+
+    const guardCompanion = cameraSandboxRouter.detectCameraSandboxIntent('mở camera sandbox', {
+      personaMode: 'COMPANION_MIRROR',
+    });
+    const guardSad = cameraSandboxRouter.detectCameraSandboxIntent('mở camera sandbox', {
+      psychState: 'MASKED_SADNESS',
+    });
+    const guardStop = cameraSandboxRouter.detectCameraSandboxIntent('/camera', {
+      intentMode: 'STOP_SIGNAL',
+    });
+    const guardPing = cameraSandboxRouter.detectCameraSandboxIntent('/camera', {
+      intentMode: 'PING',
+    });
+    const guardsOk =
+      guardCompanion === null && guardSad === null && guardStop === null && guardPing === null;
+
+    const passed = openOk && killOk && collisions.length === 0 && guardsOk;
+
+    results.push({
+      name: 'Test_Day49_Router_Exclusion_And_ZeroCollision',
+      input: 'OPEN_CAMERA_MODAL (/camera, /cam, NL) + KILL_CAMERA_IMMEDIATELY (/kill-cam, /cam-off, NL) vs 28 casual & Phase 2-4 protected commands',
+      mode: 'DAY49_ROUTER_ZERO_COLLISION',
+      output: [
+        `openOk=${openOk}`,
+        `killOk=${killOk}`,
+        `collisions=${collisions.length}`,
+        `guardsOk=${guardsOk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Định tuyến 3/3 OPEN_CAMERA_MODAL (autoStartHardware=false) & 3/3 KILL_CAMERA_IMMEDIATELY chuẩn xác; 0/28 xung đột câu đời thường & lệnh /screen, /copilot, /inspect, /ocr, /py, /chem, /ohm, /mcu, /repo, /paper; khóa chặt COMPANION/MASKED_SADNESS/STOP/PING'
+        : `Thất bại: open=${openOk}, kill=${killOk}, collisions=${JSON.stringify(collisions)}, guards=${guardsOk}`,
+    });
+  }
+
+  // TEST 262: Test_Day49_StorageBudget_Slots_And_PromptGuard
+  {
+    const prevCount = results.length;
+    const prevAllPassed = results.every((r) => r.passed);
+
+    const sysWords = (aiService.SYSTEM_INSTRUCTION || '').trim().split(/\s+/).filter(Boolean).length;
+    const promptBudgetOk = sysWords > 0 && sysWords < 450;
+
+    const immutableKeys = backupService.IMMUTABLE_STORAGE_KEYS || [];
+    const exact5Keys =
+      immutableKeys.length === 5 &&
+      [
+        'CHAT_SESSIONS_V2',
+        'USER_MEMORY_PROFILE_V1',
+        'TOMORROW_THEME_MODE',
+        'TOMORROW_QUOTA_STATS_V1',
+        'TOMORROW_NOTEBOOKS_V1',
+      ].every((k) => immutableKeys.includes(k));
+
+    const apiFiles = fs
+      .readdirSync(path.join(__dirname, 'api'))
+      .filter((f) => f.endsWith('.js') && !f.startsWith('_'));
+    const coreApiPresent = ['proxy.js', 'search.js', 'news.js', 'market.js'].every((f) =>
+      apiFiles.includes(f)
+    );
+    const apiSlotsLocked = apiFiles.length <= 5 && coreApiPresent;
+
+    const boundedCompound = aiService.composeBoundedPhase2Context(
+      [
+        { priority: 'CRITICAL_LOCAL_COMPUTE', content: 'A'.repeat(2000) },
+        { priority: 'PRIMARY_EVIDENCE', content: 'B'.repeat(2500) },
+        { priority: 'PERSONAL_MEMORY', content: 'C'.repeat(1000) },
+      ],
+      4800
+    );
+    const compoundCapOk = boundedCompound.length <= 4800;
+
+    const camServiceSource = fs.readFileSync(
+      path.join(__dirname, 'services/cameraSandboxService.ts'),
+      'utf8'
+    );
+    const zeroDiskInCameraService =
+      !camServiceSource.includes('AsyncStorage') &&
+      !camServiceSource.includes('localStorage') &&
+      !camServiceSource.includes('indexedDB');
+
+    const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
+    const paletteSource = fs.readFileSync(path.join(__dirname, 'components/CommandPalette.tsx'), 'utf8');
+    const indicatorExists = fs.existsSync(path.join(__dirname, 'components/CameraPrivacyIndicator.tsx'));
+    const modalExists = fs.existsSync(path.join(__dirname, 'components/CameraSandboxModal.tsx'));
+    const swiftExists = fs.existsSync(path.join(__dirname, 'macos/TomorrowApp.swift'));
+
+    const uiWiredOk =
+      /Online • v4\.(?:4[5-9]|[5-9]\d)/.test(appSource) &&
+      appSource.includes('CameraPrivacyIndicator') &&
+      appSource.includes('CameraSandboxModal') &&
+      paletteSource.includes('act-camera-sandbox') &&
+      !paletteSource.includes('API hôm nay:') &&
+      indicatorExists &&
+      modalExists &&
+      swiftExists;
+
+    const passed =
+      prevAllPassed &&
+      promptBudgetOk &&
+      exact5Keys &&
+      apiSlotsLocked &&
+      compoundCapOk &&
+      zeroDiskInCameraService &&
+      uiWiredOk;
+
+    results.push({
+      name: 'Test_Day49_StorageBudget_Slots_And_PromptGuard',
+      input: `SYSTEM_INSTRUCTION<450w + 5 AsyncStorage keys (0B camera disk) + ./api/ locked + Compound<=4800 + Online • v4.45 + Regression ${prevCount}/${prevCount}`,
+      mode: 'DAY49_STORAGE_SLOTS_PROMPT_GUARD',
+      output: [
+        `sysWords=${sysWords}(<450)`,
+        `exact5Keys=${exact5Keys}`,
+        `zeroCamDisk=${zeroDiskInCameraService}`,
+        `apiSlots=${apiFiles.length}/12`,
+        `compound=${boundedCompound.length}c(<=4800)`,
+        `uiWired=${uiWiredOk}`,
+        `regression=${prevAllPassed}(${prevCount}/${prevCount})`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Hoàn hảo Ngày 49 (v4.45): SYSTEM_INSTRUCTION=${sysWords} từ (<450, +0 từ), đúng 5 khóa AsyncStorage (0 byte camera disk), ./api/ giữ nguyên ${apiFiles.length}/12 slots (0 endpoint mới), Compound=${boundedCompound.length}c (<=4800c), UI chuẩn DESIGN.md & hồi quy ${prevCount}/${prevCount} PASS 100%`
+        : `Thất bại: prev=${prevAllPassed}(${prevCount}), sys=${sysWords}, keys=${exact5Keys}, zeroDisk=${zeroDiskInCameraService}, api=${apiFiles.length}, cap=${boundedCompound.length}, ui=${uiWiredOk}`,
+    });
+  }
+
 // ==================== BÁO CÁO BẢNG TỔNG KẾT VÀ GHI FILE JSON ====================
-console.log(`\n📊 BẢNG ĐIỂM KIỂM THỬ ${results.length} SCENARIOS (TOMORROW V4.44 — ONLINE • V4.44 — DAY 48 PHASE 4 VISION LAB: SCREEN CO-PILOT CAPTURE):`);
+console.log(`\n📊 BẢNG ĐIỂM KIỂM THỬ ${results.length} SCENARIOS (TOMORROW V4.45 — ONLINE • V4.45 — DAY 49 PHASE 4 VISION LAB: ZERO-TRUST CAMERA SANDBOX):`);
 console.log('-'.repeat(75));
 results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
@@ -17698,10 +18234,20 @@ console.log('='.repeat(75));
 
 console.log('\n📊 BẢNG ĐIỂM 6 KỊCH BẢN NGÀY 48 (PHASE 4 VISION LAB: SCREEN CO-PILOT CAPTURE — V4.44):');
 console.log('='.repeat(75));
-const day48Results = results.slice(250);
+const day48Results = results.slice(250, 256);
 day48Results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
   console.log(`${icon} [DAY48  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
+  console.log(`   Chi tiết: ${r.details}`);
+});
+console.log('='.repeat(75));
+
+console.log('\n📊 BẢNG ĐIỂM 6 KỊCH BẢN NGÀY 49 (PHASE 4 VISION LAB: ZERO-TRUST CAMERA SANDBOX — V4.45):');
+console.log('='.repeat(75));
+const day49Results = results.slice(256);
+day49Results.forEach((r, idx) => {
+  const icon = r.passed ? '✅' : '❌';
+  console.log(`${icon} [DAY49  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
   console.log(`   Chi tiết: ${r.details}`);
 });
 console.log('='.repeat(75));
@@ -17715,9 +18261,9 @@ console.log('='.repeat(75));
 
 // Ghi file training_results.json
 const reportData = {
-  version: 'v4.44',
+  version: 'v4.45',
   timestamp: new Date().toISOString(),
-  architecture: 'Tomorrow v4.44 — Day 48 Phase 4 Vision Lab: Screen Co-Pilot Capture (Zero-Leak getDisplayMedia 1-Shot & Pinned Window + macOS WKWebView Clipboard Fallback, 4-Workspace Auto-Classifier, Local Canvas ROI & Pixel-Level Privacy Redaction, Secret-Leak Shield, Day 46-47 Vision Bridge, ScreenCopilotCard & Cmd+K ScreenCopilotModal, 6 Day 48 Tests)',
+  architecture: 'Tomorrow v4.45 — Day 49 Phase 4 Vision Lab: Zero-Trust Local Camera Sandbox (100% RAM-Only, 0% Cloud Upload, 0% Disk Persistence, 1-Tap Hardware Kill Switch Cmd+Shift+X, Electronic Privacy Shutter, Auto-Safety Watchdogs 15s Hidden Tab / 5m Idle / OS Track Ended, Zero-Cloud Egress Firewall, 64x36 Local Frame Metrics, MediaPipe Day 50 Subscriber Port, CameraPrivacyIndicator & CameraSandboxModal, 6 Day 49 Tests)',
   totalScore,
   maxScore,
   allPassed,
@@ -17759,6 +18305,7 @@ const reportData = {
   day46Scenarios: day46Results,
   day47Scenarios: day47Results,
   day48Scenarios: day48Results,
+  day49Scenarios: day49Results,
   liveEvaluations: liveEvaluations.length > 0 ? liveEvaluations : undefined,
 };
 
