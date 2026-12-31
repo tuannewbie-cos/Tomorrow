@@ -163,6 +163,7 @@ import { detectScreenCopilotIntent } from './services/screenCopilotRouter';
 import { CameraPrivacyIndicator } from './components/CameraPrivacyIndicator';
 import { CameraSandboxModal } from './components/CameraSandboxModal';
 import { cameraSandboxController } from './services/cameraSandboxService';
+import { faceMeshController } from './services/faceMeshService';
 import { detectCameraSandboxIntent } from './services/cameraSandboxRouter';
 import { RestoreBackupResult } from './services/backupService';
 import { detectDeepResearchIntent } from './services/webResearcherService';
@@ -1177,9 +1178,22 @@ export default function App() {
   }>({});
   const [isCameraSandboxOpen, setIsCameraSandboxOpen] = useState<boolean>(false);
 
-  // Bảo vệ Zero-Leak: luôn ngắt phần cứng webcam khi App unmount
+  // Bảo vệ Zero-Leak: luôn ngắt đồng bộ Face Mesh RAM & phần cứng webcam khi App unmount hoặc beforeunload
   useEffect(() => {
+    const handleBeforeUnload = () => {
+      faceMeshController.disposeFaceMesh('page_unload');
+      cameraSandboxController.killCamera('page_unload');
+    };
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.addEventListener('beforeunload', handleBeforeUnload);
+      window.addEventListener('pagehide', handleBeforeUnload);
+    }
     return () => {
+      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        window.removeEventListener('beforeunload', handleBeforeUnload);
+        window.removeEventListener('pagehide', handleBeforeUnload);
+      }
+      faceMeshController.disposeFaceMesh('app_unmount');
       cameraSandboxController.killCamera('app_unmount');
     };
   }, []);
@@ -2309,6 +2323,7 @@ export default function App() {
         return;
       }
       if (cameraSandboxFastCheck && cameraSandboxFastCheck.action === 'KILL_CAMERA_IMMEDIATELY') {
+        faceMeshController.disposeFaceMesh('user_command');
         cameraSandboxController.killCamera('user_command');
       }
     }
@@ -3788,7 +3803,7 @@ export default function App() {
               <Text style={[styles.headerTitle, { color: themeMode === 'dark' ? '#FFFFFF' : '#09090B' }]}>Tomorrow</Text>
               <View style={[styles.liveBadge, { backgroundColor: theme.liveBadgeBg }]}>
                 <Dot size={18} color={theme.liveBadgeText} />
-                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.45</Text>
+                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.46</Text>
               </View>
             </View>
           </View>

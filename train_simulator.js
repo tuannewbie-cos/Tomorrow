@@ -17850,8 +17850,686 @@ async function runAllTests() {
     });
   }
 
+  // ==================== 6 KỊCH BẢN NGÀY 50 (PHASE 4 VISION LAB: ON-DEVICE FACE MESH 478 — V4.46) ====================
+  const faceMeshSvc = loadTsModule(path.resolve(__dirname, 'services/faceMeshService.ts'));
+
+  // Helper: build a realistic synthetic 478-landmark face (scale & offset controllable)
+  const buildSynthetic478Landmarks = (opts = {}) => {
+    const scale = typeof opts.scale === 'number' ? opts.scale : 1;
+    const dx = typeof opts.dx === 'number' ? opts.dx : 0;
+    const dy = typeof opts.dy === 'number' ? opts.dy : 0;
+    const dz = typeof opts.dz === 'number' ? opts.dz : 0;
+    const eyesClosed = Boolean(opts.eyesClosed);
+    const mouthOpen = Boolean(opts.mouthOpen);
+
+    const pts = Array.from({ length: 478 }, () => ({ x: 0.5, y: 0.5, z: -0.01 }));
+    const setPt = (idx, x, y, z = -0.01) => {
+      pts[idx] = {
+        x: 0.5 + (x - 0.5) * scale + dx,
+        y: 0.5 + (y - 0.5) * scale + dy,
+        z: z * scale + dz,
+      };
+    };
+
+    // Core anatomical anchors (IOD at scale=1 is 0.22 -> OPTIMAL)
+    setPt(10, 0.50, 0.24, -0.01);  // forehead
+    setPt(152, 0.50, 0.76, -0.01); // chin
+    setPt(234, 0.34, 0.50, 0.02);  // left cheek
+    setPt(454, 0.66, 0.50, 0.02);  // right cheek
+    setPt(172, 0.38, 0.66, 0.01);  // left jaw
+    setPt(397, 0.62, 0.66, 0.01);  // right jaw
+    setPt(168, 0.50, 0.42, -0.02); // nose bridge
+    setPt(1, 0.50, 0.54, -0.06);   // nose tip (protruding in -z)
+    setPt(129, 0.46, 0.54, -0.02); // nose left wing
+    setPt(358, 0.54, 0.54, -0.02); // nose right wing
+
+    // Left eye EAR [33, 160, 158, 133, 153, 144] (width = 0.06)
+    const eyeHalfH = eyesClosed ? 0.0025 : 0.011; // open EAR ~ 0.367, closed EAR ~ 0.083
+    setPt(33, 0.39, 0.44, -0.01);
+    setPt(133, 0.45, 0.44, -0.01);
+    setPt(160, 0.41, 0.44 - eyeHalfH, -0.01);
+    setPt(158, 0.43, 0.44 - eyeHalfH, -0.01);
+    setPt(153, 0.43, 0.44 + eyeHalfH, -0.01);
+    setPt(144, 0.41, 0.44 + eyeHalfH, -0.01);
+
+    // Right eye EAR [362, 385, 387, 263, 373, 380] (width = 0.06)
+    setPt(362, 0.55, 0.44, -0.01);
+    setPt(263, 0.61, 0.44, -0.01);
+    setPt(385, 0.57, 0.44 - eyeHalfH, -0.01);
+    setPt(387, 0.59, 0.44 - eyeHalfH, -0.01);
+    setPt(373, 0.59, 0.44 + eyeHalfH, -0.01);
+    setPt(380, 0.57, 0.44 + eyeHalfH, -0.01);
+
+    // Mouth [78, 308, 13, 14, 82, 87, 312, 317] (width = 0.12)
+    const mouthHalfH = mouthOpen ? 0.032 : 0.002;
+    setPt(78, 0.44, 0.64, -0.02);
+    setPt(308, 0.56, 0.64, -0.02);
+    setPt(13, 0.50, 0.64 - mouthHalfH, -0.02);
+    setPt(14, 0.50, 0.64 + mouthHalfH, -0.02);
+    setPt(82, 0.47, 0.64 - mouthHalfH * 0.85, -0.02);
+    setPt(87, 0.47, 0.64 + mouthHalfH * 0.85, -0.02);
+    setPt(312, 0.53, 0.64 - mouthHalfH * 0.85, -0.02);
+    setPt(317, 0.53, 0.64 + mouthHalfH * 0.85, -0.02);
+
+    // Iris centers (#468, #473)
+    setPt(468, 0.42, 0.44, -0.015);
+    setPt(473, 0.58, 0.44, -0.015);
+
+    return pts;
+  };
+
+  // Helper: build row-major 4x4 rotation matrix Rz(roll) * Ry(yaw) * Rx(pitch)
+  const buildEulerMatrix4x4 = (yawDeg, pitchDeg, rollDeg) => {
+    const rad = Math.PI / 180;
+    const cy = Math.cos(yawDeg * rad), sy = Math.sin(yawDeg * rad);
+    const cx = Math.cos(pitchDeg * rad), sx = Math.sin(pitchDeg * rad);
+    const cz = Math.cos(rollDeg * rad), sz = Math.sin(rollDeg * rad);
+    return [
+      cy * cz, cz * sx * sy - cx * sz, cx * cz * sy + sx * sz, 0,
+      cy * sz, cx * cz + sx * sy * sz, -cz * sx + cx * sy * sz, 0,
+      -sy, cy * sx, cx * cy, 0,
+      0, 0, 0, 1,
+    ];
+  };
+
+  // TEST 263: Test_Day50_FaceMesh_Geometry_478_EAR_MAR_And_HeadPose
+  {
+    const openPts = buildSynthetic478Landmarks({ eyesClosed: false, mouthOpen: false });
+    const closedEyesOpenMouthPts = buildSynthetic478Landmarks({ eyesClosed: true, mouthOpen: true });
+    const closeFacePts = buildSynthetic478Landmarks({ scale: 1.7 }); // IOD ~ 0.374 -> TOO_CLOSE
+    const farFacePts = buildSynthetic478Landmarks({ scale: 0.45 });  // IOD ~ 0.099 -> TOO_FAR
+    const scaledShiftedPts = buildSynthetic478Landmarks({ scale: 0.75, dx: 0.06, dy: -0.04, dz: 0.03 });
+
+    const earOpen = faceMeshSvc.computeEyeAspectRatio(openPts);
+    const earClosed = faceMeshSvc.computeEyeAspectRatio(closedEyesOpenMouthPts);
+    const earOk = earOpen.eyesClosed === false && earOpen.avg > 0.30 && earClosed.eyesClosed === true && earClosed.avg < 0.15;
+
+    const mouthClosed = faceMeshSvc.computeMouthMetrics(openPts);
+    const mouthOpen = faceMeshSvc.computeMouthMetrics(closedEyesOpenMouthPts);
+    const mouthOk =
+      mouthOpen.mouthAspectRatio > mouthClosed.mouthAspectRatio * 5 &&
+      mouthOpen.lipApertureNorm > mouthClosed.lipApertureNorm * 5;
+
+    const poseFacing = faceMeshSvc.computeHeadPoseFromMatrix(buildEulerMatrix4x4(12, -8, 5), openPts);
+    const poseTurned = faceMeshSvc.computeHeadPoseFromMatrix(buildEulerMatrix4x4(34, 4, -2), openPts);
+    const poseOk =
+      Math.abs(poseFacing.yawDeg - 12) <= 0.5 &&
+      Math.abs(poseFacing.pitchDeg - -8) <= 0.5 &&
+      Math.abs(poseFacing.rollDeg - 5) <= 0.5 &&
+      poseFacing.facingScreen === true &&
+      Math.abs(poseTurned.yawDeg - 34) <= 0.5 &&
+      poseTurned.facingScreen === false;
+
+    const mockBlendshapes = [
+      { name: '_neutral', score: 0.99 },
+      { name: 'jawOpen', score: 0.62 },
+      { name: 'mouthSmileLeft', score: 0.45 },
+      { name: 'mouthSmileRight', score: 0.44 },
+      { name: 'browInnerUp', score: 0.31 },
+      { name: 'eyeBlinkLeft', score: 0.18 },
+      { name: 'cheekPuff', score: 0.05 },
+    ];
+    const snapOptimal = faceMeshSvc.analyzeFaceMeshFrame(openPts, mockBlendshapes, buildEulerMatrix4x4(12, -8, 5), 1000);
+    const snapClose = faceMeshSvc.analyzeFaceMeshFrame(closeFacePts, mockBlendshapes, null, 1000);
+    const snapFar = faceMeshSvc.analyzeFaceMeshFrame(farFacePts, mockBlendshapes, null, 1000);
+
+    const anchorsBase = faceMeshSvc.extractInvariantFaceAnchors(openPts);
+    const anchorsTransformed = faceMeshSvc.extractInvariantFaceAnchors(scaledShiftedPts);
+    const maxAnchorDiff = anchorsBase.reduce(
+      (maxD, val, i) => Math.max(maxD, Math.abs(val - (anchorsTransformed[i] ?? 999))),
+      0
+    );
+    const anchorsInvariantOk =
+      anchorsBase.length === 16 &&
+      anchorsTransformed.length === 16 &&
+      maxAnchorDiff <= 0.002 &&
+      snapOptimal.summary.invariantAnchorCount === 16;
+
+    const distOk =
+      snapOptimal.summary.distanceHint === 'OPTIMAL' &&
+      snapClose.summary.distanceHint === 'TOO_CLOSE' &&
+      snapFar.summary.distanceHint === 'TOO_FAR' &&
+      snapOptimal.summary.landmarkCount === 478 &&
+      snapOptimal.summary.topBlendshapes.length === 5 &&
+      snapOptimal.summary.topBlendshapes[0].name === 'jawOpen';
+
+    const passed = earOk && mouthOk && poseOk && anchorsInvariantOk && distOk;
+
+    results.push({
+      name: 'Test_Day50_FaceMesh_Geometry_478_EAR_MAR_And_HeadPose',
+      input: '478 synthetic landmarks (open/closed eyes & mouth, scale+shift invariance) + 4x4 Euler matrix',
+      mode: 'DAY50_GEOMETRY_478_CORE',
+      output: [
+        `EAR=${earOpen.avg}/${earClosed.avg}`,
+        `MAR=${mouthClosed.mouthAspectRatio}->${mouthOpen.mouthAspectRatio}`,
+        `pose=(${poseFacing.yawDeg},${poseFacing.pitchDeg},${poseFacing.rollDeg},face=${poseFacing.facingScreen})`,
+        `anchors=${anchorsBase.length}(diff=${maxAnchorDiff.toFixed(4)})`,
+        `dist=${snapOptimal.summary.distanceHint}/${snapClose.summary.distanceHint}/${snapFar.summary.distanceHint}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Hình học 478 điểm chuẩn xác: EAR mở=${earOpen.avg} vs nhắm=${earClosed.avg}, MAR đóng=${mouthClosed.mouthAspectRatio} -> mở=${mouthOpen.mouthAspectRatio}, Euler yaw/pitch/roll chính xác (facing=${poseFacing.facingScreen}/${poseTurned.facingScreen}), đủ 16 tỷ lệ bất biến (sai số co giãn+tịnh tiến=${maxAnchorDiff.toFixed(4)})`
+        : `Thất bại: ear=${earOk}, mouth=${mouthOk}, pose=${poseOk}, anchors=${anchorsInvariantOk}(len=${anchorsBase.length}, diff=${maxAnchorDiff}), dist=${distOk}`,
+    });
+  }
+
+  // TEST 264: Test_Day50_FaceMesh_SingleStream_And_Shutter_Sync
+  {
+    let getUserMediaCalls = 0;
+    let fakeNow = 10_000;
+    const mockTrack = {
+      kind: 'video',
+      label: 'FaceTime HD Mock',
+      enabled: true,
+      readyState: 'live',
+      onended: null,
+      stop: () => { mockTrack.readyState = 'ended'; },
+      getSettings: () => ({ width: 640, height: 360, frameRate: 15, deviceId: 'cam-d50' }),
+    };
+    const mockStream = {
+      getTracks: () => [mockTrack],
+      getVideoTracks: () => [mockTrack],
+    };
+    const sandbox = new cameraSandboxSvc.CameraSandboxController({
+      enableAutoFrameLoop: false,
+      hiddenTabAutoKillMs: 60_000,
+      idleAutoKillMs: 60_000,
+      adapter: {
+        getUserMedia: async () => {
+          getUserMediaCalls += 1;
+          return mockStream;
+        },
+        sampleFrameLuma: (_s, buf) => {
+          buf.fill(128);
+          return { width: 640, height: 360 };
+        },
+        now: () => fakeNow,
+      },
+    });
+
+    const samplePts = buildSynthetic478Landmarks();
+    const meshCtrl = new faceMeshSvc.FaceMeshController({
+      sandboxController: sandbox,
+      preferGpuOverride: true,
+      now: () => fakeNow,
+      runtimeAdapter: {
+        initialize: async () => ({ delegate: 'GPU' }),
+        detectForVideo: () => ({
+          landmarks: samplePts,
+          blendshapes: [{ name: 'jawOpen', score: 0.12 }],
+          transformationMatrix4x4: buildEulerMatrix4x4(2, -1, 0),
+          inferenceMs: 11,
+        }),
+        close: () => {},
+        now: () => fakeNow,
+      },
+    });
+
+    // 1. Reject silent start & reject when camera OFF
+    const silentRes = await meshCtrl.enableFaceMesh({ userInitiated: false });
+    const offRes = await meshCtrl.enableFaceMesh({ userInitiated: true });
+    const guardsOk =
+      silentRes.ok === false &&
+      silentRes.errorCode === 'SILENT_START_BLOCKED' &&
+      offRes.ok === false &&
+      offRes.errorCode === 'CAMERA_SANDBOX_OFF' &&
+      getUserMediaCalls === 0;
+
+    // 2. Start Sandbox (single stream) & enable Face Mesh
+    await sandbox.startCamera({ userInitiated: true });
+    const enableRes = await meshCtrl.enableFaceMesh({ userInitiated: true });
+    const subscribedOk =
+      enableRes.ok === true &&
+      getUserMediaCalls === 1 &&
+      cameraSandboxSvc.CAMERA_ZERO_TRUST_POLICY.maxConcurrentStreams === 1 &&
+      sandbox.getTelemetry().activeSubscribers.includes('day50-mediapipe-face-mesh');
+
+    // 3. Process 1 local frame -> populates RAM snapshot
+    fakeNow += 100;
+    sandbox.processSingleLocalFrame();
+    const snapBeforeShutter = meshCtrl.getLatestRamSnapshot();
+    const liveOk =
+      meshCtrl.getTelemetry().state === 'TRACKING_GPU' &&
+      Boolean(snapBeforeShutter && snapBeforeShutter.summary.faceDetected && snapBeforeShutter.landmarks.length === 478);
+
+    // 4. Shutter pause -> PAUSED_SHUTTER + RAM wiped immediately
+    sandbox.pauseShutter();
+    const shutterTel = meshCtrl.getTelemetry();
+    const shutterOk =
+      shutterTel.state === 'PAUSED_SHUTTER' &&
+      meshCtrl.getLatestRamSnapshot() === null &&
+      shutterTel.latestSummary === null;
+
+    // 5. Shutter resume -> recovers TRACKING_GPU & processes frame again
+    sandbox.resumeShutter();
+    fakeNow += 100;
+    sandbox.processSingleLocalFrame();
+    const resumeOk =
+      meshCtrl.getTelemetry().state === 'TRACKING_GPU' &&
+      Boolean(meshCtrl.getLatestRamSnapshot()?.summary.faceDetected);
+
+    meshCtrl.destroyController();
+    sandbox.killCamera('user_command');
+
+    const passed = guardsOk && subscribedOk && liveOk && shutterOk && resumeOk;
+
+    results.push({
+      name: 'Test_Day50_FaceMesh_SingleStream_And_Shutter_Sync',
+      input: 'Block silent/OFF -> single stream subscribeLocalFrameProcessor -> LIVE -> pauseShutter (RAM wipe) -> resumeShutter',
+      mode: 'DAY50_SINGLE_STREAM_SHUTTER',
+      output: [
+        `guards=${guardsOk}`,
+        `streams=${getUserMediaCalls}`,
+        `subscribed=${subscribedOk}`,
+        `shutterWipe=${shutterOk}`,
+        `resumed=${resumeOk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Đơn luồng chuẩn xác (getUserMedia=1, không mở stream thứ 2), chặn tự bật khi chưa userInitiated hoặc Camera OFF; đóng màn trập chuyển PAUSED_SHUTTER & xóa trắng RAM, mở lại phục hồi mượt'
+        : `Thất bại: guards=${guardsOk}, sub=${subscribedOk}(streams=${getUserMediaCalls}), live=${liveOk}, shutter=${shutterOk}, resume=${resumeOk}`,
+    });
+  }
+
+  // TEST 265: Test_Day50_FaceMesh_KillSwitch_Disposal_And_RamWipe
+  {
+    let closeCalls = 0;
+    let trackStopCalls = 0;
+    let fakeNow = 20_000;
+    const mockTrack = {
+      kind: 'video',
+      label: 'Local Cam',
+      enabled: true,
+      readyState: 'live',
+      onended: null,
+      stop: () => { trackStopCalls += 1; mockTrack.readyState = 'ended'; },
+      getSettings: () => ({ width: 640, height: 360, frameRate: 15 }),
+    };
+    const sandbox = new cameraSandboxSvc.CameraSandboxController({
+      enableAutoFrameLoop: false,
+      hiddenTabAutoKillMs: 60_000,
+      idleAutoKillMs: 60_000,
+      adapter: {
+        getUserMedia: async () => ({ getTracks: () => [mockTrack], getVideoTracks: () => [mockTrack] }),
+        sampleFrameLuma: (_s, buf) => { buf.fill(130); return { width: 640, height: 360 }; },
+        now: () => fakeNow,
+      },
+    });
+    const meshCtrl = new faceMeshSvc.FaceMeshController({
+      sandboxController: sandbox,
+      preferGpuOverride: true,
+      now: () => fakeNow,
+      runtimeAdapter: {
+        initialize: async () => ({ delegate: 'GPU' }),
+        detectForVideo: () => ({
+          landmarks: buildSynthetic478Landmarks(),
+          blendshapes: [{ name: 'mouthSmileLeft', score: 0.7 }],
+          transformationMatrix4x4: buildEulerMatrix4x4(0, 0, 0),
+          inferenceMs: 12,
+        }),
+        close: () => { closeCalls += 1; },
+        now: () => fakeNow,
+      },
+    });
+
+    await sandbox.startCamera({ userInitiated: true });
+    await meshCtrl.enableFaceMesh({ userInitiated: true });
+    fakeNow += 100;
+    sandbox.processSingleLocalFrame();
+
+    const snapRef = meshCtrl.getLatestRamSnapshot();
+    const hadDataBeforeKill = Boolean(
+      snapRef && snapRef.landmarks.length === 478 && snapRef.invariantAnchors.length === 16
+    );
+
+    // Hardware Kill Switch (Cmd + Shift + X)
+    sandbox.killCamera('hardware_kill_switch');
+
+    const postMeshTel = meshCtrl.getTelemetry();
+    const postCamTel = sandbox.getTelemetry();
+    const ramWiped =
+      meshCtrl.getLatestRamSnapshot() === null &&
+      snapRef.landmarks.length === 0 &&
+      snapRef.invariantAnchors.length === 0 &&
+      snapRef.blendshapes.length === 0;
+
+    const passed =
+      hadDataBeforeKill &&
+      closeCalls === 1 &&
+      trackStopCalls === 1 &&
+      !postCamTel.activeSubscribers.includes('day50-mediapipe-face-mesh') &&
+      ramWiped &&
+      postMeshTel.state === 'IDLE' &&
+      postMeshTel.delegate === 'NONE' &&
+      postMeshTel.bytesSentToCloud === 0 &&
+      postMeshTel.bytesPersistedToDisk === 0;
+
+    meshCtrl.destroyController();
+
+    results.push({
+      name: 'Test_Day50_FaceMesh_KillSwitch_Disposal_And_RamWipe',
+      input: 'killCamera("hardware_kill_switch") (Cmd+Shift+X) -> close() x1 + unsubscribe + RAM wipe + IDLE',
+      mode: 'DAY50_KILL_SWITCH_RAM_WIPE',
+      output: [
+        `closeCalls=${closeCalls}`,
+        `trackStop=${trackStopCalls}`,
+        `ramWiped=${ramWiped}`,
+        `state=${postMeshTel.state}`,
+        `cloud=${postMeshTel.bytesSentToCloud}B`,
+        `disk=${postMeshTel.bytesPersistedToDisk}B`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Ngắt cứng đồng bộ hoàn hảo: landmarker.close()=${closeCalls}, track.stop()=${trackStopCalls}, gỡ subscriber khỏi Sandbox, xóa trắng toàn bộ mảng 478 điểm/blendshapes/16 neo trên RAM, state=IDLE, Cloud=0B/Disk=0B`
+        : `Thất bại: hadData=${hadDataBeforeKill}, close=${closeCalls}, stop=${trackStopCalls}, ramWiped=${ramWiped}, state=${postMeshTel.state}`,
+    });
+  }
+
+  // TEST 266: Test_Day50_FaceMesh_AutoThrottle_And_CPU_Fallback
+  {
+    let fakeNow = 30_000;
+    let currentDetection = { landmarks: [], blendshapes: [], inferenceMs: 18 };
+    const mockTrack = {
+      kind: 'video',
+      label: 'Local Cam',
+      enabled: true,
+      readyState: 'live',
+      onended: null,
+      stop: () => {},
+      getSettings: () => ({ width: 640, height: 360, frameRate: 15 }),
+    };
+    const sandbox = new cameraSandboxSvc.CameraSandboxController({
+      enableAutoFrameLoop: false,
+      hiddenTabAutoKillMs: 60_000,
+      idleAutoKillMs: 60_000,
+      adapter: {
+        getUserMedia: async () => ({ getTracks: () => [mockTrack], getVideoTracks: () => [mockTrack] }),
+        sampleFrameLuma: (_s, buf) => { buf.fill(120); return { width: 640, height: 360 }; },
+        now: () => fakeNow,
+      },
+    });
+
+    let gpuAttempted = false;
+    const meshCtrl = new faceMeshSvc.FaceMeshController({
+      sandboxController: sandbox,
+      preferGpuOverride: true,
+      now: () => fakeNow,
+      runtimeAdapter: {
+        initialize: async ({ preferGpu }) => {
+          if (preferGpu) {
+            gpuAttempted = true;
+            throw new Error('Simulated WebGL2 GPU delegate unavailable');
+          }
+          return { delegate: 'CPU' };
+        },
+        detectForVideo: () => currentDetection,
+        close: () => {},
+        now: () => fakeNow,
+      },
+    });
+
+    await sandbox.startCamera({ userInitiated: true });
+    const initRes = await meshCtrl.enableFaceMesh({ userInitiated: true, targetFps: 15 });
+    const cpuFallbackOk =
+      gpuAttempted === true &&
+      initRes.ok === true &&
+      initRes.delegate === 'CPU' &&
+      initRes.state === 'TRACKING_CPU';
+
+    // 1. No-face > 5000ms -> drops to 5 FPS (NO_FACE_POWER_SAVE)
+    currentDetection = { landmarks: [], blendshapes: [], inferenceMs: 15 };
+    fakeNow += 100;
+    sandbox.processSingleLocalFrame(); // noFaceSinceMs = 30100
+    fakeNow += 5200; // elapsed = 5200ms >= 5000ms
+    sandbox.processSingleLocalFrame();
+    const noFaceTel = meshCtrl.getTelemetry();
+    const noFaceThrottleOk =
+      noFaceTel.state === 'NO_FACE' &&
+      noFaceTel.effectiveFps === 5 &&
+      noFaceTel.autoThrottled === true &&
+      noFaceTel.throttleReason === 'NO_FACE_POWER_SAVE';
+
+    // 2. Face returns with fast latency -> restores 15 FPS immediately
+    currentDetection = {
+      landmarks: buildSynthetic478Landmarks(),
+      blendshapes: [{ name: 'jawOpen', score: 0.1 }],
+      inferenceMs: 22,
+    };
+    fakeNow += 400;
+    sandbox.processSingleLocalFrame();
+    const recoveredTel = meshCtrl.getTelemetry();
+    const recoverOk =
+      recoveredTel.state === 'TRACKING_CPU' &&
+      recoveredTel.effectiveFps === 15 &&
+      recoveredTel.autoThrottled === false;
+
+    // 3. High latency (> 65ms avg) -> drops to 10 FPS (HIGH_LATENCY_CPU)
+    currentDetection = {
+      landmarks: buildSynthetic478Landmarks(),
+      blendshapes: [{ name: 'jawOpen', score: 0.1 }],
+      inferenceMs: 92,
+    };
+    for (let i = 0; i < 6; i++) {
+      fakeNow += 150;
+      sandbox.processSingleLocalFrame();
+    }
+    const slowTel = meshCtrl.getTelemetry();
+    const slowThrottleOk =
+      slowTel.effectiveFps === 10 &&
+      slowTel.autoThrottled === true &&
+      slowTel.throttleReason === 'HIGH_LATENCY_CPU' &&
+      slowTel.avgInferenceMs > 65;
+
+    meshCtrl.destroyController();
+    sandbox.killCamera('user_command');
+
+    const passed = cpuFallbackOk && noFaceThrottleOk && recoverOk && slowThrottleOk;
+
+    results.push({
+      name: 'Test_Day50_FaceMesh_AutoThrottle_And_CPU_Fallback',
+      input: 'GPU init error -> CPU fallback + >5s no-face -> 5 FPS + face return -> 15 FPS + >65ms latency -> 10 FPS',
+      mode: 'DAY50_THROTTLE_AND_CPU_FALLBACK',
+      output: [
+        `cpuFallback=${cpuFallbackOk}`,
+        `noFace5fps=${noFaceThrottleOk}`,
+        `recover15fps=${recoverOk}`,
+        `slow10fps=${slowThrottleOk}(avg=${slowTel.avgInferenceMs}ms)`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Trượt êm GPU→CPU (TRACKING_CPU) không crash; vắng mặt >5s tự hạ 5 FPS (NO_FACE_POWER_SAVE) & phục hồi 15 FPS tức thì khi thấy mặt; độ trễ >65ms (${slowTel.avgInferenceMs}ms) tự hạ 10 FPS (HIGH_LATENCY_CPU)`
+        : `Thất bại: cpu=${cpuFallbackOk}, noFace=${noFaceThrottleOk}(${noFaceTel.effectiveFps}/${noFaceTel.throttleReason}), recover=${recoverOk}(${recoveredTel.effectiveFps}), slow=${slowThrottleOk}(${slowTel.effectiveFps}/${slowTel.avgInferenceMs})`,
+    });
+  }
+
+  // TEST 267: Test_Day50_FaceMesh_Router_ZeroToken_And_Firewall
+  {
+    const openMeshSlash = [
+      cameraSandboxRouter.detectCameraSandboxIntent('/facemesh'),
+      cameraSandboxRouter.detectCameraSandboxIntent('/face-mesh'),
+      cameraSandboxRouter.detectCameraSandboxIntent('/mesh'),
+    ];
+    const openMeshOk = openMeshSlash.every(
+      (r) => r && r.action === 'OPEN_CAMERA_MODAL' && r.autoStartHardware === false && r.focusFaceMesh === true
+    );
+
+    const killCmd = cameraSandboxRouter.detectCameraSandboxIntent('/kill-cam');
+    const killOk = Boolean(killCmd && killCmd.action === 'KILL_CAMERA_IMMEDIATELY');
+
+    const casualExcluded = [
+      'mặt hôm nay mệt quá',
+      'mặt mình hôm nay hơi mệt',
+      'lưới tản nhiệt macbook',
+      'lưới tản nhiệt',
+      'vẽ lưới tọa độ 3D',
+      'mở camera điện thoại chụp bài',
+    ];
+    const casualHits = casualExcluded.filter(
+      (txt) => cameraSandboxRouter.detectCameraSandboxIntent(txt) !== null
+    );
+
+    // Zero-Cloud Firewall: block 478 landmarks, rawLandmarks, faceLandmarks, invariantAnchors
+    const fwCtrl50 = new cameraSandboxSvc.CameraSandboxController({ enableAutoFrameLoop: false });
+    const block478 = cameraSandboxSvc.assertZeroCloudCameraPayload(
+      { payloadPoints: buildSynthetic478Landmarks() },
+      fwCtrl50
+    );
+    const blockAnchors = cameraSandboxSvc.assertZeroCloudCameraPayload(
+      { invariantAnchors: [1.2, 1.5, 0.8, 0.3] },
+      fwCtrl50
+    );
+    const blockRawKey = cameraSandboxSvc.assertZeroCloudCameraPayload(
+      { faceLandmarks: [{ x: 0.5, y: 0.5, z: 0 }] },
+      fwCtrl50
+    );
+    const allowCleanSummary = cameraSandboxSvc.assertZeroCloudCameraPayload(
+      { state: 'TRACKING_GPU', effectiveFps: 15, bytesSentToCloud: 0 },
+      fwCtrl50
+    );
+    const fwOk =
+      block478.allowed === false &&
+      blockAnchors.allowed === false &&
+      blockRawKey.allowed === false &&
+      allowCleanSummary.allowed === true &&
+      fwCtrl50.getTelemetry().blockedUploadAttempts === 3 &&
+      fwCtrl50.getTelemetry().bytesSentToCloud === 0;
+
+    const passed = openMeshOk && killOk && casualHits.length === 0 && fwOk;
+
+    results.push({
+      name: 'Test_Day50_FaceMesh_Router_ZeroToken_And_Firewall',
+      input: '/facemesh, /face-mesh, /mesh, /kill-cam + 6 casual exclusions + assertZeroCloudCameraPayload(478 landmarks & invariantAnchors)',
+      mode: 'DAY50_ROUTER_AND_BIOMETRIC_FIREWALL',
+      output: [
+        `openMesh=${openMeshOk}`,
+        `killCmd=${killOk}`,
+        `casualHits=${casualHits.length}`,
+        `fwBlocked=${fwCtrl50.getTelemetry().blockedUploadAttempts}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Định tuyến 3/3 lệnh /facemesh,/face-mesh,/mesh (0-token, không tự bật cam) & /kill-cam chuẩn xác; 0/6 bắt nhầm câu đời thường; tường lửa Zero-Cloud chặn 100% mảng 478 điểm nút & invariantAnchors'
+        : `Thất bại: open=${openMeshOk}, kill=${killOk}, casualHits=${JSON.stringify(casualHits)}, fw=${fwOk}`,
+    });
+  }
+
+  // TEST 268: Test_Day50_PromptBudget_StorageKeys_Slots_And_Regression
+  {
+    const prevCount = results.length;
+    const prevAllPassed = results.every((r) => r.passed);
+
+    const sysWords = (aiService.SYSTEM_INSTRUCTION || '').trim().split(/\s+/).filter(Boolean).length;
+    const promptBudgetOk = sysWords > 0 && sysWords < 450;
+
+    const immutableKeys = backupService.IMMUTABLE_STORAGE_KEYS || [];
+    const exact5Keys =
+      immutableKeys.length === 5 &&
+      [
+        'CHAT_SESSIONS_V2',
+        'USER_MEMORY_PROFILE_V1',
+        'TOMORROW_THEME_MODE',
+        'TOMORROW_QUOTA_STATS_V1',
+        'TOMORROW_NOTEBOOKS_V1',
+      ].every((k) => immutableKeys.includes(k));
+
+    const apiFiles = fs
+      .readdirSync(path.join(__dirname, 'api'))
+      .filter((f) => f.endsWith('.js') && !f.startsWith('_'));
+    const coreApiPresent = ['proxy.js', 'search.js', 'news.js', 'market.js'].every((f) =>
+      apiFiles.includes(f)
+    );
+    const apiSlotsLocked = apiFiles.length <= 5 && coreApiPresent;
+
+    const boundedCompound = aiService.composeBoundedPhase2Context(
+      [
+        { priority: 'CRITICAL_LOCAL_COMPUTE', content: 'A'.repeat(2000) },
+        { priority: 'PRIMARY_EVIDENCE', content: 'B'.repeat(2500) },
+        { priority: 'PERSONAL_MEMORY', content: 'C'.repeat(1000) },
+      ],
+      4800
+    );
+    const compoundCapOk = boundedCompound.length <= 4800;
+
+    const faceMeshSource = fs.readFileSync(
+      path.join(__dirname, 'services/faceMeshService.ts'),
+      'utf8'
+    );
+    const overlaySource = fs.readFileSync(
+      path.join(__dirname, 'components/FaceMeshOverlayCanvas.tsx'),
+      'utf8'
+    );
+    const zeroDiskMesh =
+      !faceMeshSource.includes('AsyncStorage') &&
+      !faceMeshSource.includes('localStorage') &&
+      !faceMeshSource.includes('indexedDB') &&
+      !overlaySource.includes('AsyncStorage') &&
+      !overlaySource.includes('localStorage');
+
+    const lazyMediaPipeImport =
+      faceMeshSource.includes("await import('@mediapipe/tasks-vision')") &&
+      !faceMeshSource.includes("from '@mediapipe/tasks-vision'");
+
+    const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
+    const indicatorSource = fs.readFileSync(
+      path.join(__dirname, 'components/CameraPrivacyIndicator.tsx'),
+      'utf8'
+    );
+    const paletteSource = fs.readFileSync(
+      path.join(__dirname, 'components/CommandPalette.tsx'),
+      'utf8'
+    );
+    const modalSource = fs.readFileSync(
+      path.join(__dirname, 'components/CameraSandboxModal.tsx'),
+      'utf8'
+    );
+
+    const uiWiredOk =
+      /Online • v4\.(?:4[6-9]|[5-9]\d)/.test(appSource) &&
+      !appSource.includes('@mediapipe/tasks-vision') &&
+      indicatorSource.includes('CAM CỤC BỘ • MESH 478 • 0% CLOUD') &&
+      paletteSource.includes('act-face-mesh') &&
+      !paletteSource.includes('API hôm nay:') &&
+      modalSource.includes('FaceMeshOverlayCanvas');
+
+    const passed =
+      prevAllPassed &&
+      promptBudgetOk &&
+      exact5Keys &&
+      apiSlotsLocked &&
+      compoundCapOk &&
+      zeroDiskMesh &&
+      lazyMediaPipeImport &&
+      uiWiredOk;
+
+    results.push({
+      name: 'Test_Day50_PromptBudget_StorageKeys_Slots_And_Regression',
+      input: `SYSTEM_INSTRUCTION<450w + 5 AsyncStorage keys (0B mesh disk) + lazy MediaPipe + ./api/ locked + Online • v4.46 + Regression ${prevCount}/${prevCount}`,
+      mode: 'DAY50_BUDGET_KEYS_SLOTS_REGRESSION',
+      output: [
+        `sysWords=${sysWords}(<450)`,
+        `exact5Keys=${exact5Keys}`,
+        `zeroMeshDisk=${zeroDiskMesh}`,
+        `lazyImport=${lazyMediaPipeImport}`,
+        `apiSlots=${apiFiles.length}/12`,
+        `compound=${boundedCompound.length}c(<=4800)`,
+        `uiWired=${uiWiredOk}`,
+        `regression=${prevAllPassed}(${prevCount}/${prevCount})`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Hoàn hảo Ngày 50 (v4.46): SYSTEM_INSTRUCTION=${sysWords} từ (<450, +0 từ), đúng 5 khóa AsyncStorage (0 byte mesh disk), nạp lười @mediapipe/tasks-vision, ./api/ giữ nguyên ${apiFiles.length}/12 slots, Compound=${boundedCompound.length}c (<=4800c), UI chuẩn DESIGN.md & hồi quy ${prevCount}/${prevCount} PASS 100%`
+        : `Thất bại: prev=${prevAllPassed}(${prevCount}), sys=${sysWords}, keys=${exact5Keys}, zeroDisk=${zeroDiskMesh}, lazy=${lazyMediaPipeImport}, api=${apiFiles.length}, cap=${boundedCompound.length}, ui=${uiWiredOk}`,
+    });
+  }
+
 // ==================== BÁO CÁO BẢNG TỔNG KẾT VÀ GHI FILE JSON ====================
-console.log(`\n📊 BẢNG ĐIỂM KIỂM THỬ ${results.length} SCENARIOS (TOMORROW V4.45 — ONLINE • V4.45 — DAY 49 PHASE 4 VISION LAB: ZERO-TRUST CAMERA SANDBOX):`);
+console.log(`\n📊 BẢNG ĐIỂM KIỂM THỬ ${results.length} SCENARIOS (TOMORROW V4.46 — ONLINE • V4.46 — DAY 50 PHASE 4 VISION LAB: ON-DEVICE FACE MESH 478):`);
 console.log('-'.repeat(75));
 results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
@@ -18244,10 +18922,20 @@ console.log('='.repeat(75));
 
 console.log('\n📊 BẢNG ĐIỂM 6 KỊCH BẢN NGÀY 49 (PHASE 4 VISION LAB: ZERO-TRUST CAMERA SANDBOX — V4.45):');
 console.log('='.repeat(75));
-const day49Results = results.slice(256);
+const day49Results = results.slice(256, 262);
 day49Results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
   console.log(`${icon} [DAY49  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
+  console.log(`   Chi tiết: ${r.details}`);
+});
+console.log('='.repeat(75));
+
+console.log('\n📊 BẢNG ĐIỂM 6 KỊCH BẢN NGÀY 50 (PHASE 4 VISION LAB: ON-DEVICE FACE MESH 478 — V4.46):');
+console.log('='.repeat(75));
+const day50Results = results.slice(262);
+day50Results.forEach((r, idx) => {
+  const icon = r.passed ? '✅' : '❌';
+  console.log(`${icon} [DAY50  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
   console.log(`   Chi tiết: ${r.details}`);
 });
 console.log('='.repeat(75));
@@ -18261,9 +18949,9 @@ console.log('='.repeat(75));
 
 // Ghi file training_results.json
 const reportData = {
-  version: 'v4.45',
+  version: 'v4.46',
   timestamp: new Date().toISOString(),
-  architecture: 'Tomorrow v4.45 — Day 49 Phase 4 Vision Lab: Zero-Trust Local Camera Sandbox (100% RAM-Only, 0% Cloud Upload, 0% Disk Persistence, 1-Tap Hardware Kill Switch Cmd+Shift+X, Electronic Privacy Shutter, Auto-Safety Watchdogs 15s Hidden Tab / 5m Idle / OS Track Ended, Zero-Cloud Egress Firewall, 64x36 Local Frame Metrics, MediaPipe Day 50 Subscriber Port, CameraPrivacyIndicator & CameraSandboxModal, 6 Day 49 Tests)',
+  architecture: 'Tomorrow v4.46 — Day 50 Phase 4 Vision Lab: On-Device MediaPipe Face Mesh 478 (Lazy @mediapipe/tasks-vision, 100% Local RAM, 0% Cloud, 0% Disk, Pure TS 478 Geometry Core EAR/MAR/HeadPose/16 Invariant Anchors, Ember Monochrome 60fps Canvas HUD, Adaptive FPS Power Saving 5/10/15 FPS, GPU->CPU Graceful Fallback, Kill Switch Cmd+Shift+X RAM Wipe, Biometric Zero-Cloud Firewall, 6 Day 50 Tests)',
   totalScore,
   maxScore,
   allPassed,
@@ -18306,6 +18994,7 @@ const reportData = {
   day47Scenarios: day47Results,
   day48Scenarios: day48Results,
   day49Scenarios: day49Results,
+  day50Scenarios: day50Results,
   liveEvaluations: liveEvaluations.length > 0 ? liveEvaluations : undefined,
 };
 

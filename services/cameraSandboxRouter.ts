@@ -1,10 +1,10 @@
-// services/cameraSandboxRouter.ts — Tomorrow v4.45 (Day 49 — Phase 4 Vision Lab)
-// Zero-Collision, 0-Token (< 2ms) Camera Sandbox Command Router.
+// services/cameraSandboxRouter.ts — Tomorrow v4.46 (Day 50 — Phase 4 Vision Lab)
+// Zero-Collision, 0-Token (< 2ms) Camera Sandbox & On-Device Face Mesh 478 Command Router.
 // Strict Safety Guarantees:
-// - OPEN_CAMERA_MODAL ONLY opens CameraSandboxModal in OFF state (NEVER auto-starts camera hardware!)
-// - KILL_CAMERA_IMMEDIATELY triggers synchronous track.stop() hardware kill switch & clears RAM buffers.
+// - OPEN_CAMERA_MODAL ONLY opens CameraSandboxModal in OFF state (NEVER auto-starts camera or loads MediaPipe!)
+// - KILL_CAMERA_IMMEDIATELY triggers synchronous Face Mesh disposal + track.stop() hardware kill switch & clears RAM buffers.
 // - Absolute Zero-Collision Guard against COMPANION_MIRROR, MASKED_SADNESS, STOP_SIGNAL, PING,
-//   casual/everyday mentions ("camera hành trình", "camera điện thoại", "quay bài", "mắt hơi mờ"),
+//   casual/everyday mentions ("camera hành trình", "camera điện thoại", "mặt hôm nay mệt quá", "lưới tản nhiệt", "vẽ lưới tọa độ 3D"),
 //   Day 48 Screen Co-Pilot (/screen, /copilot, /capture, "chụp màn hình"),
 //   Day 47 Vision Inspector (/inspect, /soi), Day 46 OCR (/ocr), and all Phase 2-3 STEM/Finance commands.
 
@@ -24,6 +24,7 @@ export interface CameraSandboxIntentResult {
   action: CameraSandboxAction;
   matchedCommand: string;
   autoStartHardware: false;
+  focusFaceMesh?: boolean;
 }
 
 export const CAMERA_KILL_LOCAL_REPLY =
@@ -45,10 +46,11 @@ function foldVietnamese(text: string): string {
 // Explicit slash commands ONLY — all other slash commands immediately return null
 const CAMERA_KILL_SLASH_REGEX = /^\/(?:kill-cam|cam-off|stop-cam)(?:\s+[\s\S]*)?$/i;
 const CAMERA_OPEN_SLASH_REGEX = /^\/(?:camera|cam|cam-sandbox)(?:\s+[\s\S]*)?$/i;
+const FACE_MESH_OPEN_SLASH_REGEX = /^\/(?:facemesh|face-mesh|mesh)(?:\s+[\s\S]*)?$/i;
 
-// Casual / everyday / emotional mentions that must NEVER trigger Camera Sandbox
+// Casual / everyday / emotional mentions that must NEVER trigger Camera Sandbox or Face Mesh
 const CAMERA_CASUAL_OR_PRODUCT_GUARD =
-  /(?:camera\s+hanh\s+trinh|camera\s+dien\s+thoai|camera\s+iphone|camera\s+samsung|camera\s+android|camera\s+chup\s+dep|chup\s+anh|chup\s+hinh|chup\s+selfie|quay\s+bai|quay\s+phim|quay\s+clip|quay\s+video|quay\s+vlog|mat\s+hoi\s+mo|moi\s+mat|dau\s+mat|met\s+qua|met\s+ghe|buon\s+qua|chan\s+qua|mua\s+camera|ban\s+camera|gia\s+camera|review\s+camera|so\s+sanh\s+camera|thong\s+so\s+camera|camera\s+giam\s+sat|camera\s+an\s+ninh|camera\s+nha|camera\s+truoc|camera\s+sau|may\s+anh|ong\s+kinh|chup\s+man\s+hinh|chup\s+cua\s+so|screen\s*co-?pilot|chia\s+se\s+man\s+hinh)/i;
+  /(?:camera\s+hanh\s+trinh|camera\s+dien\s+thoai|camera\s+iphone|camera\s+samsung|camera\s+android|camera\s+chup\s+dep|chup\s+anh|chup\s+hinh|chup\s+selfie|chup\s+bai|quay\s+bai|quay\s+phim|quay\s+clip|quay\s+video|quay\s+vlog|mat\s+hoi\s+mo|moi\s+mat|dau\s+mat|mat\s+(?:minh\s+)?hom\s+nay|luoi\s+tan\s+nhiet|luoi\s+toa\s+do|ve\s+luoi|met\s+qua|met\s+ghe|buon\s+qua|chan\s+qua|mua\s+camera|ban\s+camera|gia\s+camera|review\s+camera|so\s+sanh\s+camera|thong\s+so\s+camera|camera\s+giam\s+sat|camera\s+an\s+ninh|camera\s+nha|camera\s+truoc|camera\s+sau|may\s+anh|ong\s+kinh|chup\s+man\s+hinh|chup\s+cua\s+so|screen\s*co-?pilot|chia\s+se\s+man\s+hinh)/i;
 
 // Natural language kill triggers (imperative/explicit hardware kill requests)
 const CAMERA_KILL_NL_PATTERNS: RegExp[] = [
@@ -101,12 +103,22 @@ export function detectCameraSandboxIntent(
         autoStartHardware: false,
       };
     }
+    if (FACE_MESH_OPEN_SLASH_REGEX.test(raw)) {
+      const cmd = raw.split(/\s+/)[0].toLowerCase();
+      return {
+        action: 'OPEN_CAMERA_MODAL',
+        matchedCommand: cmd,
+        autoStartHardware: false,
+        focusFaceMesh: true,
+      };
+    }
     if (CAMERA_OPEN_SLASH_REGEX.test(raw)) {
       const cmd = raw.split(/\s+/)[0].toLowerCase();
       return {
         action: 'OPEN_CAMERA_MODAL',
         matchedCommand: cmd,
         autoStartHardware: false,
+        focusFaceMesh: false,
       };
     }
     return null;

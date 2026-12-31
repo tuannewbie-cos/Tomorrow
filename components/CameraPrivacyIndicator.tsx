@@ -1,11 +1,11 @@
-// components/CameraPrivacyIndicator.tsx — Tomorrow v4.45 (Day 49 — Phase 4 Vision Lab)
-// Conditional Zero-Trust Hardware Camera Status Pill + 1-Tap Physical Kill Switch.
+// components/CameraPrivacyIndicator.tsx — Tomorrow v4.46 (Day 50 — Phase 4 Vision Lab)
+// Conditional Zero-Trust Hardware Camera + Face Mesh 478 Status Pill & 1-Tap Physical Kill Switch.
 // STRICT DESIGN.md GUARD:
 // - Returns null (0px) when camera state is 'OFF' or 'ERROR' (100% clean default UI!).
 // - ONLY renders when MediaStream is active ('LIVE_LOCAL' | 'PAUSED_SHUTTER' | 'REQUESTING_PERMISSION').
-// - Registers global Cmd+Shift+X (Ctrl+Shift+X) emergency kill switch ONLY while active.
-// - Positioned cleanly below Header at top-right (never overlaps Header title or Cmd+K button,
-//   floats above all 1..4 Split Screen panes).
+// - When Face Mesh 478 is tracking, shows compact label: "CAM CỤC BỘ • MESH 478 • 0% CLOUD" + "■ Ngắt".
+// - Registers global Cmd+Shift+X (Ctrl+Shift+X) emergency kill switch ONLY while active,
+//   synchronously disposing both Face Mesh RAM & Camera Sandbox hardware tracks.
 
 import React, { useEffect, useState } from 'react';
 import {
@@ -23,6 +23,10 @@ import {
   cameraSandboxController,
   type CameraPrivacyTelemetry,
 } from '../services/cameraSandboxService';
+import {
+  faceMeshController,
+  type FaceMeshTelemetry,
+} from '../services/faceMeshService';
 
 export interface CameraPrivacyIndicatorProps {
   onOpenStudio: () => void;
@@ -42,12 +46,21 @@ export const CameraPrivacyIndicator: React.FC<CameraPrivacyIndicatorProps> = ({
   const [telemetry, setTelemetry] = useState<CameraPrivacyTelemetry>(() =>
     cameraSandboxController.getTelemetry()
   );
+  const [meshTelemetry, setMeshTelemetry] = useState<FaceMeshTelemetry>(() =>
+    faceMeshController.getTelemetry()
+  );
 
   useEffect(() => {
-    const unsubscribe = cameraSandboxController.subscribeTelemetry((next) => {
+    const unsubCam = cameraSandboxController.subscribeTelemetry((next) => {
       setTelemetry(next);
     });
-    return unsubscribe;
+    const unsubMesh = faceMeshController.subscribeTelemetry((next) => {
+      setMeshTelemetry(next);
+    });
+    return () => {
+      unsubCam();
+      unsubMesh();
+    };
   }, []);
 
   const isActive =
@@ -65,6 +78,7 @@ export const CameraPrivacyIndicator: React.FC<CameraPrivacyIndicatorProps> = ({
       if (hasModifier && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'x') {
         e.preventDefault();
         e.stopPropagation();
+        faceMeshController.disposeFaceMesh('hardware_kill_switch');
         cameraSandboxController.killCamera('hardware_kill_switch');
       }
     };
@@ -109,8 +123,16 @@ export const CameraPrivacyIndicator: React.FC<CameraPrivacyIndicatorProps> = ({
   const killBg = isDark ? '#27272A' : '#F4F4F5';
   const killHoverBg = isDark ? '#3F3F46' : '#E4E4E7';
 
+  const isMeshActive =
+    meshTelemetry.state === 'TRACKING_GPU' ||
+    meshTelemetry.state === 'TRACKING_CPU' ||
+    meshTelemetry.state === 'NO_FACE' ||
+    meshTelemetry.state === 'LOADING_MODEL';
+
   const statusText = isLive
-    ? 'CAM CỤC BỘ • 0% CLOUD'
+    ? isMeshActive
+      ? 'CAM CỤC BỘ • MESH 478 • 0% CLOUD'
+      : 'CAM CỤC BỘ • 0% CLOUD'
     : isPaused
     ? 'MÀN TRẬP ĐÓNG • 0% CLOUD'
     : 'ĐANG XIN QUYỀN CAM...';
@@ -188,7 +210,10 @@ export const CameraPrivacyIndicator: React.FC<CameraPrivacyIndicatorProps> = ({
         <View style={[styles.verticalDivider, { backgroundColor: dividerColor }]} />
 
         <Pressable
-          onPress={() => cameraSandboxController.killCamera('hardware_kill_switch')}
+          onPress={() => {
+            faceMeshController.disposeFaceMesh('hardware_kill_switch');
+            cameraSandboxController.killCamera('hardware_kill_switch');
+          }}
           accessibilityRole="button"
           accessibilityLabel="Ngắt vật lý Camera ngay (Cmd+Shift+X)"
           style={(state) => [

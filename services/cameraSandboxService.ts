@@ -178,6 +178,7 @@ export interface CameraSandboxAdapter {
     sampleWidth: number,
     sampleHeight: number
   ) => { width: number; height: number } | null;
+  getSamplerVideoElement?: () => HTMLVideoElement | null;
   disposeSampler?: () => void;
   subscribeVisibility?: (onChange: (hidden: boolean) => void) => () => void;
   subscribePageUnload?: (onUnload: () => void) => () => void;
@@ -503,11 +504,50 @@ function isBlockedMediaString(str: string): string | null {
   return null;
 }
 
+const BLOCKED_BIOMETRIC_KEYS = new Set([
+  'rawlandmarks',
+  'facelandmarks',
+  'invariantanchors',
+]);
+
+function isLandmarkPointLike(item: unknown): boolean {
+  if (!item || typeof item !== 'object') return false;
+  const rec = item as Record<string, unknown>;
+  return (
+    typeof rec.x === 'number' &&
+    typeof rec.y === 'number' &&
+    (rec.z === undefined || typeof rec.z === 'number')
+  );
+}
+
+function isBlockedBiometricLandmarkArray(arr: unknown[]): string | null {
+  if (arr.length < 68) return null;
+  const checkIndices = [
+    0,
+    1,
+    2,
+    Math.floor(arr.length / 2),
+    arr.length - 2,
+    arr.length - 1,
+  ];
+  let matched = 0;
+  for (const idx of checkIndices) {
+    if (isLandmarkPointLike(arr[idx])) {
+      matched += 1;
+    }
+  }
+  if (matched >= 5) {
+    return `biometricLandmarks[${arr.length}]`;
+  }
+  return null;
+}
+
 /**
  * Tường lửa Chống Rò rỉ Lên Mây (Zero-Cloud Egress Firewall).
  * Quét đệ quy (độ sâu <= 6) phát hiện và chặn 100% chuỗi data:image/, data:video/, blob:,
  * base64 dài (>= 256 ký tự), MediaStream, ImageData, Uint8ClampedArray, ArrayBuffer, Blob,
- * HTMLCanvasElement, HTMLVideoElement.
+ * HTMLCanvasElement, HTMLVideoElement, cùng mảng tọa độ sinh trắc thô (>= 68 điểm {x, y, z})
+ * và các khóa rawLandmarks / faceLandmarks / invariantAnchors (Ngày 50).
  */
 export function assertZeroCloudCameraPayload(
   payload: unknown,
@@ -535,20 +575,40 @@ export function assertZeroCloudCameraPayload(
       return;
     }
 
-    if (depth >= MAX_SCAN_DEPTH) return;
-    if (visited.has(val as object)) return;
-    visited.add(val as object);
-
     if (Array.isArray(val)) {
+      const landmarkHit = isBlockedBiometricLandmarkArray(val);
+      if (landmarkHit) {
+        blockedFields.push(`${fieldPath}(${landmarkHit})`);
+        return;
+      }
+      if (depth >= MAX_SCAN_DEPTH) return;
+      if (visited.has(val)) return;
+      visited.add(val);
       for (let i = 0; i < val.length; i++) {
         scan(val[i], `${fieldPath}[${i}]`, depth + 1);
       }
       return;
     }
 
+    if (depth >= MAX_SCAN_DEPTH) return;
+    if (visited.has(val as object)) return;
+    visited.add(val as object);
+
     const entries = Object.entries(val as Record<string, unknown>);
     for (const [k, v] of entries) {
-      scan(v, fieldPath === 'payload' ? k : `${fieldPath}.${k}`, depth + 1);
+      const childPath = fieldPath === 'payload' ? k : `${fieldPath}.${k}`;
+      const lowerKey = k.toLowerCase();
+      if (BLOCKED_BIOMETRIC_KEYS.has(lowerKey) && v !== null && v !== undefined) {
+        const hasNonEmptyData =
+          (Array.isArray(v) && v.length > 0) ||
+          (typeof v === 'string' && v.trim().length > 0) ||
+          (typeof v === 'object' && !Array.isArray(v) && Object.keys(v as object).length > 0);
+        if (hasNonEmptyData) {
+          blockedFields.push(`${childPath}(biometricKey:${k})`);
+          continue;
+        }
+      }
+      scan(v, childPath, depth + 1);
     }
   };
 
@@ -782,6 +842,8 @@ export function createBrowserCameraAdapter(): CameraSandboxAdapter {
       }
     },
 
+    getSamplerVideoElement: (): HTMLVideoElement | null => samplerVideo,
+
     disposeSampler,
 
     subscribeVisibility: (onChange: (hidden: boolean) => void) => {
@@ -926,6 +988,17 @@ export class CameraSandboxController {
     return this.activeStream;
   }
 
+  /**
+   * Trả về phần tử <video> cục bộ đang gắn với MediaStream duy nhất (dùng chung cho MediaPipe Ngày 50,
+   * tuyệt đối không mở luồng getUserMedia thứ 2).
+   */
+  public getLocalVideoElement(): HTMLVideoElement | null {
+    if (this.telemetry.state !== 'LIVE_LOCAL' || !this.activeStream) {
+      return null;
+    }
+    return this.adapter.getSamplerVideoElement ? this.adapter.getSamplerVideoElement() : null;
+  }
+
   public subscribeTelemetry(listener: CameraTelemetryListener): () => void {
     this.telemetryListeners.add(listener);
     try {
@@ -982,14 +1055,21 @@ export class CameraSandboxController {
   }
 
   public runZeroCloudSelfTest(): ZeroCloudSelfTestResult {
+    const fake478Landmarks = Array.from({ length: 478 }, (_, idx) => ({
+      x: 0.5 + (idx % 17) * 0.001,
+      y: 0.5 + Math.floor(idx / 17) * 0.001,
+      z: -0.02,
+    }));
     const fakeLeakyPayload = {
       source: 'camera_sandbox_self_test',
       snapshot: 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0a',
       frameBuffer: new Uint8ClampedArray([120, 140, 160, 255]),
+      landmarks: fake478Landmarks,
+      invariantAnchors: [1.21, 0.48, 0.31, 0.32],
     };
     const res = assertZeroCloudCameraPayload(fakeLeakyPayload, this);
     return {
-      passed: res.allowed === false && res.blockedFields.length >= 2,
+      passed: res.allowed === false && res.blockedFields.length >= 4,
       blockedFields: res.blockedFields,
       reason: res.reason,
       testedAt: this.now(),

@@ -179,6 +179,7 @@ export interface PaletteItem {
     | 'vision_inspector'
     | 'screen_copilot'
     | 'camera_sandbox'
+    | 'face_mesh'
     | 'recall_turn';
   sessionId?: string;
   notebookId?: string;
@@ -906,6 +907,20 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             ? 'Đang bật'
             : 'Zero-Trust',
         iconType: 'camera_sandbox',
+        group: 'stem_lab',
+        action: () => {
+          onClose();
+          onOpenCameraSandbox?.();
+        },
+      },
+      {
+        id: 'act-face-mesh',
+        type: 'action',
+        title: '🕸️ Face Mesh 478 Cục bộ (MediaPipe • 0% Cloud)',
+        subtitle:
+          'Lưới khuôn mặt 478 điểm + 52 cơ mặt trên RAM cục bộ, HUD Ember Monochrome, EAR/MAR & tư thế đầu (chỉ bật khi bạn bấm)',
+        badge: 'Mesh 478',
+        iconType: 'face_mesh',
         group: 'stem_lab',
         action: () => {
           onClose();
@@ -1685,6 +1700,22 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         matchedActions.push(cameraSandboxAction);
       }
     }
+    if (
+      'face mesh facemesh face-mesh mediapipe 478 luoi mat lưới mặt khuon mat khuôn mặt blendshape ear mar iris mong mat mống mắt'.includes(q) ||
+      'facemesh'.includes(q) ||
+      'face-mesh'.includes(q) ||
+      'mesh'.includes(q) ||
+      'mediapipe'.includes(q) ||
+      '478'.includes(q) ||
+      'mống mắt'.includes(q) ||
+      'lưới mặt'.includes(q) ||
+      'khuôn mặt'.includes(q)
+    ) {
+      const faceMeshAction = quickActions.find((a) => a.id === 'act-face-mesh');
+      if (faceMeshAction && !matchedActions.includes(faceMeshAction)) {
+        matchedActions.push(faceMeshAction);
+      }
+    }
 
     const matchedSessions: PaletteItem[] = [];
 
@@ -1927,6 +1958,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         return <Monitor size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'camera_sandbox':
         return <Camera size={16} color={isSelected ? activeColor : theme.textPrimary} />;
+      case 'face_mesh':
+        return <Network size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'recall_turn':
         return <Clock size={15} color={isSelected ? activeColor : theme.textSecondary} />;
       case 'session':
