@@ -119,6 +119,7 @@ export interface CommandPaletteProps {
   onOpenVisionInspector?: () => void;
   onOpenScreenCopilot?: () => void;
   onOpenCameraSandbox?: () => void;
+  onOpenLocalFaceId?: () => void;
   isSplitPanes?: boolean;
   theme: ThemeColors;
   themeMode: ThemeMode;
@@ -180,6 +181,7 @@ export interface PaletteItem {
     | 'screen_copilot'
     | 'camera_sandbox'
     | 'face_mesh'
+    | 'local_face_id'
     | 'recall_turn';
   sessionId?: string;
   notebookId?: string;
@@ -289,6 +291,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onOpenVisionInspector,
   onOpenScreenCopilot,
   onOpenCameraSandbox,
+  onOpenLocalFaceId,
   isSplitPanes = false,
   theme,
   themeMode,
@@ -927,8 +930,22 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           onOpenCameraSandbox?.();
         },
       },
+      {
+        id: 'act-local-face-id',
+        type: 'action',
+        title: '🛡️ Nhận diện Chủ nhân cục bộ (Local Face ID • 0% Cloud)',
+        subtitle:
+          'Xác thực hình học 24D bất biến (0 ảnh lưu đĩa), chống nhìn trộm & tự động che nội dung nhạy cảm (⌘⇧L)',
+        badge: 'Face ID',
+        iconType: 'local_face_id',
+        group: 'stem_lab',
+        action: () => {
+          onClose();
+          onOpenLocalFaceId?.();
+        },
+      },
     ],
-    [themeMode, isSplitPanes, cameraSandboxState, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onOpenKnowledgeGraph, onOpenRedTeam, onOpenPrivacyCache, onOpenPhase2Audit, onOpenPyodideLab, onOpenMathLatexStudio, onOpenPhysicsLab, onOpenPhysicsPlotStudio, onOpenChemistryLab, onOpenPeriodicMolecule, onOpenBiologyLab, onOpenElectronicsLab, onOpenMcuLab, onOpenLiveCodeSandbox, onOpenAlgorithmLab, onOpenRepoContext, onOpenPaperExplorer, onOpenLabFormulaNotebook, onOpenPhase3Audit, onOpenVisionOcrStudio, onOpenVisionInspector, onOpenScreenCopilot, onOpenCameraSandbox, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
+    [themeMode, isSplitPanes, cameraSandboxState, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onOpenKnowledgeGraph, onOpenRedTeam, onOpenPrivacyCache, onOpenPhase2Audit, onOpenPyodideLab, onOpenMathLatexStudio, onOpenPhysicsLab, onOpenPhysicsPlotStudio, onOpenChemistryLab, onOpenPeriodicMolecule, onOpenBiologyLab, onOpenElectronicsLab, onOpenMcuLab, onOpenLiveCodeSandbox, onOpenAlgorithmLab, onOpenRepoContext, onOpenPaperExplorer, onOpenLabFormulaNotebook, onOpenPhase3Audit, onOpenVisionOcrStudio, onOpenVisionInspector, onOpenScreenCopilot, onOpenCameraSandbox, onOpenLocalFaceId, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
   );
 
   // Nhóm Các Phiên Gần Đây (hiển thị khi chưa tìm kiếm)
@@ -1716,6 +1733,23 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         matchedActions.push(faceMeshAction);
       }
     }
+    if (
+      'local face id faceid nhan dien chu nhan nhận diện chủ nhân man che màn che privacy shield khoa rieng tu khóa riêng tư shoulder surfing nhin trom nhìn trộm'.includes(q) ||
+      'face id'.includes(q) ||
+      'faceid'.includes(q) ||
+      'local face'.includes(q) ||
+      'chủ nhân'.includes(q) ||
+      'chu nhan'.includes(q) ||
+      'màn che'.includes(q) ||
+      'man che'.includes(q) ||
+      'privacy shield'.includes(q) ||
+      'khóa riêng tư'.includes(q)
+    ) {
+      const localFaceIdAction = quickActions.find((a) => a.id === 'act-local-face-id');
+      if (localFaceIdAction && !matchedActions.includes(localFaceIdAction)) {
+        matchedActions.push(localFaceIdAction);
+      }
+    }
 
     const matchedSessions: PaletteItem[] = [];
 
@@ -1960,6 +1994,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         return <Camera size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'face_mesh':
         return <Network size={16} color={isSelected ? activeColor : theme.textPrimary} />;
+      case 'local_face_id':
+        return <ShieldCheck size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'recall_turn':
         return <Clock size={15} color={isSelected ? activeColor : theme.textSecondary} />;
       case 'session':

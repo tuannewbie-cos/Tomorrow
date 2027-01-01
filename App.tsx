@@ -162,8 +162,23 @@ import type { ScreenWorkspaceKind } from './services/screenCopilotService';
 import { detectScreenCopilotIntent } from './services/screenCopilotRouter';
 import { CameraPrivacyIndicator } from './components/CameraPrivacyIndicator';
 import { CameraSandboxModal } from './components/CameraSandboxModal';
+import { LocalFaceIdModal } from './components/LocalFaceIdModal';
+import { PrivacyShieldOverlay } from './components/PrivacyShieldOverlay';
 import { cameraSandboxController } from './services/cameraSandboxService';
 import { faceMeshController } from './services/faceMeshService';
+import {
+  localFaceIdEngine,
+  type FaceIdVerificationSnapshot,
+  type LocalFaceIdProfile,
+} from './services/localFaceIdService';
+import {
+  createInitialOverrideState,
+  grantManualOverride,
+  resolveUiShieldDirectives,
+  toggleManualLock,
+  type TemporaryOverrideState,
+} from './services/privacyShieldPolicyService';
+import { loadLocalFaceIdProfileFromVault } from './services/memoryVaultService';
 import { detectCameraSandboxIntent } from './services/cameraSandboxRouter';
 import { RestoreBackupResult } from './services/backupService';
 import { detectDeepResearchIntent } from './services/webResearcherService';
@@ -313,6 +328,7 @@ interface ChatPaneViewProps {
   onOpenVisionInspectorPhysicsLab?: (meta: VisionInspectorMessageMeta) => void;
   onRecaptureScreenCopilot?: (workspace: ScreenWorkspaceKind) => void;
   onQuickPromptScreenCopilot?: (paneId: string, prompt: string) => void;
+  shouldMaskSensitive?: boolean;
   onScroll: (e: any) => void;
   onScrollDownPress: () => void;
   setFlatListRef: (r: FlatList<ChatMessage> | null) => void;
@@ -375,6 +391,7 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
   onOpenVisionInspectorPhysicsLab,
   onRecaptureScreenCopilot,
   onQuickPromptScreenCopilot,
+  shouldMaskSensitive = false,
   statusText,
   isDropdownOpen,
   showScrollDown,
@@ -1017,6 +1034,7 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = React.memo(({
                       ? (promptText) => onQuickPromptScreenCopilot(pane.id, promptText)
                       : undefined
                   }
+                  shouldMaskSensitive={shouldMaskSensitive}
                 />
               )}
               style={styles.flatListStyle}
@@ -1177,9 +1195,38 @@ export default function App() {
     workspaceHint?: ScreenWorkspaceKind;
   }>({});
   const [isCameraSandboxOpen, setIsCameraSandboxOpen] = useState<boolean>(false);
+  const [isLocalFaceIdOpen, setIsLocalFaceIdOpen] = useState<boolean>(false);
+  const [faceIdSnapshot, setFaceIdSnapshot] = useState<FaceIdVerificationSnapshot>(() =>
+    localFaceIdEngine.getSnapshot()
+  );
+  const [faceIdProfile, setFaceIdProfile] = useState<LocalFaceIdProfile | null>(() =>
+    localFaceIdEngine.getProfile()
+  );
+  const [shieldOverrideState, setShieldOverrideState] = useState<TemporaryOverrideState>(() =>
+    createInitialOverrideState()
+  );
+  const [shieldPreviewSec, setShieldPreviewSec] = useState<number | null>(null);
 
-  // Bảo vệ Zero-Leak: luôn ngắt đồng bộ Face Mesh RAM & phần cứng webcam khi App unmount hoặc beforeunload
+  // Bảo vệ Zero-Leak & đồng bộ Ngày 51 Local Face ID với Face Mesh 478 (1 luồng duy nhất, 0% Cloud)
   useEffect(() => {
+    const detachFaceId = localFaceIdEngine.attachToVisionPipeline(
+      faceMeshController,
+      cameraSandboxController
+    );
+    const unsubFaceSnap = localFaceIdEngine.subscribeSnapshot((next) => {
+      setFaceIdSnapshot(next);
+    });
+    const unsubFaceProfile = localFaceIdEngine.subscribeProfile((next) => {
+      setFaceIdProfile(next);
+    });
+    loadLocalFaceIdProfileFromVault()
+      .then((savedProfile) => {
+        if (savedProfile) {
+          localFaceIdEngine.loadProfile(savedProfile);
+        }
+      })
+      .catch(() => {});
+
     const handleBeforeUnload = () => {
       faceMeshController.disposeFaceMesh('page_unload');
       cameraSandboxController.killCamera('page_unload');
@@ -1193,10 +1240,56 @@ export default function App() {
         window.removeEventListener('beforeunload', handleBeforeUnload);
         window.removeEventListener('pagehide', handleBeforeUnload);
       }
+      detachFaceId();
+      unsubFaceSnap();
+      unsubFaceProfile();
       faceMeshController.disposeFaceMesh('app_unmount');
       cameraSandboxController.killCamera('app_unmount');
     };
   }, []);
+
+  // Đếm ngược xem thử Màn che Riêng tư 5 giây từ LocalFaceIdModal
+  useEffect(() => {
+    if (shieldPreviewSec === null || shieldPreviewSec <= 0) return;
+    const timer = setTimeout(() => {
+      setShieldPreviewSec((prev) => (prev !== null && prev > 1 ? prev - 1 : null));
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [shieldPreviewSec]);
+
+  const handleToggleManualPrivacyLock = useCallback(() => {
+    setShieldPreviewSec(null);
+    const nextSnap = localFaceIdEngine.toggleManualLock();
+    setShieldOverrideState((prev) => ({
+      ...toggleManualLock(prev),
+      manualLockActive: nextSnap.shieldReason === 'MANUAL_LOCK',
+    }));
+  }, []);
+
+  const handleManualUnlockPrivacyShield = useCallback(() => {
+    setShieldPreviewSec(null);
+    localFaceIdEngine.grantOwnerManualOverride(60_000);
+    setShieldOverrideState((prev) => grantManualOverride(prev, 60_000));
+  }, []);
+
+  const handleQuickRescanOwner = useCallback(() => {
+    setShieldPreviewSec(null);
+    const camState = cameraSandboxController.getTelemetry().state;
+    if (camState === 'PAUSED_SHUTTER') {
+      cameraSandboxController.resumeShutter();
+    }
+    setIsLocalFaceIdOpen(true);
+  }, []);
+
+  const shieldDirectives = useMemo(
+    () =>
+      resolveUiShieldDirectives({
+        snapshot: faceIdSnapshot,
+        config: faceIdProfile?.shieldConfig || localFaceIdEngine.getShieldConfig(),
+        overrideState: shieldOverrideState,
+      }),
+    [faceIdSnapshot, faceIdProfile, shieldOverrideState]
+  );
   const [isPyodideLabModalOpen, setIsPyodideLabModalOpen] = useState<boolean>(false);
   const [isMathLatexStudioOpen, setIsMathLatexStudioOpen] = useState<boolean>(false);
   const [isPhysicsLabOpen, setIsPhysicsLabOpen] = useState<boolean>(false);
@@ -3559,6 +3652,14 @@ export default function App() {
         return;
       }
 
+      // Cmd/Ctrl + Shift + L: Bật/tắt Màn che Riêng tư thủ công tức thì (kể cả khi Camera đang OFF — Ngày 51)
+      if (isCmdOrCtrl && e.shiftKey && !e.altKey && (key === 'l' || code === 'KeyL')) {
+        e.preventDefault();
+        e.stopPropagation();
+        handleToggleManualPrivacyLock();
+        return;
+      }
+
       // Cmd/Ctrl + R: Chuyển đổi Theme Sáng/Tối (không giữ Shift; Cmd+Shift+R giữ cho hard reload trình duyệt)
       if (isCmdOrCtrl && !e.altKey && !e.shiftKey && (key === 'r' || code === 'KeyR')) {
         e.preventDefault();
@@ -3803,7 +3904,7 @@ export default function App() {
               <Text style={[styles.headerTitle, { color: themeMode === 'dark' ? '#FFFFFF' : '#09090B' }]}>Tomorrow</Text>
               <View style={[styles.liveBadge, { backgroundColor: theme.liveBadgeBg }]}>
                 <Dot size={18} color={theme.liveBadgeText} />
-                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.46</Text>
+                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.47</Text>
               </View>
             </View>
           </View>
@@ -3822,9 +3923,10 @@ export default function App() {
           </View>
         </View>
 
-        {/* Đèn báo Phần cứng Camera Có điều kiện (Ngày 49 — trả về null khi OFF, nổi trên 4 tab khi đang bật) */}
+        {/* Đèn báo Phần cứng Camera Có điều kiện (Ngày 49–51 — trả về null khi OFF, nổi trên 4 tab khi đang bật) */}
         <CameraPrivacyIndicator
           onOpenStudio={() => setIsCameraSandboxOpen(true)}
+          onOpenLocalFaceId={() => setIsLocalFaceIdOpen(true)}
           theme={theme}
         />
 
@@ -4171,6 +4273,10 @@ export default function App() {
                     onQuickPromptScreenCopilot={(pId, promptText) => {
                       handleSendMessageInPane(pId, promptText, undefined, undefined, false);
                     }}
+                    shouldMaskSensitive={
+                      shieldDirectives.shouldBlurSensitiveCards &&
+                      !shieldDirectives.shouldBlurFullWorkspace
+                    }
                     statusText={statusText}
                     isDropdownOpen={openDropdownPaneId === pane.id}
                     showScrollDown={!!scrollDownByPane[pane.id]}
@@ -4232,6 +4338,19 @@ export default function App() {
               })}
             </View>
           </KeyboardAvoidingView>
+
+          {/* Lớp phủ Màn che Riêng tư Ember Monochrome (FULL_WORKSPACE / MANUAL_LOCK ⌘⇧L / Preview 5s — Ngày 51) */}
+          <PrivacyShieldOverlay
+            visible={
+              shieldDirectives.shouldBlurFullWorkspace ||
+              (shieldPreviewSec !== null && shieldPreviewSec > 0)
+            }
+            directives={shieldDirectives}
+            isPreviewCountdownSec={shieldPreviewSec}
+            onQuickRescan={handleQuickRescanOwner}
+            onManualUnlock={handleManualUnlockPrivacyShield}
+            theme={theme}
+          />
         </View>
 
         {/* Bảng lệnh nhanh Command Palette macOS Spotlight (Cmd+K) */}
@@ -4301,6 +4420,7 @@ export default function App() {
             setIsScreenCopilotOpen(true);
           }}
           onOpenCameraSandbox={() => setIsCameraSandboxOpen(true)}
+          onOpenLocalFaceId={() => setIsLocalFaceIdOpen(true)}
           onTriggerFactCheck={() => {
             setIsCommandPaletteOpen(false);
             const targetId = activePaneIdRef.current || panesRef.current[0]?.id || 'pane-1';
@@ -4624,10 +4744,20 @@ export default function App() {
           }}
         />
 
-        {/* Modal Camera Sandbox Zero-Trust Cục bộ (Ngày 49 — Phase 4 • 0% Cloud • 0% Disk) */}
+        {/* Modal Camera Sandbox Zero-Trust Cục bộ (Ngày 49–50 — Phase 4 • 0% Cloud • 0% Disk) */}
         <CameraSandboxModal
           visible={isCameraSandboxOpen}
           onClose={() => setIsCameraSandboxOpen(false)}
+          onOpenLocalFaceId={() => setIsLocalFaceIdOpen(true)}
+          theme={theme}
+          themeMode={themeMode}
+        />
+
+        {/* Modal Nhận diện Chủ nhân cục bộ — Local Face ID 24D & Màn che Riêng tư (Ngày 51) */}
+        <LocalFaceIdModal
+          visible={isLocalFaceIdOpen}
+          onClose={() => setIsLocalFaceIdOpen(false)}
+          onTriggerPreviewShield={(sec = 5) => setShieldPreviewSec(sec)}
           theme={theme}
           themeMode={themeMode}
         />
@@ -4900,6 +5030,9 @@ export default function App() {
           theme={theme}
           themeMode={themeMode}
           vault={userMemory.vault as StructuredMemoryVault}
+          isPrivacyLocked={shieldDirectives.shouldLockMemoryVaultModal}
+          lockReasonTitle={shieldDirectives.bannerTitleVi}
+          onManualUnlock={handleManualUnlockPrivacyShield}
           onUpdateVault={(updatedVault) => {
             const preservedBudget =
               updatedVault.budgetTracker ??
@@ -4918,12 +5051,18 @@ export default function App() {
               (userMemory.vault as StructuredMemoryVault | undefined)?.labFormulaVault ??
               userMemory.labFormulaVault ??
               labFormulaVaultRef.current;
+            const preservedFaceProfile =
+              updatedVault.localFaceIdProfile !== undefined
+                ? updatedVault.localFaceIdProfile
+                : (userMemory.vault as StructuredMemoryVault | undefined)?.localFaceIdProfile ??
+                  userMemory.localFaceIdProfile;
             const mergedVault: StructuredMemoryVault = {
               ...updatedVault,
               ...(preservedBudget ? { budgetTracker: preservedBudget } : {}),
               ...(preservedGraph ? { knowledgeGraph: preservedGraph } : {}),
               ...(preservedPrivacy ? { privacySettings: preservedPrivacy } : {}),
               ...(preservedLabVault ? { labFormulaVault: preservedLabVault } : {}),
+              ...(preservedFaceProfile ? { localFaceIdProfile: preservedFaceProfile } : {}),
             };
             const newProfile: UserMemoryProfile = {
               ...userMemory,

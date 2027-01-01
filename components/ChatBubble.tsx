@@ -36,6 +36,8 @@ import { VisionOcrCard } from './VisionOcrCard';
 import type { VisionOcrMessageMeta } from '../services/visionOcrRouter';
 import { VisionInspectorCard } from './VisionInspectorCard';
 import { ScreenCopilotCard } from './ScreenCopilotCard';
+import { SensitiveContentMask } from './PrivacyShieldOverlay';
+import { classifySensitiveMessage } from '../services/privacyShieldPolicyService';
 import type { ScreenWorkspaceKind } from '../services/screenCopilotService';
 import type {
   InspectorQuickBridge,
@@ -108,6 +110,7 @@ interface ChatBubbleProps {
   onOpenVisionInspectorPhysicsLab?: (meta: VisionInspectorMessageMeta) => void;
   onRecaptureScreenCopilot?: (workspace: ScreenWorkspaceKind) => void;
   onQuickPromptScreenCopilot?: (prompt: string) => void;
+  shouldMaskSensitive?: boolean;
 }
 
 const QUANT_CALCULATOR_LABELS: Record<string, string> = {
@@ -163,6 +166,7 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
   onOpenVisionInspectorPhysicsLab,
   onRecaptureScreenCopilot,
   onQuickPromptScreenCopilot,
+  shouldMaskSensitive = false,
 }) => {
   const { width } = useWindowDimensions();
   const isDesktop = propIsDesktop ?? width >= 768;
@@ -266,7 +270,10 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
     }
   };
 
-  return (
+  const sensitivityInfo = shouldMaskSensitive ? classifySensitiveMessage(message) : null;
+  const maskThisBubble = Boolean(shouldMaskSensitive && sensitivityInfo?.isSensitive);
+
+  const bubbleElement = (
     <View style={[styles.container, isAI ? styles.containerAI : styles.containerUser]}>
       {/* Khung bong bóng chat thích ứng kép (Dual-Width Bubble) phong cách Messenger & J.A.R.V.I.S HUD */}
       <View
@@ -818,6 +825,20 @@ const ChatBubbleBase: React.FC<ChatBubbleProps> = ({
       )}
     </View>
   );
+
+  if (maskThisBubble) {
+    return (
+      <SensitiveContentMask
+        active={true}
+        reasonLabel={sensitivityInfo?.primaryReason}
+        theme={theme}
+      >
+        {bubbleElement}
+      </SensitiveContentMask>
+    );
+  }
+
+  return bubbleElement;
 };
 
 export const ChatBubble = React.memo(ChatBubbleBase, (prevProps, nextProps) => {
@@ -859,6 +880,7 @@ export const ChatBubble = React.memo(ChatBubbleBase, (prevProps, nextProps) => {
     prevProps.isDesktop === nextProps.isDesktop &&
     prevProps.compact === nextProps.compact &&
     prevProps.isSplitMode === nextProps.isSplitMode &&
+    prevProps.shouldMaskSensitive === nextProps.shouldMaskSensitive &&
     prevProps.theme?.mode === nextProps.theme?.mode
   );
 });

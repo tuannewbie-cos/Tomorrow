@@ -17,6 +17,7 @@ import {
   DollarSign,
   Star,
   Activity,
+  Lock,
 } from 'lucide-react-native';
 import { ThemeColors, ThemeMode } from '../constants/theme';
 import {
@@ -37,6 +38,9 @@ export interface MemoryVaultModalProps {
   themeMode: ThemeMode;
   vault?: StructuredMemoryVault;
   onUpdateVault?: (updatedVault: StructuredMemoryVault) => void;
+  isPrivacyLocked?: boolean;
+  lockReasonTitle?: string;
+  onManualUnlock?: () => void;
 }
 
 type TabType = 'study' | 'finance' | 'core' | 'habits';
@@ -48,6 +52,9 @@ export const MemoryVaultModal: React.FC<MemoryVaultModalProps> = ({
   themeMode,
   vault: initialVault,
   onUpdateVault,
+  isPrivacyLocked = false,
+  lockReasonTitle,
+  onManualUnlock,
 }) => {
   const [activeTab, setActiveTab] = useState<TabType>('study');
   const [vault, setVault] = useState<StructuredMemoryVault>(
@@ -327,7 +334,48 @@ export const MemoryVaultModal: React.FC<MemoryVaultModalProps> = ({
             </Pressable>
           </View>
 
-          {/* 4 Tabs with counters */}
+          {/* 4 Tabs with counters (ẩn khi đang khóa riêng tư Local Face ID) */}
+          {isPrivacyLocked ? (
+            <View style={{ paddingHorizontal: 24, paddingVertical: 44, alignItems: 'center', gap: 12 }}>
+              <View
+                style={{
+                  width: 44,
+                  height: 44,
+                  borderRadius: 999,
+                  backgroundColor: subBg,
+                  borderWidth: 1,
+                  borderColor,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Lock size={20} color={textPrimary} />
+              </View>
+              <Text style={{ fontSize: 15.5, fontWeight: '700', color: textPrimary, textAlign: 'center' }}>
+                {lockReasonTitle || 'Hồ sơ Ký ức đang được bảo vệ'}
+              </Text>
+              <Text style={{ fontSize: 13, color: textSecondary, textAlign: 'center', lineHeight: 19, maxWidth: 380 }}>
+                Nội dung danh sách ký ức đã tạm khóa bởi Local Face ID / Màn che Riêng tư. Xác thực lại Chủ nhân hoặc gỡ che thủ công để xem.
+              </Text>
+              {onManualUnlock && (
+                <Pressable
+                  onPress={onManualUnlock}
+                  style={{
+                    marginTop: 6,
+                    paddingHorizontal: 16,
+                    paddingVertical: 9,
+                    borderRadius: 9,
+                    backgroundColor: isDark ? '#F4F4F5' : '#111113',
+                  }}
+                >
+                  <Text style={{ fontSize: 13, fontWeight: '700', color: isDark ? '#111113' : '#FFFFFF' }}>
+                    Gỡ che thủ công
+                  </Text>
+                </Pressable>
+              )}
+            </View>
+          ) : (
+            <>
           <View style={[styles.tabsRow, { borderBottomColor: borderColor }]}>
             <Pressable
               style={[
@@ -860,6 +908,8 @@ export const MemoryVaultModal: React.FC<MemoryVaultModalProps> = ({
               </View>
             )}
           </ScrollView>
+            </>
+          )}
         </Pressable>
       </Pressable>
     </Modal>

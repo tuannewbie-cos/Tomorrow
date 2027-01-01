@@ -92,7 +92,12 @@ export type CameraAuditEvent =
   | 'FPS_UPDATED'
   | 'CLOUD_UPLOAD_BLOCKED'
   | 'PERMISSION_DENIED'
-  | 'SILENT_START_BLOCKED';
+  | 'SILENT_START_BLOCKED'
+  | 'FACE_ID_ENROLLED'
+  | 'FACE_ID_VERIFIED'
+  | 'FACE_ID_SHIELD_TRIGGERED'
+  | 'FACE_ID_MANUAL_OVERRIDE'
+  | 'FACE_ID_WIPED';
 
 export interface CameraAuditEntry {
   id: string;
@@ -508,6 +513,8 @@ const BLOCKED_BIOMETRIC_KEYS = new Set([
   'rawlandmarks',
   'facelandmarks',
   'invariantanchors',
+  'localfaceidprofile',
+  'facedescriptor',
 ]);
 
 function isLandmarkPointLike(item: unknown): boolean {
@@ -1051,6 +1058,19 @@ export class CameraSandboxController {
       'CLOUD_UPLOAD_BLOCKED',
       `Chặn tải khung hình/media thô lên mây: ${summary || 'raw_media'}`
     );
+    this.emitTelemetry();
+  }
+
+  public recordFaceIdAuditEvent(
+    event:
+      | 'FACE_ID_ENROLLED'
+      | 'FACE_ID_VERIFIED'
+      | 'FACE_ID_SHIELD_TRIGGERED'
+      | 'FACE_ID_MANUAL_OVERRIDE'
+      | 'FACE_ID_WIPED',
+    detail: string
+  ): void {
+    this.appendAudit(event, detail);
     this.emitTelemetry();
   }
 

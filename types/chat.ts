@@ -27,6 +27,7 @@ import type { LabNotebookCompactMeta } from '../services/labNotebookRouter';
 import type { VisionOcrMessageMeta } from '../services/visionOcrRouter';
 import type { VisionInspectorMessageMeta } from '../services/visionInspectorService';
 import type { ScreenCopilotCompactMeta } from '../services/screenCopilotRouter';
+import type { LocalFaceIdProfile } from '../services/localFaceIdService';
 
 export interface EmotionData {
   emoji: string;
@@ -158,6 +159,7 @@ export interface StructuredMemoryVault {
   knowledgeGraph?: KnowledgeGraphState; // Ngày 27: Đồ thị Tri thức cá nhân cục bộ (lưu trong USER_MEMORY_PROFILE_V1)
   privacySettings?: PiiPrivacySettings; // Ngày 29: Cấu hình ẩn danh PII cục bộ (lưu trong USER_MEMORY_PROFILE_V1)
   labFormulaVault?: LabFormulaVaultState; // Ngày 44: Sổ tay công thức STEM & tiến độ SM-2 (0-token, tách biệt khỏi prompt memory)
+  localFaceIdProfile?: LocalFaceIdProfile | null; // Ngày 51: Mẫu vector hình học 24D cục bộ (<=1400B, 0 ảnh, 0 bơm AI prompt, loại khỏi Backup mặc định)
   updatedAt: number;
 }
 
@@ -175,6 +177,7 @@ export interface UserMemoryVault {
   knowledgeGraph?: KnowledgeGraphState;
   privacySettings?: PiiPrivacySettings;
   labFormulaVault?: LabFormulaVaultState;
+  localFaceIdProfile?: LocalFaceIdProfile | null;
   updatedAt?: number;
 }
 
@@ -199,6 +202,7 @@ export interface UserMemoryProfile {
   knowledgeGraph?: KnowledgeGraphState;
   privacySettings?: PiiPrivacySettings;
   labFormulaVault?: LabFormulaVaultState;
+  localFaceIdProfile?: LocalFaceIdProfile | null;
 }
 
 export interface ChatSession {

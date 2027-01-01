@@ -130,6 +130,7 @@ export interface FaceMeshTelemetry {
 
 export interface FaceMeshRawDetection {
   landmarks: FaceLandmark3D[];
+  faceCount?: number;
   blendshapes?: FaceBlendshapeScore[];
   transformationMatrix4x4?: Float32Array | number[];
   inferenceMs?: number;
@@ -484,7 +485,8 @@ export function analyzeFaceMeshFrame(
   landmarks: readonly FaceLandmark3D[] | null | undefined,
   blendshapes?: readonly FaceBlendshapeScore[] | null,
   matrix4x4?: Float32Array | number[] | null,
-  timestampMs: number = Date.now()
+  timestampMs: number = Date.now(),
+  detectedFaceCount?: number
 ): FaceMeshRamSnapshot {
   if (!landmarks || landmarks.length === 0) {
     return {
@@ -560,9 +562,14 @@ export function analyzeFaceMeshFrame(
     .sort((a, b) => b.score - a.score)
     .slice(0, 5);
 
+  const resolvedFaceCount =
+    typeof detectedFaceCount === 'number' && Number.isFinite(detectedFaceCount) && detectedFaceCount >= 1
+      ? Math.round(detectedFaceCount)
+      : 1;
+
   const summary: FaceGeometrySummary = {
     faceDetected: true,
-    faceCount: 1,
+    faceCount: resolvedFaceCount,
     landmarkCount: copiedLandmarks.length,
     boundingBoxNorm: {
       x: roundTo(minX, 4),
@@ -641,7 +648,7 @@ export function createBrowserMediaPipeFaceMeshAdapter(): FaceMeshRuntimeAdapter 
           delegate,
         },
         runningMode: 'VIDEO' as const,
-        numFaces: FACE_MESH_POLICY.maxFaces,
+        numFaces: Math.max(2, FACE_MESH_POLICY.maxFaces),
         minFaceDetectionConfidence: FACE_MESH_POLICY.minFaceDetectionConfidence,
         minFacePresenceConfidence: FACE_MESH_POLICY.minFacePresenceConfidence,
         minTrackingConfidence: FACE_MESH_POLICY.minTrackingConfidence,
@@ -688,6 +695,7 @@ export function createBrowserMediaPipeFaceMeshAdapter(): FaceMeshRuntimeAdapter 
       const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
 
       const firstFace = raw.faceLandmarks?.[0] || [];
+      const detectedFaceCount = raw.faceLandmarks?.length || 0;
       const rawCategories = raw.faceBlendshapes?.[0]?.categories || [];
       const blendshapes: FaceBlendshapeScore[] = rawCategories.map((c) => ({
         name: c.categoryName,
@@ -697,6 +705,7 @@ export function createBrowserMediaPipeFaceMeshAdapter(): FaceMeshRuntimeAdapter 
 
       return {
         landmarks: firstFace.map((pt) => ({ x: pt.x, y: pt.y, z: pt.z })),
+        faceCount: detectedFaceCount,
         blendshapes,
         transformationMatrix4x4: matrixData,
         inferenceMs: Math.max(0, t1 - t0),
@@ -1122,7 +1131,8 @@ export class FaceMeshController {
       detection.landmarks,
       detection.blendshapes,
       detection.transformationMatrix4x4,
-      nowMs
+      nowMs,
+      detection.faceCount
     );
 
     if (!snapshot.summary.faceDetected) {

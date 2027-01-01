@@ -41,6 +41,11 @@ import {
   normalizeLabFormulaVault,
   type LabFormulaVaultState,
 } from './labFormulaNotebookService';
+import {
+  sanitizeLocalFaceIdProfile,
+  serializeProfileForVault,
+  type LocalFaceIdProfile,
+} from './localFaceIdService';
 
 export const VAULT_STORAGE_KEY = 'USER_MEMORY_PROFILE_V1';
 
@@ -145,6 +150,7 @@ export function migrateAndNormalizeVault(raw: any, chrono?: any): StructuredMemo
       knowledgeGraph: v.knowledgeGraph ?? src.knowledgeGraph,
       privacySettings: v.privacySettings ?? src.privacySettings,
       labFormulaVault: v.labFormulaVault ?? src.labFormulaVault,
+      localFaceIdProfile: v.localFaceIdProfile ?? src.localFaceIdProfile,
     };
   }
 
@@ -295,6 +301,11 @@ export function migrateAndNormalizeVault(raw: any, chrono?: any): StructuredMemo
   const labFormulaVault = src.labFormulaVault
     ? normalizeLabFormulaVault(src.labFormulaVault)
     : undefined;
+  const rawFaceProfile = sanitizeLocalFaceIdProfile(src.localFaceIdProfile);
+  const localFaceIdProfile =
+    rawFaceProfile && rawFaceProfile.persistenceMode === 'DEVICE_VAULT'
+      ? rawFaceProfile
+      : undefined;
 
   return {
     schemaVersion: 2,
@@ -310,6 +321,7 @@ export function migrateAndNormalizeVault(raw: any, chrono?: any): StructuredMemo
     knowledgeGraph,
     privacySettings,
     ...(labFormulaVault ? { labFormulaVault } : {}),
+    ...(localFaceIdProfile ? { localFaceIdProfile } : {}),
     updatedAt: typeof src.updatedAt === 'number' ? src.updatedAt : Date.now(),
   };
 }
@@ -364,6 +376,7 @@ export function mergeMemoryIntoVault(
     ...(current.budgetTracker ? { budgetTracker: current.budgetTracker } : {}),
     ...(current.knowledgeGraph ? { knowledgeGraph: current.knowledgeGraph } : {}),
     ...(current.labFormulaVault ? { labFormulaVault: current.labFormulaVault } : {}),
+    ...(current.localFaceIdProfile ? { localFaceIdProfile: current.localFaceIdProfile } : {}),
     privacySettings: normalizePrivacySettings(current.privacySettings),
     updatedAt: Date.now(),
   };
@@ -822,6 +835,16 @@ export async function saveStructuredVault(vault: StructuredMemoryVault): Promise
       : existingProfile?.labFormulaVault
       ? normalizeLabFormulaVault(existingProfile.labFormulaVault)
       : undefined;
+    const candidateFaceProfile =
+      vault.localFaceIdProfile === null
+        ? null
+        : vault.localFaceIdProfile !== undefined
+        ? sanitizeLocalFaceIdProfile(vault.localFaceIdProfile)
+        : sanitizeLocalFaceIdProfile(existingProfile?.localFaceIdProfile ?? existingProfile?.vault?.localFaceIdProfile);
+    const persistedFaceProfile =
+      candidateFaceProfile && candidateFaceProfile.persistenceMode === 'DEVICE_VAULT'
+        ? candidateFaceProfile
+        : undefined;
     const normalizedVaultToSave: StructuredMemoryVault = {
       ...vault,
       favorites: (vault.favorites || []).map((f) => sanitizeForMemoryStorage(f)),
@@ -843,7 +866,11 @@ export async function saveStructuredVault(vault: StructuredMemoryVault): Promise
       knowledgeGraph: prunedGraph,
       privacySettings: normalizePrivacySettings(vault.privacySettings),
       ...(normalizedLabFormulaVault ? { labFormulaVault: normalizedLabFormulaVault } : {}),
+      ...(persistedFaceProfile ? { localFaceIdProfile: persistedFaceProfile } : {}),
     };
+    if (!persistedFaceProfile) {
+      delete normalizedVaultToSave.localFaceIdProfile;
+    }
 
     const updatedProfile: UserMemoryProfile = {
       ...existingProfile,
@@ -865,7 +892,11 @@ export async function saveStructuredVault(vault: StructuredMemoryVault): Promise
       knowledgeGraph: prunedGraph,
       privacySettings: normalizedVaultToSave.privacySettings,
       ...(normalizedLabFormulaVault ? { labFormulaVault: normalizedLabFormulaVault } : {}),
+      ...(persistedFaceProfile ? { localFaceIdProfile: persistedFaceProfile } : {}),
     };
+    if (!persistedFaceProfile) {
+      delete updatedProfile.localFaceIdProfile;
+    }
 
     await AsyncStorage.setItem(VAULT_STORAGE_KEY, JSON.stringify(updatedProfile));
   } catch (err) {
@@ -992,4 +1023,58 @@ export async function saveLabFormulaVault(
     console.warn('[MemoryVaultService] Lỗi lưu Lab Formula Vault:', err);
   }
   return normalized;
+}
+
+/**
+ * 8. HỒ SƠ LOCAL FACE ID 24D (NGÀY 51) — LƯU TÁCH BIỆT TRONG USER_MEMORY_PROFILE_V1 (<= 1400B, 0 ẢNH, 0 BƠM PROMPT)
+ * - Chế độ RAM_ONLY: tuyệt đối KHÔNG ghi xuống AsyncStorage (dọn sạch bản cũ nếu có).
+ * - Chế độ DEVICE_VAULT: kiểm định kích thước <= 1400B qua serializeProfileForVault rồi ghi vào USER_MEMORY_PROFILE_V1.
+ */
+export async function loadLocalFaceIdProfileFromVault(): Promise<LocalFaceIdProfile | null> {
+  try {
+    const vault = await loadStructuredVault();
+    const profile = sanitizeLocalFaceIdProfile(vault.localFaceIdProfile);
+    if (profile && profile.persistenceMode === 'DEVICE_VAULT') {
+      return profile;
+    }
+    return null;
+  } catch (err) {
+    console.warn('[MemoryVaultService] Lỗi tải Local Face ID profile:', err);
+    return null;
+  }
+}
+
+export async function saveLocalFaceIdProfileToVault(
+  profile: LocalFaceIdProfile
+): Promise<{ savedToDisk: boolean; byteLength: number }> {
+  if (profile.persistenceMode === 'RAM_ONLY') {
+    await clearLocalFaceIdProfileFromVault();
+    return { savedToDisk: false, byteLength: 0 };
+  }
+
+  const serialized = serializeProfileForVault(profile);
+  const vault = await loadStructuredVault();
+  const updatedVault: StructuredMemoryVault = {
+    ...vault,
+    localFaceIdProfile: serialized.profile,
+    updatedAt: Date.now(),
+  };
+  await saveStructuredVault(updatedVault);
+  return { savedToDisk: true, byteLength: serialized.byteLength };
+}
+
+export async function clearLocalFaceIdProfileFromVault(): Promise<void> {
+  try {
+    const raw = await AsyncStorage.getItem(VAULT_STORAGE_KEY);
+    if (!raw) return;
+    const vault = await loadStructuredVault();
+    const updatedVault: StructuredMemoryVault = {
+      ...vault,
+      localFaceIdProfile: null,
+      updatedAt: Date.now(),
+    };
+    await saveStructuredVault(updatedVault);
+  } catch (err) {
+    console.warn('[MemoryVaultService] Lỗi xóa Local Face ID profile khỏi Vault:', err);
+  }
 }

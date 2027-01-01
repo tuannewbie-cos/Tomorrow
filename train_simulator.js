@@ -18528,8 +18528,695 @@ async function runAllTests() {
     });
   }
 
+  // ==================== BỘ KIỂM THỬ NGÀY 51: LOCAL FACE ID & AUTO PRIVACY SHIELD (V4.47) ====================
+  const localFaceIdSvc = loadTsModule(path.resolve(__dirname, 'services/localFaceIdService.ts'));
+  const privacyShieldSvc = loadTsModule(path.resolve(__dirname, 'services/privacyShieldPolicyService.ts'));
+
+  // Helper: dựng bộ 16 Invariant Anchors mẫu cho Owner hoặc Stranger kèm biến thể scale/shift/roll/noise
+  const buildSynthetic16Anchors = (opts = {}) => {
+    const scale = opts.scale ?? 1.0;
+    const dx = opts.dx ?? 0;
+    const dy = opts.dy ?? 0;
+    const rollDeg = opts.rollDeg ?? 0;
+    const noiseAmp = opts.noiseAmp ?? 0;
+    const persona = opts.persona || 'OWNER';
+
+    // Canonical 16 anchors centered at (0.5, 0.5) before transform
+    const baseOwner = [
+      { x: -0.11, y: -0.04, z: -0.01 }, // 0: leftEyeOuter
+      { x: -0.042, y: -0.038, z: -0.015 }, // 1: leftEyeInner
+      { x: 0.042, y: -0.038, z: -0.015 }, // 2: rightEyeInner
+      { x: 0.11, y: -0.04, z: -0.01 }, // 3: rightEyeOuter
+      { x: 0.0, y: -0.18, z: 0.01 }, // 4: forehead
+      { x: 0.0, y: 0.235, z: 0.012 }, // 5: chin
+      { x: 0.0, y: -0.032, z: -0.025 }, // 6: noseBridge
+      { x: 0.0, y: 0.062, z: -0.085 }, // 7: noseTip
+      { x: -0.037, y: 0.066, z: -0.035 }, // 8: noseLeft
+      { x: 0.037, y: 0.066, z: -0.035 }, // 9: noseRight
+      { x: -0.058, y: 0.132, z: -0.02 }, // 10: mouthLeft
+      { x: 0.058, y: 0.132, z: -0.02 }, // 11: mouthRight
+      { x: -0.145, y: 0.03, z: 0.02 }, // 12: cheekLeft
+      { x: 0.145, y: 0.03, z: 0.02 }, // 13: cheekRight
+      { x: -0.116, y: 0.155, z: 0.025 }, // 14: jawLeft
+      { x: 0.116, y: 0.155, z: 0.025 }, // 15: jawRight
+    ];
+
+    // Stranger with distinctly different bone structure (wider jaw/nose, narrower cheeks, shorter chin, taller forehead)
+    const baseStranger = [
+      { x: -0.11, y: -0.04, z: -0.01 }, // 0: leftEyeOuter
+      { x: -0.032, y: -0.038, z: -0.015 }, // 1: leftEyeInner
+      { x: 0.032, y: -0.038, z: -0.015 }, // 2: rightEyeInner
+      { x: 0.11, y: -0.04, z: -0.01 }, // 3: rightEyeOuter
+      { x: 0.0, y: -0.225, z: 0.015 }, // 4: forehead (taller)
+      { x: 0.0, y: 0.19, z: 0.02 }, // 5: chin (shorter)
+      { x: 0.0, y: -0.025, z: -0.015 }, // 6: noseBridge
+      { x: 0.008, y: 0.09, z: -0.045 }, // 7: noseTip (longer, flatter)
+      { x: -0.052, y: 0.092, z: -0.025 }, // 8: noseLeft (wider nose)
+      { x: 0.052, y: 0.092, z: -0.025 }, // 9: noseRight
+      { x: -0.072, y: 0.135, z: -0.015 }, // 10: mouthLeft (wider)
+      { x: 0.072, y: 0.135, z: -0.015 }, // 11: mouthRight
+      { x: -0.125, y: 0.025, z: 0.025 }, // 12: cheekLeft (narrower)
+      { x: 0.125, y: 0.025, z: 0.025 }, // 13: cheekRight
+      { x: -0.142, y: 0.13, z: 0.03 }, // 14: jawLeft (much wider square jaw)
+      { x: 0.142, y: 0.13, z: 0.03 }, // 15: jawRight
+    ];
+
+    const src = persona === 'STRANGER' ? baseStranger : baseOwner;
+    const rad = (rollDeg * Math.PI) / 180;
+    const c = Math.cos(rad);
+    const s = Math.sin(rad);
+
+    return src.map((pt, idx) => {
+      const nX = noiseAmp ? Math.sin(idx * 3.7 + (opts.seed || 1)) * noiseAmp : 0;
+      const nY = noiseAmp ? Math.cos(idx * 2.3 + (opts.seed || 1)) * noiseAmp : 0;
+      const sx = (pt.x + nX) * scale;
+      const sy = (pt.y + nY) * scale;
+      const rx = sx * c - sy * s;
+      const ry = sx * s + sy * c;
+      return {
+        x: 0.5 + rx + dx,
+        y: 0.5 + ry + dy,
+        z: pt.z * scale,
+      };
+    });
+  };
+
+  // TEST 269: Test_Day51_Geometric_Descriptor_Scale_And_Roll_Invariance
+  {
+    const baseAnchors = buildSynthetic16Anchors({ persona: 'OWNER', scale: 1.0, dx: 0, dy: 0, rollDeg: 0 });
+    const smallShifted = buildSynthetic16Anchors({ persona: 'OWNER', scale: 0.6, dx: -0.09, dy: 0.07, rollDeg: 0 });
+    const largeShifted = buildSynthetic16Anchors({ persona: 'OWNER', scale: 1.7, dx: 0.05, dy: -0.06, rollDeg: 0 });
+    const rollPos12 = buildSynthetic16Anchors({ persona: 'OWNER', scale: 0.9, dx: 0.04, dy: 0.03, rollDeg: 12 });
+    const rollNeg12 = buildSynthetic16Anchors({ persona: 'OWNER', scale: 1.25, dx: -0.04, dy: -0.03, rollDeg: -12 });
+
+    const extBase = localFaceIdSvc.extractGeometricFaceDescriptor(baseAnchors, { headPose: { yawDeg: 0, pitchDeg: 0, rollDeg: 0 } });
+    const extSmall = localFaceIdSvc.extractGeometricFaceDescriptor(smallShifted, { headPose: { yawDeg: 0, pitchDeg: 0, rollDeg: 0 } });
+    const extLarge = localFaceIdSvc.extractGeometricFaceDescriptor(largeShifted, { headPose: { yawDeg: 0, pitchDeg: 0, rollDeg: 0 } });
+    const extRollPos = localFaceIdSvc.extractGeometricFaceDescriptor(rollPos12, { headPose: { yawDeg: 0, pitchDeg: 0, rollDeg: 12 } });
+    const extRollNeg = localFaceIdSvc.extractGeometricFaceDescriptor(rollNeg12, { headPose: { yawDeg: 0, pitchDeg: 0, rollDeg: -12 } });
+    const extExtremeReject = localFaceIdSvc.extractGeometricFaceDescriptor(baseAnchors, {
+      headPose: { yawDeg: 42, pitchDeg: 0, rollDeg: 0 },
+      forEnrollment: true,
+    });
+
+    const normBase = extBase.descriptor
+      ? Math.sqrt(extBase.descriptor.reduce((acc, v) => acc + v * v, 0))
+      : 0;
+    const simSmall = localFaceIdSvc.compareFaceDescriptors(extBase.descriptor, extSmall.descriptor);
+    const simLarge = localFaceIdSvc.compareFaceDescriptors(extBase.descriptor, extLarge.descriptor);
+    const simRollPos = localFaceIdSvc.compareFaceDescriptors(extBase.descriptor, extRollPos.descriptor);
+    const simRollNeg = localFaceIdSvc.compareFaceDescriptors(extBase.descriptor, extRollNeg.descriptor);
+
+    const passed =
+      extBase.valid === true &&
+      Array.isArray(extBase.descriptor) &&
+      extBase.descriptor.length === 24 &&
+      Math.abs(normBase - 1) < 1e-3 &&
+      simSmall >= 0.98 &&
+      simLarge >= 0.98 &&
+      simRollPos >= 0.98 &&
+      simRollNeg >= 0.98 &&
+      extExtremeReject.valid === false &&
+      extExtremeReject.rejectReason === 'EXTREME_HEAD_POSE';
+
+    results.push({
+      name: 'Test_Day51_Geometric_Descriptor_Scale_And_Roll_Invariance',
+      input: '16 Invariant Anchors -> 24D L2-normalized descriptor across scale(0.6x, 1.7x), shift(dx,dy), roll(±12°) + reject yaw=42°',
+      mode: 'DAY51_GEOMETRIC_24D_INVARIANCE',
+      output: [
+        `dim=${extBase.descriptor ? extBase.descriptor.length : 0}`,
+        `norm=${normBase.toFixed(4)}`,
+        `sim0.6x=${simSmall}`,
+        `sim1.7x=${simLarge}`,
+        `sim+12°=${simRollPos}`,
+        `sim-12°=${simRollNeg}`,
+        `rejectYaw42=${extExtremeReject.rejectReason}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Vector 24D chuẩn hóa L2 (||v||=${normBase.toFixed(4)}) bất biến hoàn hảo qua thu phóng 0.6x/1.7x, dịch chuyển & xoay ±12° (sim>=${Math.min(simSmall, simLarge, simRollPos, simRollNeg)}), từ chối góc quay 42° khi đăng ký`
+        : `Thất bại: valid=${extBase.valid}, norm=${normBase}, sims=${simSmall}/${simLarge}/${simRollPos}/${simRollNeg}, reject=${extExtremeReject.rejectReason}`,
+    });
+  }
+
+  // TEST 270: Test_Day51_Owner_Enrollment_And_Stranger_Hysteresis
+  {
+    let fakeNow = 100_000;
+    const mockSandbox = new cameraSandboxSvc.CameraSandboxController({ enableAutoFrameLoop: false });
+    const engine = new localFaceIdSvc.LocalFaceIdEngine({
+      sandboxController: mockSandbox,
+      now: () => fakeNow,
+    });
+
+    const collector = new localFaceIdSvc.EnrollmentCollector(3);
+    const frontExt = localFaceIdSvc.extractGeometricFaceDescriptor(
+      buildSynthetic16Anchors({ persona: 'OWNER', noiseAmp: 0.0005, seed: 1 }),
+      { headPose: { yawDeg: 0, pitchDeg: 0, rollDeg: 0 }, forEnrollment: true }
+    );
+    const leftExt = localFaceIdSvc.extractGeometricFaceDescriptor(
+      buildSynthetic16Anchors({ persona: 'OWNER', noiseAmp: 0.0008, seed: 2 }),
+      { headPose: { yawDeg: -14, pitchDeg: 1, rollDeg: 0 }, forEnrollment: true }
+    );
+    const rightExt = localFaceIdSvc.extractGeometricFaceDescriptor(
+      buildSynthetic16Anchors({ persona: 'OWNER', noiseAmp: 0.0008, seed: 3 }),
+      { headPose: { yawDeg: 14, pitchDeg: -1, rollDeg: 0 }, forEnrollment: true }
+    );
+
+    collector.addSample(frontExt);
+    collector.addSample(leftExt);
+    collector.addSample(rightExt);
+    const ownerProfile = collector.buildProfile({
+      ownerLabel: 'Chủ nhân',
+      persistenceMode: 'DEVICE_VAULT',
+    });
+
+    engine.loadProfile(ownerProfile, { emitEnrolledAudit: true });
+    engine.handleCameraLifecycleEvent('CAMERA_LIVE');
+
+    // 3 owner frames (slight noise) -> OWNER_VERIFIED with matchScore >= 0.88
+    let snapOwner = null;
+    for (let i = 0; i < 3; i++) {
+      fakeNow += 100;
+      snapOwner = engine.evaluateFrame({
+        faceCount: 1,
+        anchors: buildSynthetic16Anchors({ persona: 'OWNER', noiseAmp: 0.0012, seed: 10 + i }),
+        headPose: { yawDeg: i - 1, pitchDeg: 0, rollDeg: 0 },
+        ear: 0.28 + i * 0.01,
+        timestampMs: fakeNow,
+      });
+    }
+    const ownerVerifiedOk =
+      snapOwner.status === 'OWNER_VERIFIED' &&
+      snapOwner.matchScore >= 0.88 &&
+      snapOwner.shieldActive === false;
+
+    // 1 single noisy stranger frame -> MUST NOT flip to STRANGER_DETECTED yet (Hysteresis)
+    fakeNow += 100;
+    const snapOneStranger = engine.evaluateFrame({
+      faceCount: 1,
+      anchors: buildSynthetic16Anchors({ persona: 'STRANGER', seed: 20 }),
+      headPose: { yawDeg: 2, pitchDeg: 0, rollDeg: 0 },
+      ear: 0.27,
+      timestampMs: fakeNow,
+    });
+    const hysteresisHeldOk =
+      snapOneStranger.status === 'OWNER_VERIFIED' &&
+      snapOneStranger.shieldActive === false &&
+      snapOneStranger.consecutiveStrangerFrames === 1;
+
+    // 2 more consecutive stranger frames (total 3) -> STRANGER_DETECTED + shieldActive === true
+    let snapStranger = snapOneStranger;
+    for (let i = 0; i < 2; i++) {
+      fakeNow += 100;
+      snapStranger = engine.evaluateFrame({
+        faceCount: 1,
+        anchors: buildSynthetic16Anchors({ persona: 'STRANGER', seed: 21 + i }),
+        headPose: { yawDeg: 3 - i, pitchDeg: 1, rollDeg: 0 },
+        ear: 0.26,
+        timestampMs: fakeNow,
+      });
+    }
+    const strangerConfirmedOk =
+      snapStranger.status === 'STRANGER_DETECTED' &&
+      snapStranger.shieldActive === true &&
+      snapStranger.shieldReason === 'STRANGER_DETECTED';
+
+    // 3 consecutive owner frames -> auto-restore OWNER_VERIFIED & shieldActive === false
+    let snapRestored = snapStranger;
+    for (let i = 0; i < 3; i++) {
+      fakeNow += 100;
+      snapRestored = engine.evaluateFrame({
+        faceCount: 1,
+        anchors: buildSynthetic16Anchors({ persona: 'OWNER', noiseAmp: 0.001, seed: 30 + i }),
+        headPose: { yawDeg: 0, pitchDeg: 0, rollDeg: 0 },
+        ear: 0.29 + i * 0.005,
+        timestampMs: fakeNow,
+      });
+    }
+    const ownerRestoredOk =
+      snapRestored.status === 'OWNER_VERIFIED' &&
+      snapRestored.shieldActive === false;
+
+    const passed = ownerVerifiedOk && hysteresisHeldOk && strangerConfirmedOk && ownerRestoredOk;
+
+    results.push({
+      name: 'Test_Day51_Owner_Enrollment_And_Stranger_Hysteresis',
+      input: '3-pose enrollment -> owner verify (>=0.88) -> 1 stranger frame (no flicker) -> 3 stranger frames (shield ON) -> 3 owner frames (auto restore)',
+      mode: 'DAY51_ENROLLMENT_HYSTERESIS',
+      output: [
+        `ownerScore=${snapOwner.matchScore}`,
+        `after1Stranger=${snapOneStranger.status}(shield=${snapOneStranger.shieldActive})`,
+        `after3Stranger=${snapStranger.status}(shield=${snapStranger.shieldActive})`,
+        `restored=${snapRestored.status}(shield=${snapRestored.shieldActive})`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Đăng ký 3 góc & Hysteresis hoàn hảo: chủ nhân match=${snapOwner.matchScore} (>=0.88), 1 khung nhiễu lạ không gây nhấp nháy, 3 khung lạ liên tiếp khóa STRANGER_DETECTED (shield=true), 3 khung chủ nhân tự khôi phục OWNER_VERIFIED`
+        : `Thất bại: owner=${ownerVerifiedOk}(score=${snapOwner.matchScore}), hyst=${hysteresisHeldOk}, stranger=${strangerConfirmedOk}, restore=${ownerRestoredOk}`,
+    });
+  }
+
+  // TEST 271: Test_Day51_ShoulderSurfing_AwayLock_And_StaticLiveness
+  {
+    let fakeNow = 200_000;
+    const engine = new localFaceIdSvc.LocalFaceIdEngine({
+      sandboxController: null,
+      now: () => fakeNow,
+    });
+
+    const ownerExt = localFaceIdSvc.extractGeometricFaceDescriptor(
+      buildSynthetic16Anchors({ persona: 'OWNER' }),
+      { headPose: { yawDeg: 0, pitchDeg: 0, rollDeg: 0 }, forEnrollment: true }
+    );
+    const profile = localFaceIdSvc.createOwnerFaceIdProfile({
+      samplesByPose: {
+        FRONT: [ownerExt.descriptor],
+        SLIGHT_LEFT: [ownerExt.descriptor],
+        SLIGHT_RIGHT: [ownerExt.descriptor],
+      },
+      shieldConfig: { awayTimeoutSec: 12 },
+    });
+    engine.loadProfile(profile);
+    engine.handleCameraLifecycleEvent('CAMERA_LIVE');
+
+    // First verify owner (3 frames)
+    for (let i = 0; i < 3; i++) {
+      fakeNow += 100;
+      engine.evaluateFrame({
+        faceCount: 1,
+        descriptor: ownerExt.descriptor,
+        headPose: { yawDeg: i * 0.5, pitchDeg: 0, rollDeg: 0 },
+        ear: 0.28 + i * 0.01,
+        iod: 0.22,
+        timestampMs: fakeNow,
+      });
+    }
+
+    // 1. Shoulder-Surfing: faceCount === 2 for 2 consecutive frames -> SHOULDER_SURFING + shieldActive === true
+    fakeNow += 100;
+    engine.evaluateFrame({
+      faceCount: 2,
+      descriptor: ownerExt.descriptor,
+      headPose: { yawDeg: 0, pitchDeg: 0, rollDeg: 0 },
+      ear: 0.28,
+      iod: 0.22,
+      timestampMs: fakeNow,
+    });
+    fakeNow += 100;
+    const snapSurf = engine.evaluateFrame({
+      faceCount: 2,
+      descriptor: ownerExt.descriptor,
+      headPose: { yawDeg: 0, pitchDeg: 0, rollDeg: 0 },
+      ear: 0.28,
+      iod: 0.22,
+      timestampMs: fakeNow,
+    });
+    const shoulderOk =
+      snapSurf.status === 'SHOULDER_SURFING' &&
+      snapSurf.shieldActive === true &&
+      snapSurf.shieldReason === 'SHOULDER_SURFING';
+
+    // Restore owner (3 frames) before away test
+    for (let i = 0; i < 3; i++) {
+      fakeNow += 100;
+      engine.evaluateFrame({
+        faceCount: 1,
+        descriptor: ownerExt.descriptor,
+        headPose: { yawDeg: i * 0.4, pitchDeg: 0.2, rollDeg: 0 },
+        ear: 0.29 + i * 0.01,
+        iod: 0.22,
+        timestampMs: fakeNow,
+      });
+    }
+
+    // 2. Owner Away > awayTimeoutSec (12s) -> OWNER_AWAY + shieldActive === true
+    fakeNow += 100;
+    engine.evaluateFrame({ faceCount: 0, timestampMs: fakeNow });
+    fakeNow += 13_000;
+    const snapAway = engine.evaluateFrame({ faceCount: 0, timestampMs: fakeNow });
+    const awayOk =
+      snapAway.status === 'OWNER_AWAY' &&
+      snapAway.shieldActive === true &&
+      snapAway.shieldReason === 'OWNER_AWAY';
+
+    // 3. Static Liveness: 25 completely frozen frames (variance === 0) -> STATIC_FRAME_SUSPECTED
+    let snapStatic = null;
+    for (let i = 0; i < 25; i++) {
+      fakeNow += 80;
+      snapStatic = engine.evaluateFrame({
+        faceCount: 1,
+        descriptor: ownerExt.descriptor,
+        headPose: { yawDeg: 1.5, pitchDeg: -0.5, rollDeg: 0 },
+        ear: 0.28,
+        iod: 0.22,
+        timestampMs: fakeNow,
+      });
+    }
+    const staticLivenessOk = snapStatic.livenessFlag === 'STATIC_FRAME_SUSPECTED';
+
+    const passed = shoulderOk && awayOk && staticLivenessOk;
+
+    results.push({
+      name: 'Test_Day51_ShoulderSurfing_AwayLock_And_StaticLiveness',
+      input: 'faceCount=2 x2 frames -> SHOULDER_SURFING; faceCount=0 >12s -> OWNER_AWAY; 25 frozen frames -> STATIC_FRAME_SUSPECTED',
+      mode: 'DAY51_SHOULDER_AWAY_LIVENESS',
+      output: [
+        `shoulder=${snapSurf.status}(shield=${snapSurf.shieldActive})`,
+        `away=${snapAway.status}(shield=${snapAway.shieldActive})`,
+        `liveness=${snapStatic.livenessFlag}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Bảo vệ đa tầng chính xác: 2 người liên tiếp 2 khung kích SHOULDER_SURFING, vắng mặt >12s kích OWNER_AWAY, 25 khung đóng băng (variance=0) bắt được STATIC_FRAME_SUSPECTED'
+        : `Thất bại: shoulder=${shoulderOk}, away=${awayOk}, liveness=${staticLivenessOk}(${snapStatic.livenessFlag})`,
+    });
+  }
+
+  // TEST 272: Test_Day51_PrivacyShield_Classifier_Shutter_And_KillSwitchHold
+  {
+    const cBudget = privacyShieldSvc.classifySensitiveMessage({
+      text: 'Hạn mức ngân sách tháng này còn bao nhiêu, lương vừa về 12tr',
+      hasBudgetReceipt: true,
+    });
+    const cStockPii = privacyShieldSvc.classifySensitiveMessage({
+      text: 'Chuyển khoản STK 19036543210012 Techcombank để mua cổ phiếu VCB',
+    });
+    const cPrivateMood = privacyShieldSvc.classifySensitiveMessage({
+      text: 'Tâm sự riêng chút, dạo này áp lực quá muốn khóc',
+      isPrivateCompanionMood: true,
+    });
+    const cStemPure = privacyShieldSvc.classifySensitiveMessage({
+      text: 'tính điện trở hạn dòng LED 5V',
+      domain: 'STEM_ELECTRONICS',
+    });
+
+    const classifierOk =
+      cBudget.isSensitive === true &&
+      cStockPii.isSensitive === true &&
+      cPrivateMood.isSensitive === true &&
+      cStemPure.isSensitive === false;
+
+    // Shutter & Kill Switch Hold
+    let fakeNow = 300_000;
+    const engine = new localFaceIdSvc.LocalFaceIdEngine({
+      sandboxController: null,
+      now: () => fakeNow,
+    });
+    const ownerExt = localFaceIdSvc.extractGeometricFaceDescriptor(
+      buildSynthetic16Anchors({ persona: 'OWNER' }),
+      { headPose: { yawDeg: 0, pitchDeg: 0, rollDeg: 0 }, forEnrollment: true }
+    );
+    const strangerExt = localFaceIdSvc.extractGeometricFaceDescriptor(
+      buildSynthetic16Anchors({ persona: 'STRANGER' }),
+      { headPose: { yawDeg: 0, pitchDeg: 0, rollDeg: 0 }, forEnrollment: false }
+    );
+    engine.loadProfile(
+      localFaceIdSvc.createOwnerFaceIdProfile({
+        samplesByPose: {
+          FRONT: [ownerExt.descriptor],
+          SLIGHT_LEFT: [ownerExt.descriptor],
+          SLIGHT_RIGHT: [ownerExt.descriptor],
+        },
+      })
+    );
+    engine.handleCameraLifecycleEvent('CAMERA_LIVE');
+
+    // Verify owner first, then close Shutter -> PAUSED_OFF without false STRANGER_DETECTED
+    for (let i = 0; i < 3; i++) {
+      fakeNow += 100;
+      engine.evaluateFrame({ faceCount: 1, descriptor: ownerExt.descriptor, timestampMs: fakeNow });
+    }
+    const snapShutter = engine.handleCameraLifecycleEvent('PAUSED_SHUTTER');
+    const shutterSafeOk =
+      snapShutter.status === 'PAUSED_OFF' &&
+      snapShutter.shieldActive === false &&
+      snapShutter.status !== 'STRANGER_DETECTED';
+
+    // Resume camera, trigger STRANGER_DETECTED (3 frames), then trigger Kill Switch -> POST_KILL_SWITCH_HOLD (shield stays TRUE)
+    engine.handleCameraLifecycleEvent('RESUMED_SHUTTER');
+    for (let i = 0; i < 3; i++) {
+      fakeNow += 100;
+      engine.evaluateFrame({ faceCount: 1, descriptor: strangerExt.descriptor, timestampMs: fakeNow });
+    }
+    const snapKillHold = engine.handleCameraLifecycleEvent('KILL_SWITCH');
+    const killHoldOk =
+      snapKillHold.shieldActive === true &&
+      snapKillHold.shieldReason === 'POST_KILL_SWITCH_HOLD' &&
+      snapKillHold.status === 'PAUSED_OFF';
+
+    // Manual override unlocks POST_KILL_SWITCH_HOLD
+    const snapUnlocked = engine.grantOwnerManualOverride(60_000);
+    const overrideState = privacyShieldSvc.grantManualOverride(
+      privacyShieldSvc.createInitialOverrideState(fakeNow),
+      60_000,
+      fakeNow
+    );
+    const uiDirectivesAfterUnlock = privacyShieldSvc.resolveUiShieldDirectives({
+      snapshot: snapUnlocked,
+      config: engine.getShieldConfig(),
+      overrideState,
+      nowMs: fakeNow + 1000,
+    });
+    const manualUnlockOk =
+      snapUnlocked.shieldActive === false &&
+      uiDirectivesAfterUnlock.shouldBlurFullWorkspace === false &&
+      uiDirectivesAfterUnlock.shouldBlurSensitiveCards === false;
+
+    const passed = classifierOk && shutterSafeOk && killHoldOk && manualUnlockOk;
+
+    results.push({
+      name: 'Test_Day51_PrivacyShield_Classifier_Shutter_And_KillSwitchHold',
+      input: 'Classify Budget/STK/Mood vs STEM("tính điện trở hạn dòng LED 5V") + PAUSED_SHUTTER + KILL_SWITCH -> POST_KILL_SWITCH_HOLD -> grantManualOverride',
+      mode: 'DAY51_SHIELD_POLICY_SHUTTER_KILLHOLD',
+      output: [
+        `sensitive=${cBudget.isSensitive}/${cStockPii.isSensitive}/${cPrivateMood.isSensitive}`,
+        `stemSafe=${!cStemPure.isSensitive}`,
+        `shutter=${snapShutter.status}(shield=${snapShutter.shieldActive})`,
+        `killHold=${snapKillHold.shieldReason}(shield=${snapKillHold.shieldActive})`,
+        `unlocked=${manualUnlockOk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Phân loại nhạy cảm chính xác (0 bắt nhầm câu hỏi STEM thuần); đóng Shutter về PAUSED_OFF không báo giả người lạ; Kill Switch giữ màn che POST_KILL_SWITCH_HOLD tới khi chủ nhân gỡ che thủ công'
+        : `Thất bại: classifier=${classifierOk}, shutter=${shutterSafeOk}, killHold=${killHoldOk}, unlock=${manualUnlockOk}`,
+    });
+  }
+
+  // TEST 273: Test_Day51_ZeroCloud_VaultIsolation_BackupStrip_And_RamOnly
+  {
+    const ownerExt = localFaceIdSvc.extractGeometricFaceDescriptor(
+      buildSynthetic16Anchors({ persona: 'OWNER' }),
+      { headPose: { yawDeg: 0, pitchDeg: 0, rollDeg: 0 }, forEnrollment: true }
+    );
+    const deviceProfile = localFaceIdSvc.createOwnerFaceIdProfile({
+      samplesByPose: {
+        FRONT: [ownerExt.descriptor],
+        SLIGHT_LEFT: [ownerExt.descriptor],
+        SLIGHT_RIGHT: [ownerExt.descriptor],
+      },
+      ownerLabel: 'Chủ nhân',
+      persistenceMode: 'DEVICE_VAULT',
+    });
+
+    const serialized = localFaceIdSvc.serializeProfileForVault(deviceProfile);
+    const sizeAndZeroImageOk =
+      serialized.byteLength <= 1400 &&
+      !serialized.json.includes('data:image/') &&
+      !serialized.json.includes('data:video/') &&
+      serialized.profile.centroid.length === 24;
+
+    // Save to USER_MEMORY_PROFILE_V1 and verify isolation from AI prompt & semantic recall
+    const prevMemoryRaw = asyncStorageMap['USER_MEMORY_PROFILE_V1'];
+    await memoryVault.saveLocalFaceIdProfileToVault(deviceProfile);
+    const loadedVault = await memoryVault.loadStructuredVault();
+
+    const promptSlice = memoryVault.buildMemoryContextSlice(loadedVault, {
+      persona: 'COMPANION_MIRROR',
+      userText: 'nhớ hồ sơ của mình không',
+    });
+    const recallCtx = semanticRecall.buildSemanticRecallContext({
+      userText: 'hồ sơ khuôn mặt centroid profileChecksum',
+      sessions: [],
+      memoryVault: loadedVault,
+    });
+    const isolationOk =
+      Boolean(loadedVault.localFaceIdProfile) &&
+      !promptSlice.includes('profileChecksum') &&
+      !promptSlice.includes('centroid') &&
+      !promptSlice.includes('fid1-') &&
+      !recallCtx.includes('profileChecksum') &&
+      !recallCtx.includes('fid1-');
+
+    // Verify exportTomorrowBackup strips localFaceIdProfile by default
+    const backupDefault = await backupService.exportTomorrowBackup();
+    const backupJsonStr = JSON.stringify(backupDefault.data.USER_MEMORY_PROFILE_V1 || {});
+    const backupStrippedOk =
+      !backupJsonStr.includes('localFaceIdProfile') &&
+      !backupJsonStr.includes('profileChecksum') &&
+      !backupJsonStr.includes('fid1-');
+
+    // Verify MERGE restore preserves active device localFaceIdProfile when backup has none
+    const mergedRestore = await backupService.importTomorrowBackup(backupDefault, 'MERGE');
+    const mergePreservedOk = Boolean(mergedRestore.memoryVault.localFaceIdProfile?.profileChecksum);
+
+    // Verify RAM_ONLY mode does NOT write localFaceIdProfile to USER_MEMORY_PROFILE_V1
+    const ramProfile = localFaceIdSvc.createOwnerFaceIdProfile({
+      samplesByPose: {
+        FRONT: [ownerExt.descriptor],
+        SLIGHT_LEFT: [ownerExt.descriptor],
+        SLIGHT_RIGHT: [ownerExt.descriptor],
+      },
+      persistenceMode: 'RAM_ONLY',
+    });
+    const ramSaveRes = await memoryVault.saveLocalFaceIdProfileToVault(ramProfile);
+    const rawAfterRam = asyncStorageMap['USER_MEMORY_PROFILE_V1'] || '';
+    const ramOnlyOk =
+      ramSaveRes.savedToDisk === false &&
+      !rawAfterRam.includes('localFaceIdProfile') &&
+      !rawAfterRam.includes('fid1-');
+
+    // Re-save DEVICE_VAULT then wipe cleanly
+    await memoryVault.saveLocalFaceIdProfileToVault(deviceProfile);
+    await memoryVault.clearLocalFaceIdProfileFromVault();
+    const rawAfterClear = asyncStorageMap['USER_MEMORY_PROFILE_V1'] || '';
+    const wipeOk = !rawAfterClear.includes('localFaceIdProfile') && !rawAfterClear.includes('fid1-');
+
+    // Restore prior test storage state
+    if (prevMemoryRaw !== undefined) {
+      asyncStorageMap['USER_MEMORY_PROFILE_V1'] = prevMemoryRaw;
+    } else {
+      delete asyncStorageMap['USER_MEMORY_PROFILE_V1'];
+    }
+
+    const passed =
+      sizeAndZeroImageOk &&
+      isolationOk &&
+      backupStrippedOk &&
+      mergePreservedOk &&
+      ramOnlyOk &&
+      wipeOk;
+
+    results.push({
+      name: 'Test_Day51_ZeroCloud_VaultIsolation_BackupStrip_And_RamOnly',
+      input: 'serializeProfileForVault<=1400B(0 image) + prompt/recall isolation + exportTomorrowBackup strip + MERGE preserve + RAM_ONLY + wipe',
+      mode: 'DAY51_ZERO_CLOUD_VAULT_BACKUP_ISOLATION',
+      output: [
+        `bytes=${serialized.byteLength}(<=1400B)`,
+        `promptIsolated=${isolationOk}`,
+        `backupStripped=${backupStrippedOk}`,
+        `mergePreserved=${mergePreservedOk}`,
+        `ramOnlyNoDisk=${ramOnlyOk}`,
+        `wiped=${wipeOk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Cô lập hoàn hảo: mẫu vector 24D chỉ ${serialized.byteLength} bytes (<=1400B, 0 ảnh), 0 rò rỉ vào buildMemoryContextSlice/semanticRecall, exportTomorrowBackup mặc định loại trừ, MERGE giữ nguyên mẫu trên máy, RAM_ONLY không ghi đĩa & xóa sạch tức thì`
+        : `Thất bại: size=${sizeAndZeroImageOk}(${serialized.byteLength}B), iso=${isolationOk}, strip=${backupStrippedOk}, merge=${mergePreservedOk}, ram=${ramOnlyOk}, wipe=${wipeOk}`,
+    });
+  }
+
+  // TEST 274: Test_Day51_Budgets_5StorageKeys_4Slots_And_Regression
+  {
+    const prevCount = results.length;
+    const prevAllPassed = results.every((r) => r.passed);
+
+    const sysWords = (aiService.SYSTEM_INSTRUCTION || '').trim().split(/\s+/).filter(Boolean).length;
+    const promptBudgetOk = sysWords > 0 && sysWords < 450;
+
+    const immutableKeys = backupService.IMMUTABLE_STORAGE_KEYS || [];
+    const exact5Keys =
+      immutableKeys.length === 5 &&
+      [
+        'CHAT_SESSIONS_V2',
+        'USER_MEMORY_PROFILE_V1',
+        'TOMORROW_THEME_MODE',
+        'TOMORROW_QUOTA_STATS_V1',
+        'TOMORROW_NOTEBOOKS_V1',
+      ].every((k) => immutableKeys.includes(k));
+
+    const apiFiles = fs
+      .readdirSync(path.join(__dirname, 'api'))
+      .filter((f) => f.endsWith('.js') && !f.startsWith('_'));
+    const coreApiPresent = ['proxy.js', 'search.js', 'news.js', 'market.js'].every((f) =>
+      apiFiles.includes(f)
+    );
+    const apiSlotsLocked = apiFiles.length <= 5 && coreApiPresent;
+
+    const boundedCompound = aiService.composeBoundedPhase2Context(
+      [
+        { priority: 'CRITICAL_LOCAL_COMPUTE', content: 'A'.repeat(2000) },
+        { priority: 'PRIMARY_EVIDENCE', content: 'B'.repeat(2500) },
+        { priority: 'PERSONAL_MEMORY', content: 'C'.repeat(1000) },
+      ],
+      4800
+    );
+    const compoundCapOk = boundedCompound.length <= 4800;
+
+    const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
+    const indicatorSource = fs.readFileSync(
+      path.join(__dirname, 'components/CameraPrivacyIndicator.tsx'),
+      'utf8'
+    );
+    const paletteSource = fs.readFileSync(
+      path.join(__dirname, 'components/CommandPalette.tsx'),
+      'utf8'
+    );
+    const faceIdModalSource = fs.readFileSync(
+      path.join(__dirname, 'components/LocalFaceIdModal.tsx'),
+      'utf8'
+    );
+    const overlaySource = fs.readFileSync(
+      path.join(__dirname, 'components/PrivacyShieldOverlay.tsx'),
+      'utf8'
+    );
+
+    const uiWiredOk =
+      /Online • v4\.(?:4[7-9]|[5-9]\d)/.test(appSource) &&
+      appSource.includes('LocalFaceIdModal') &&
+      appSource.includes('PrivacyShieldOverlay') &&
+      appSource.includes("code === 'KeyL'") &&
+      indicatorSource.includes('return null') &&
+      indicatorSource.includes('Chủ nhân') &&
+      paletteSource.includes('act-local-face-id') &&
+      !paletteSource.includes('API hôm nay:') &&
+      faceIdModalSource.includes('Lưu Hồ sơ Face ID (0 ảnh)') &&
+      overlaySource.includes('SensitiveContentMask');
+
+    const passed =
+      prevAllPassed &&
+      promptBudgetOk &&
+      exact5Keys &&
+      apiSlotsLocked &&
+      compoundCapOk &&
+      uiWiredOk;
+
+    results.push({
+      name: 'Test_Day51_Budgets_5StorageKeys_4Slots_And_Regression',
+      input: `SYSTEM_INSTRUCTION<450w (+0w) + Compound<=4800c + 5 AsyncStorage keys + ./api/ locked (${apiFiles.length}/12) + Online • v4.47 + Regression ${prevCount}/${prevCount}`,
+      mode: 'DAY51_BUDGET_KEYS_SLOTS_REGRESSION',
+      output: [
+        `sysWords=${sysWords}(<450)`,
+        `exact5Keys=${exact5Keys}`,
+        `apiSlots=${apiFiles.length}/12`,
+        `compound=${boundedCompound.length}c(<=4800)`,
+        `uiWired=${uiWiredOk}`,
+        `regression=${prevAllPassed}(${prevCount}/${prevCount})`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Hoàn hảo Ngày 51 (v4.47): SYSTEM_INSTRUCTION=${sysWords} từ (<450, +0 từ), đúng 5 khóa AsyncStorage bất biến, ./api/ giữ nguyên ${apiFiles.length}/12 slots (0 endpoint mới), Compound=${boundedCompound.length}c (<=4800c), UI chuẩn DESIGN.md & hồi quy ${prevCount}/${prevCount} PASS 100%`
+        : `Thất bại: prev=${prevAllPassed}(${prevCount}), sys=${sysWords}, keys=${exact5Keys}, api=${apiFiles.length}, cap=${boundedCompound.length}, ui=${uiWiredOk}`,
+    });
+  }
+
 // ==================== BÁO CÁO BẢNG TỔNG KẾT VÀ GHI FILE JSON ====================
-console.log(`\n📊 BẢNG ĐIỂM KIỂM THỬ ${results.length} SCENARIOS (TOMORROW V4.46 — ONLINE • V4.46 — DAY 50 PHASE 4 VISION LAB: ON-DEVICE FACE MESH 478):`);
+console.log(`\n📊 BẢNG ĐIỂM KIỂM THỬ ${results.length} SCENARIOS (TOMORROW V4.47 — ONLINE • V4.47 — DAY 51 PHASE 4 VISION LAB: LOCAL FACE ID & AUTO PRIVACY SHIELD):`);
 console.log('-'.repeat(75));
 results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
@@ -18932,10 +19619,20 @@ console.log('='.repeat(75));
 
 console.log('\n📊 BẢNG ĐIỂM 6 KỊCH BẢN NGÀY 50 (PHASE 4 VISION LAB: ON-DEVICE FACE MESH 478 — V4.46):');
 console.log('='.repeat(75));
-const day50Results = results.slice(262);
+const day50Results = results.slice(262, 268);
 day50Results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
   console.log(`${icon} [DAY50  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
+  console.log(`   Chi tiết: ${r.details}`);
+});
+console.log('='.repeat(75));
+
+console.log('\n📊 BẢNG ĐIỂM 6 KỊCH BẢN NGÀY 51 (PHASE 4 VISION LAB SECURITY: LOCAL FACE ID & PRIVACY SHIELD — V4.47):');
+console.log('='.repeat(75));
+const day51Results = results.slice(268);
+day51Results.forEach((r, idx) => {
+  const icon = r.passed ? '✅' : '❌';
+  console.log(`${icon} [DAY51  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
   console.log(`   Chi tiết: ${r.details}`);
 });
 console.log('='.repeat(75));
@@ -18949,9 +19646,9 @@ console.log('='.repeat(75));
 
 // Ghi file training_results.json
 const reportData = {
-  version: 'v4.46',
+  version: 'v4.47',
   timestamp: new Date().toISOString(),
-  architecture: 'Tomorrow v4.46 — Day 50 Phase 4 Vision Lab: On-Device MediaPipe Face Mesh 478 (Lazy @mediapipe/tasks-vision, 100% Local RAM, 0% Cloud, 0% Disk, Pure TS 478 Geometry Core EAR/MAR/HeadPose/16 Invariant Anchors, Ember Monochrome 60fps Canvas HUD, Adaptive FPS Power Saving 5/10/15 FPS, GPU->CPU Graceful Fallback, Kill Switch Cmd+Shift+X RAM Wipe, Biometric Zero-Cloud Firewall, 6 Day 50 Tests)',
+  architecture: 'Tomorrow v4.47 — Day 51 Phase 4 Vision Lab Security: Local Face ID 24D Geometric Descriptor (Scale/Shift/Roll Invariant, 0% Cloud, 0 bytes image, <=1400B Vault/RAM_ONLY), 3-Pose Enrollment, Hysteresis + Shoulder-Surfing + Away Auto-Lock + 25-Frame Static Liveness + Shutter/KillSwitch POST_KILL_SWITCH_HOLD, Auto Privacy Shield Policy & Ember Monochrome Overlay + Cmd+Shift+L, Vault/Backup Isolation, 6 Day 51 Tests',
   totalScore,
   maxScore,
   allPassed,
@@ -18995,6 +19692,7 @@ const reportData = {
   day48Scenarios: day48Results,
   day49Scenarios: day49Results,
   day50Scenarios: day50Results,
+  day51Scenarios: day51Results,
   liveEvaluations: liveEvaluations.length > 0 ? liveEvaluations : undefined,
 };
 

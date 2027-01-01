@@ -27,9 +27,15 @@ import {
   faceMeshController,
   type FaceMeshTelemetry,
 } from '../services/faceMeshService';
+import {
+  localFaceIdEngine,
+  type FaceIdVerificationSnapshot,
+  type LocalFaceIdProfile,
+} from '../services/localFaceIdService';
 
 export interface CameraPrivacyIndicatorProps {
   onOpenStudio: () => void;
+  onOpenLocalFaceId?: () => void;
   theme?: ThemeColors;
 }
 
@@ -41,6 +47,7 @@ const webCursor = (): ViewStyle | false =>
 
 export const CameraPrivacyIndicator: React.FC<CameraPrivacyIndicatorProps> = ({
   onOpenStudio,
+  onOpenLocalFaceId,
   theme = DARK_THEME,
 }) => {
   const [telemetry, setTelemetry] = useState<CameraPrivacyTelemetry>(() =>
@@ -48,6 +55,12 @@ export const CameraPrivacyIndicator: React.FC<CameraPrivacyIndicatorProps> = ({
   );
   const [meshTelemetry, setMeshTelemetry] = useState<FaceMeshTelemetry>(() =>
     faceMeshController.getTelemetry()
+  );
+  const [faceIdSnap, setFaceIdSnap] = useState<FaceIdVerificationSnapshot>(() =>
+    localFaceIdEngine.getSnapshot()
+  );
+  const [faceIdProfile, setFaceIdProfile] = useState<LocalFaceIdProfile | null>(() =>
+    localFaceIdEngine.getProfile()
   );
 
   useEffect(() => {
@@ -57,9 +70,17 @@ export const CameraPrivacyIndicator: React.FC<CameraPrivacyIndicatorProps> = ({
     const unsubMesh = faceMeshController.subscribeTelemetry((next) => {
       setMeshTelemetry(next);
     });
+    const unsubFace = localFaceIdEngine.subscribeSnapshot((next) => {
+      setFaceIdSnap(next);
+    });
+    const unsubProfile = localFaceIdEngine.subscribeProfile((next) => {
+      setFaceIdProfile(next);
+    });
     return () => {
       unsubCam();
       unsubMesh();
+      unsubFace();
+      unsubProfile();
     };
   }, []);
 
@@ -137,6 +158,21 @@ export const CameraPrivacyIndicator: React.FC<CameraPrivacyIndicatorProps> = ({
     ? 'MÀN TRẬP ĐÓNG • 0% CLOUD'
     : 'ĐANG XIN QUYỀN CAM...';
 
+  const showFaceIdChip = Boolean(
+    isLive && faceIdProfile && faceIdProfile.shieldConfig.enabled
+  );
+
+  const faceIdChipText =
+    faceIdSnap.status === 'SHOULDER_SURFING'
+      ? '⚠ 2 người'
+      : faceIdSnap.status === 'STRANGER_DETECTED' || faceIdSnap.shieldActive
+      ? '🔒 Đã che'
+      : faceIdSnap.status === 'OWNER_AWAY'
+      ? '○ Vắng mặt'
+      : faceIdSnap.status === 'OWNER_VERIFIED'
+      ? '✓ Chủ nhân'
+      : '◌ Face ID';
+
   return (
     <View
       pointerEvents="box-none"
@@ -206,6 +242,28 @@ export const CameraPrivacyIndicator: React.FC<CameraPrivacyIndicatorProps> = ({
             {statusText}
           </Text>
         </Pressable>
+
+        {showFaceIdChip && (
+          <>
+            <View style={[styles.verticalDivider, { backgroundColor: dividerColor }]} />
+            <Pressable
+              onPress={onOpenLocalFaceId || onOpenStudio}
+              accessibilityRole="button"
+              accessibilityLabel="Mở Nhận diện Chủ nhân cục bộ (Local Face ID)"
+              style={(state) => [
+                styles.faceIdChip,
+                (state.pressed || isHovered(state)) && {
+                  backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)',
+                },
+                webCursor(),
+              ]}
+            >
+              <Text style={[styles.faceIdChipText, { color: textPrimary }]} numberOfLines={1}>
+                {faceIdChipText}
+              </Text>
+            </Pressable>
+          </>
+        )}
 
         <View style={[styles.verticalDivider, { backgroundColor: dividerColor }]} />
 
@@ -297,5 +355,15 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     fontWeight: '700',
     letterSpacing: 0.1,
+  },
+  faceIdChip: {
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  faceIdChipText: {
+    fontSize: 11,
+    fontWeight: '600',
+    letterSpacing: 0.15,
   },
 });

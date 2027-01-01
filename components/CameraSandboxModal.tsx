@@ -60,6 +60,7 @@ import { FaceMeshOverlayCanvas } from './FaceMeshOverlayCanvas';
 export interface CameraSandboxModalProps {
   visible: boolean;
   onClose: () => void;
+  onOpenLocalFaceId?: () => void;
   theme?: ThemeColors;
   themeMode?: ThemeMode;
 }
@@ -128,6 +129,7 @@ function formatSignedDeg(deg: number): string {
 export const CameraSandboxModal: React.FC<CameraSandboxModalProps> = ({
   visible,
   onClose,
+  onOpenLocalFaceId,
   theme = DARK_THEME,
 }) => {
   const isDark = theme.mode === 'dark';
@@ -1034,6 +1036,27 @@ export const CameraSandboxModal: React.FC<CameraSandboxModalProps> = ({
                           HUD: {showHud ? 'Hiện' : 'Ẩn'}
                         </Text>
                       </Pressable>
+
+                      {onOpenLocalFaceId && (
+                        <Pressable
+                          onPress={() => {
+                            onClose();
+                            onOpenLocalFaceId();
+                          }}
+                          style={[
+                            styles.miniToggle,
+                            {
+                              backgroundColor: surfaceBg,
+                              borderColor: strongBorder,
+                            },
+                            webCursor(),
+                          ]}
+                        >
+                          <Text style={[styles.miniToggleText, { color: textPrimary }]}>
+                            Local Face ID ↗
+                          </Text>
+                        </Pressable>
+                      )}
                     </View>
                   </View>
                 </View>
@@ -1113,13 +1136,27 @@ export const CameraSandboxModal: React.FC<CameraSandboxModalProps> = ({
                           extractInvariantFaceAnchors • Bất biến co giãn & tịnh tiến theo IOD (#33–#263)
                         </Text>
                       </View>
-                      <View style={[styles.auditEventPill, { backgroundColor: subtleBg }]}>
-                        <Text style={[styles.auditEventText, { color: textPrimary }]}>
-                          {meshSummary?.faceDetected
-                            ? `${meshSummary.invariantAnchorCount}/16 SẴN SÀNG`
-                            : 'CỔNG SẴN SÀNG'}
-                        </Text>
-                      </View>
+                      {onOpenLocalFaceId ? (
+                        <Pressable
+                          onPress={() => {
+                            onClose();
+                            onOpenLocalFaceId();
+                          }}
+                          style={[styles.auditEventPill, { backgroundColor: subtleBg }, webCursor()]}
+                        >
+                          <Text style={[styles.auditEventText, { color: textPrimary }]}>
+                            Local Face ID ↗
+                          </Text>
+                        </Pressable>
+                      ) : (
+                        <View style={[styles.auditEventPill, { backgroundColor: subtleBg }]}>
+                          <Text style={[styles.auditEventText, { color: textPrimary }]}>
+                            {meshSummary?.faceDetected
+                              ? `${meshSummary.invariantAnchorCount}/16 SẴN SÀNG`
+                              : 'CỔNG SẴN SÀNG'}
+                          </Text>
+                        </View>
+                      )}
                     </View>
 
                     <View style={[styles.portRow, { borderBottomColor: borderCol }]}>

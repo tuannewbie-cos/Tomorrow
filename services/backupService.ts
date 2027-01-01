@@ -103,6 +103,10 @@ export interface RestoreBackupResult {
   themeMode: ThemeMode;
 }
 
+export interface ExportBackupOptions {
+  includeBiometricTemplate?: boolean; // Mặc định: false — loại trừ localFaceIdProfile khỏi file sao lưu
+}
+
 /**
  * Tính mã băm toàn vẹn FNV-1a 32-bit kết hợp DJB2 32-bit từ JSON.stringify(data)
  * Bảo đảm phát hiện chính xác mọi sai lệch/chỉnh sửa thủ công trên tệp JSON.
@@ -141,13 +145,17 @@ function safeParseJson<T>(raw: string | null, fallback: T): T {
 /**
  * Loại bỏ đệ quy mọi trường nhạy cảm dạng apiKey / token nếu vô tình tồn tại trong object lưu trữ
  */
-function stripSensitiveFields<T>(value: T, sanitizeStrings: boolean = false): T {
+function stripSensitiveFields<T>(
+  value: T,
+  sanitizeStrings: boolean = false,
+  options?: { stripBiometricTemplate?: boolean }
+): T {
   if (typeof value === 'string') {
     return (sanitizeStrings ? sanitizeForMemoryStorage(value) : value) as unknown as T;
   }
   if (!value || typeof value !== 'object') return value;
   if (Array.isArray(value)) {
-    return value.map((item) => stripSensitiveFields(item, sanitizeStrings)) as unknown as T;
+    return value.map((item) => stripSensitiveFields(item, sanitizeStrings, options)) as unknown as T;
   }
   const cleanObj: Record<string, any> = {};
   for (const [key, val] of Object.entries(value as Record<string, any>)) {
@@ -160,7 +168,10 @@ function stripSensitiveFields<T>(value: T, sanitizeStrings: boolean = false): T 
     ) {
       continue;
     }
-    cleanObj[key] = stripSensitiveFields(val, sanitizeStrings);
+    if (options?.stripBiometricTemplate && lowerKey === 'localfaceidprofile') {
+      continue;
+    }
+    cleanObj[key] = stripSensitiveFields(val, sanitizeStrings, options);
   }
   return cleanObj as T;
 }
@@ -217,15 +228,20 @@ function buildProfileFromVault(
     ...(vault.knowledgeGraph ? { knowledgeGraph: vault.knowledgeGraph } : {}),
     ...(vault.privacySettings ? { privacySettings: normalizePrivacySettings(vault.privacySettings) } : {}),
     ...(vault.labFormulaVault ? { labFormulaVault: normalizeLabFormulaVault(vault.labFormulaVault) } : {}),
+    ...(vault.localFaceIdProfile ? { localFaceIdProfile: vault.localFaceIdProfile } : {}),
   };
 }
 
 /**
- * 1. Xây dựng gói sao lưu TomorrowBackupBundleV1 từ 5 khóa AsyncStorage
+ * 1. Xây dựng gói sao lưu TomorrowBackupBundleV1 từ 5 khóa AsyncStorage.
+ * Ngày 51: Mặc định loại trừ trường localFaceIdProfile (trừ khi includeBiometricTemplate: true).
  */
 export async function buildBackupBundle(
-  appVersion: string = CURRENT_APP_VERSION
+  appVersion: string = CURRENT_APP_VERSION,
+  options?: ExportBackupOptions
 ): Promise<TomorrowBackupBundleV1> {
+  const stripBiometricTemplate = options?.includeBiometricTemplate !== true;
+
   const [rawSessions, rawMemory, rawTheme, rawQuota, rawNotebooks] = await Promise.all([
     AsyncStorage.getItem(STORAGE_KEYS.CHAT_SESSIONS),
     AsyncStorage.getItem(VAULT_STORAGE_KEY),
@@ -240,7 +256,7 @@ export async function buildBackupBundle(
   const chrono = buildChronoContext();
   const parsedMemory = safeParseJson<any>(rawMemory, null);
   const memoryData = parsedMemory
-    ? stripSensitiveFields(parsedMemory, true)
+    ? stripSensitiveFields(parsedMemory, true, { stripBiometricTemplate })
     : migrateAndNormalizeVault(null, chrono);
 
   const themeMode: 'dark' | 'light' = rawTheme === 'light' ? 'light' : 'dark';
@@ -577,6 +593,10 @@ function mergeVaults(
       ? mergeLabFormulaVaults(currentVault.labFormulaVault, backupVault.labFormulaVault)
       : undefined;
 
+  // Ngày 51: Giữ nguyên localFaceIdProfile đang hoạt động trên máy nếu file backup không chứa trường này
+  const preservedLocalFaceIdProfile =
+    backupVault.localFaceIdProfile ?? currentVault.localFaceIdProfile ?? undefined;
+
   return {
     schemaVersion: 2,
     pronouns,
@@ -591,6 +611,7 @@ function mergeVaults(
     knowledgeGraph: mergedKnowledgeGraph,
     privacySettings: mergedPrivacySettings,
     ...(mergedLabFormulaVault ? { labFormulaVault: mergedLabFormulaVault } : {}),
+    ...(preservedLocalFaceIdProfile ? { localFaceIdProfile: preservedLocalFaceIdProfile } : {}),
     updatedAt: Math.max(currentVault.updatedAt || 0, backupVault.updatedAt || 0, Date.now()),
   };
 }
@@ -732,4 +753,25 @@ export async function restoreBackupBundle(
     memoryProfile: finalMemoryProfile,
     themeMode: finalThemeMode,
   };
+}
+
+/**
+ * Alias tương thích Ngày 51 cho buildBackupBundle (mặc định includeBiometricTemplate: false).
+ */
+export async function exportTomorrowBackup(
+  options?: ExportBackupOptions & { appVersion?: string }
+): Promise<TomorrowBackupBundleV1> {
+  return buildBackupBundle(options?.appVersion || CURRENT_APP_VERSION, {
+    includeBiometricTemplate: options?.includeBiometricTemplate === true,
+  });
+}
+
+/**
+ * Alias tương thích Ngày 51 cho restoreBackupBundle (mặc định MERGE, bảo toàn localFaceIdProfile trên máy).
+ */
+export async function importTomorrowBackup(
+  bundle: TomorrowBackupBundleV1,
+  mode: 'MERGE' | 'REPLACE' = 'MERGE'
+): Promise<RestoreBackupResult> {
+  return restoreBackupBundle(bundle, mode);
 }
