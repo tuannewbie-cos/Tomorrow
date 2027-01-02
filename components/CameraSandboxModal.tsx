@@ -18,6 +18,7 @@ import {
   Modal,
   Pressable,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   Platform,
   type PressableStateCallbackType,
@@ -55,12 +56,15 @@ import {
   type FaceMeshOverlayMode,
   type FaceMeshTelemetry,
 } from '../services/faceMeshService';
+import { microExpressionController } from '../services/microExpressionService';
 import { FaceMeshOverlayCanvas } from './FaceMeshOverlayCanvas';
+import { MicroExpressionTelemetryPanel } from './MicroExpressionTelemetryPanel';
 
 export interface CameraSandboxModalProps {
   visible: boolean;
   onClose: () => void;
   onOpenLocalFaceId?: () => void;
+  focusFatigueSection?: boolean;
   theme?: ThemeColors;
   themeMode?: ThemeMode;
 }
@@ -130,11 +134,14 @@ export const CameraSandboxModal: React.FC<CameraSandboxModalProps> = ({
   visible,
   onClose,
   onOpenLocalFaceId,
+  focusFatigueSection = false,
   theme = DARK_THEME,
 }) => {
   const isDark = theme.mode === 'dark';
 
   const [activeTab, setActiveTab] = useState<StudioTab>('PREVIEW_MESH');
+  const scrollViewRef = useRef<ScrollViewInstance | null>(null);
+  const fatigueSectionYRef = useRef<number>(0);
   const [telemetry, setTelemetry] = useState<CameraPrivacyTelemetry>(() =>
     cameraSandboxController.getTelemetry()
   );
@@ -171,7 +178,23 @@ export const CameraSandboxModal: React.FC<CameraSandboxModalProps> = ({
     setCapability(detectCameraCapability());
     setMeshNotice(null);
     cameraSandboxController.refreshDevices().catch(() => {});
-  }, [visible]);
+    if (focusFatigueSection) {
+      setActiveTab('PREVIEW_MESH');
+      const timer = setTimeout(() => {
+        if (scrollViewRef.current) {
+          if (fatigueSectionYRef.current > 0) {
+            scrollViewRef.current.scrollTo({
+              y: Math.max(0, fatigueSectionYRef.current - 12),
+              animated: true,
+            });
+          } else {
+            scrollViewRef.current.scrollToEnd({ animated: true });
+          }
+        }
+      }, 120);
+      return () => clearTimeout(timer);
+    }
+  }, [visible, focusFatigueSection]);
 
   // Close modal on Escape key
   useEffect(() => {
@@ -283,12 +306,14 @@ export const CameraSandboxModal: React.FC<CameraSandboxModalProps> = ({
 
   const handleKillHardware = useCallback(() => {
     setMeshNotice(null);
+    microExpressionController.wipeMicroExpressionRam('hardware_kill_switch');
     faceMeshController.disposeFaceMesh('hardware_kill_switch');
     cameraSandboxController.killCamera('hardware_kill_switch');
   }, []);
 
   const handleCloseAndStop = useCallback(() => {
     setMeshNotice(null);
+    microExpressionController.wipeMicroExpressionRam('modal_close_stop');
     faceMeshController.disposeFaceMesh('modal_close_stop');
     cameraSandboxController.killCamera('modal_close_stop');
     onClose();
@@ -532,6 +557,7 @@ export const CameraSandboxModal: React.FC<CameraSandboxModalProps> = ({
 
           {/* Body */}
           <ScrollView
+            ref={scrollViewRef}
             style={styles.bodyScroll}
             contentContainerStyle={styles.bodyContent}
             showsVerticalScrollIndicator={false}
@@ -1061,6 +1087,18 @@ export const CameraSandboxModal: React.FC<CameraSandboxModalProps> = ({
                   </View>
                 </View>
 
+                {/* Micro-Expression, Adaptive EAR/PERCLOS Fatigue & Posture Telemetry (Day 52 • RAM-only) */}
+                <View
+                  onLayout={(e) => {
+                    fatigueSectionYRef.current = e.nativeEvent.layout.y;
+                  }}
+                >
+                  <MicroExpressionTelemetryPanel
+                    theme={theme}
+                    highlighted={focusFatigueSection}
+                  />
+                </View>
+
                 <Text style={[styles.footnote, { color: textMuted }]}>
                   MediaPipe tải 1 chiều tệp WASM & face_landmarker.task (cache cục bộ) khi bạn bấm bật • 100% suy luận chạy trên GPU/CPU máy bạn • Tự hạ 5 FPS sau 5s không thấy mặt để tiết kiệm pin.
                 </Text>
@@ -1162,17 +1200,15 @@ export const CameraSandboxModal: React.FC<CameraSandboxModalProps> = ({
                     <View style={[styles.portRow, { borderBottomColor: borderCol }]}>
                       <View style={{ flex: 1 }}>
                         <Text style={[styles.portTitle, { color: textPrimary }]}>
-                          Ngày 52: 52 Blendshapes Cảm xúc
+                          Ngày 52: Biểu cảm Vi mô & Mỏi mắt (52 Blendshapes + EAR/PERCLOS)
                         </Text>
                         <Text style={[styles.portSub, { color: textSecondary }]}>
-                          outputFaceBlendshapes: true • Giữ 52 chỉ số cơ mặt ARKit trực tiếp trên RAM
+                          microExpressionService • 7 biểu cảm + Hysteresis + EAR cá nhân + PERCLOS 60s + Ngáp & Tư thế (RAM-only)
                         </Text>
                       </View>
                       <View style={[styles.auditEventPill, { backgroundColor: subtleBg }]}>
                         <Text style={[styles.auditEventText, { color: textPrimary }]}>
-                          {meshSummary?.topBlendshapes.length
-                            ? `TOP ${meshSummary.topBlendshapes.length} ĐANG ĐỌC`
-                            : 'CỔNG SẴN SÀNG'}
+                          {meshSummary?.faceDetected ? 'ĐANG HOẠT ĐỘNG' : 'ĐÃ KÍCH HOẠT'}
                         </Text>
                       </View>
                     </View>

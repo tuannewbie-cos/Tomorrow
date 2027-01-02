@@ -120,6 +120,7 @@ export interface CommandPaletteProps {
   onOpenScreenCopilot?: () => void;
   onOpenCameraSandbox?: () => void;
   onOpenLocalFaceId?: () => void;
+  onOpenMicroExpressionFatigue?: () => void;
   isSplitPanes?: boolean;
   theme: ThemeColors;
   themeMode: ThemeMode;
@@ -182,6 +183,7 @@ export interface PaletteItem {
     | 'camera_sandbox'
     | 'face_mesh'
     | 'local_face_id'
+    | 'micro_expression'
     | 'recall_turn';
   sessionId?: string;
   notebookId?: string;
@@ -292,6 +294,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onOpenScreenCopilot,
   onOpenCameraSandbox,
   onOpenLocalFaceId,
+  onOpenMicroExpressionFatigue,
   isSplitPanes = false,
   theme,
   themeMode,
@@ -944,8 +947,26 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           onOpenLocalFaceId?.();
         },
       },
+      {
+        id: 'act-micro-expression-fatigue',
+        type: 'action',
+        title: '👁️ Biểu cảm & Mỏi mắt (52 Blendshapes • RAM-only)',
+        subtitle:
+          '7 biểu cảm vi mô, EAR cá nhân, PERCLOS 60s, ngáp & tư thế 100% trên RAM (không tự bật webcam)',
+        badge: 'Mỏi mắt',
+        iconType: 'micro_expression',
+        group: 'stem_lab',
+        action: () => {
+          onClose();
+          if (onOpenMicroExpressionFatigue) {
+            onOpenMicroExpressionFatigue();
+          } else {
+            onOpenCameraSandbox?.();
+          }
+        },
+      },
     ],
-    [themeMode, isSplitPanes, cameraSandboxState, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onOpenKnowledgeGraph, onOpenRedTeam, onOpenPrivacyCache, onOpenPhase2Audit, onOpenPyodideLab, onOpenMathLatexStudio, onOpenPhysicsLab, onOpenPhysicsPlotStudio, onOpenChemistryLab, onOpenPeriodicMolecule, onOpenBiologyLab, onOpenElectronicsLab, onOpenMcuLab, onOpenLiveCodeSandbox, onOpenAlgorithmLab, onOpenRepoContext, onOpenPaperExplorer, onOpenLabFormulaNotebook, onOpenPhase3Audit, onOpenVisionOcrStudio, onOpenVisionInspector, onOpenScreenCopilot, onOpenCameraSandbox, onOpenLocalFaceId, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
+    [themeMode, isSplitPanes, cameraSandboxState, handleTriggerNewChat, onCreateNewNotebook, onToggleSidebar, onToggleTheme, onToggleSplitPanes, onOpenMemoryVault, onOpenBackupRestore, onTriggerMorningBriefing, onOpenQuantCalculator, onOpenFinancialAnalyzer, onTriggerMarketChart, onOpenStudentBudget, onTriggerFactCheck, onOpenKnowledgeGraph, onOpenRedTeam, onOpenPrivacyCache, onOpenPhase2Audit, onOpenPyodideLab, onOpenMathLatexStudio, onOpenPhysicsLab, onOpenPhysicsPlotStudio, onOpenChemistryLab, onOpenPeriodicMolecule, onOpenBiologyLab, onOpenElectronicsLab, onOpenMcuLab, onOpenLiveCodeSandbox, onOpenAlgorithmLab, onOpenRepoContext, onOpenPaperExplorer, onOpenLabFormulaNotebook, onOpenPhase3Audit, onOpenVisionOcrStudio, onOpenVisionInspector, onOpenScreenCopilot, onOpenCameraSandbox, onOpenLocalFaceId, onOpenMicroExpressionFatigue, onTriggerNewsRadar, onTriggerMarketTicker, onTriggerDeepResearch, onTriggerPdfReader, onClose]
   );
 
   // Nhóm Các Phiên Gần Đây (hiển thị khi chưa tìm kiếm)
@@ -1750,6 +1771,24 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         matchedActions.push(localFaceIdAction);
       }
     }
+    if (
+      'fatigue expression moodcam moi mat mỏi mắt bieu cam biểu cảm perclos ngap ngáp tu the tư thế blendshape ear 20-20-20 buon ngu buồn ngủ cang thang căng thẳng'.includes(q) ||
+      'fatigue'.includes(q) ||
+      'expression'.includes(q) ||
+      'moodcam'.includes(q) ||
+      'mỏi mắt'.includes(q) ||
+      'moi mat'.includes(q) ||
+      'biểu cảm'.includes(q) ||
+      'bieu cam'.includes(q) ||
+      'perclos'.includes(q) ||
+      'tư thế'.includes(q) ||
+      'tu the'.includes(q)
+    ) {
+      const fatigueAction = quickActions.find((a) => a.id === 'act-micro-expression-fatigue');
+      if (fatigueAction && !matchedActions.includes(fatigueAction)) {
+        matchedActions.push(fatigueAction);
+      }
+    }
 
     const matchedSessions: PaletteItem[] = [];
 
@@ -1996,6 +2035,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         return <Network size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'local_face_id':
         return <ShieldCheck size={16} color={isSelected ? activeColor : theme.textPrimary} />;
+      case 'micro_expression':
+        return <Eye size={16} color={isSelected ? activeColor : theme.textPrimary} />;
       case 'recall_turn':
         return <Clock size={15} color={isSelected ? activeColor : theme.textSecondary} />;
       case 'session':

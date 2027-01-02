@@ -25,6 +25,7 @@ export interface CameraSandboxIntentResult {
   matchedCommand: string;
   autoStartHardware: false;
   focusFaceMesh?: boolean;
+  focusFatigue?: boolean;
 }
 
 export const CAMERA_KILL_LOCAL_REPLY =
@@ -47,6 +48,7 @@ function foldVietnamese(text: string): string {
 const CAMERA_KILL_SLASH_REGEX = /^\/(?:kill-cam|cam-off|stop-cam)(?:\s+[\s\S]*)?$/i;
 const CAMERA_OPEN_SLASH_REGEX = /^\/(?:camera|cam|cam-sandbox)(?:\s+[\s\S]*)?$/i;
 const FACE_MESH_OPEN_SLASH_REGEX = /^\/(?:facemesh|face-mesh|mesh)(?:\s+[\s\S]*)?$/i;
+const FATIGUE_OPEN_SLASH_REGEX = /^\/(?:fatigue|expression|moodcam)(?:\s+[\s\S]*)?$/i;
 
 // Casual / everyday / emotional mentions that must NEVER trigger Camera Sandbox or Face Mesh
 const CAMERA_CASUAL_OR_PRODUCT_GUARD =
@@ -103,6 +105,16 @@ export function detectCameraSandboxIntent(
         autoStartHardware: false,
       };
     }
+    if (FATIGUE_OPEN_SLASH_REGEX.test(raw)) {
+      const cmd = raw.split(/\s+/)[0].toLowerCase();
+      return {
+        action: 'OPEN_CAMERA_MODAL',
+        matchedCommand: cmd,
+        autoStartHardware: false,
+        focusFaceMesh: true,
+        focusFatigue: true,
+      };
+    }
     if (FACE_MESH_OPEN_SLASH_REGEX.test(raw)) {
       const cmd = raw.split(/\s+/)[0].toLowerCase();
       return {
@@ -110,6 +122,7 @@ export function detectCameraSandboxIntent(
         matchedCommand: cmd,
         autoStartHardware: false,
         focusFaceMesh: true,
+        focusFatigue: false,
       };
     }
     if (CAMERA_OPEN_SLASH_REGEX.test(raw)) {

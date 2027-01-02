@@ -32,6 +32,12 @@ import {
   type FaceIdVerificationSnapshot,
   type LocalFaceIdProfile,
 } from '../services/localFaceIdService';
+import {
+  getLatestMicroExpressionSnapshot,
+  microExpressionController,
+  subscribeMicroExpressionSnapshot,
+  type MicroExpressionRamSnapshot,
+} from '../services/microExpressionService';
 
 export interface CameraPrivacyIndicatorProps {
   onOpenStudio: () => void;
@@ -62,6 +68,10 @@ export const CameraPrivacyIndicator: React.FC<CameraPrivacyIndicatorProps> = ({
   const [faceIdProfile, setFaceIdProfile] = useState<LocalFaceIdProfile | null>(() =>
     localFaceIdEngine.getProfile()
   );
+  const [microSnap, setMicroSnap] = useState<MicroExpressionRamSnapshot>(() =>
+    getLatestMicroExpressionSnapshot()
+  );
+  const [dismissedNudgeId, setDismissedNudgeId] = useState<string | null>(null);
 
   useEffect(() => {
     const unsubCam = cameraSandboxController.subscribeTelemetry((next) => {
@@ -76,11 +86,15 @@ export const CameraPrivacyIndicator: React.FC<CameraPrivacyIndicatorProps> = ({
     const unsubProfile = localFaceIdEngine.subscribeProfile((next) => {
       setFaceIdProfile(next);
     });
+    const unsubMicro = subscribeMicroExpressionSnapshot('ui-camera-indicator', (next) => {
+      setMicroSnap(next);
+    });
     return () => {
       unsubCam();
       unsubMesh();
       unsubFace();
       unsubProfile();
+      unsubMicro();
     };
   }, []);
 
@@ -99,6 +113,7 @@ export const CameraPrivacyIndicator: React.FC<CameraPrivacyIndicatorProps> = ({
       if (hasModifier && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'x') {
         e.preventDefault();
         e.stopPropagation();
+        microExpressionController.wipeMicroExpressionRam('hardware_kill_switch');
         faceMeshController.disposeFaceMesh('hardware_kill_switch');
         cameraSandboxController.killCamera('hardware_kill_switch');
       }
@@ -127,6 +142,17 @@ export const CameraPrivacyIndicator: React.FC<CameraPrivacyIndicatorProps> = ({
     `;
     document.head.appendChild(styleEl);
   }, [isActive]);
+
+  // Tự đóng thẻ nhắc nghỉ mắt nhẹ sau 10 giây khi xuất hiện
+  const activeNudgeId = microSnap.activeNudge?.id || null;
+  useEffect(() => {
+    if (!isActive || !activeNudgeId || activeNudgeId === dismissedNudgeId) return;
+    const timer = setTimeout(() => {
+      setDismissedNudgeId(activeNudgeId);
+      microExpressionController.dismissActiveNudge(0);
+    }, 10_000);
+    return () => clearTimeout(timer);
+  }, [isActive, activeNudgeId, dismissedNudgeId]);
 
   // Zero-clutter guarantee: return null when OFF or ERROR
   if (!isActive) {
@@ -172,6 +198,19 @@ export const CameraPrivacyIndicator: React.FC<CameraPrivacyIndicatorProps> = ({
       : faceIdSnap.status === 'OWNER_VERIFIED'
       ? '✓ Chủ nhân'
       : '◌ Face ID';
+
+  const showNudgeCard = Boolean(
+    isLive &&
+      !faceIdSnap.shieldActive &&
+      microSnap.status === 'ACTIVE' &&
+      microSnap.activeNudge &&
+      microSnap.activeNudge.id !== dismissedNudgeId
+  );
+  const currentNudge = showNudgeCard ? microSnap.activeNudge : null;
+  const nudgeAccent =
+    currentNudge && (currentNudge.severity === 'WARN' || currentNudge.severity === 'CRITICAL')
+      ? '#D97706'
+      : pillBorder;
 
   return (
     <View
@@ -269,6 +308,7 @@ export const CameraPrivacyIndicator: React.FC<CameraPrivacyIndicatorProps> = ({
 
         <Pressable
           onPress={() => {
+            microExpressionController.wipeMicroExpressionRam('hardware_kill_switch');
             faceMeshController.disposeFaceMesh('hardware_kill_switch');
             cameraSandboxController.killCamera('hardware_kill_switch');
           }}
@@ -292,6 +332,66 @@ export const CameraPrivacyIndicator: React.FC<CameraPrivacyIndicatorProps> = ({
           <Text style={[styles.killBtnText, { color: textPrimary }]}>Ngắt</Text>
         </Pressable>
       </View>
+
+      {currentNudge && (
+        <View
+          style={[
+            styles.nudgeCard,
+            {
+              backgroundColor: pillBg,
+              borderColor: pillBorder,
+              borderLeftColor: nudgeAccent,
+            },
+            Platform.OS === 'web'
+              ? ({
+                  boxShadow: isDark
+                    ? '0 8px 24px rgba(0, 0, 0, 0.42)'
+                    : '0 8px 24px rgba(0, 0, 0, 0.10)',
+                } as unknown as ViewStyle)
+              : undefined,
+          ]}
+        >
+          <Text style={[styles.nudgeText, { color: textPrimary }]}>
+            {currentNudge.message}
+          </Text>
+          <View style={styles.nudgeActions}>
+            <Pressable
+              onPress={() => {
+                setDismissedNudgeId(currentNudge.id);
+                microExpressionController.dismissActiveNudge(0);
+              }}
+              style={(state) => [
+                styles.nudgeBtn,
+                {
+                  backgroundColor:
+                    state.pressed || isHovered(state) ? killHoverBg : killBg,
+                },
+                webCursor(),
+              ]}
+            >
+              <Text style={[styles.nudgeBtnText, { color: textPrimary }]}>Đã hiểu</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                setDismissedNudgeId(currentNudge.id);
+                microExpressionController.dismissActiveNudge(20);
+              }}
+              style={(state) => [
+                styles.nudgeBtn,
+                {
+                  backgroundColor:
+                    state.pressed || isHovered(state) ? killHoverBg : 'transparent',
+                  borderWidth: 1,
+                  borderColor: dividerColor,
+                },
+                webCursor(),
+              ]}
+            >
+              <Text style={[styles.nudgeBtnText, { color: textPrimary }]}>Ẩn 20p</Text>
+            </Pressable>
+          </View>
+        </View>
+      )}
     </View>
   );
 };
@@ -365,5 +465,35 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '600',
     letterSpacing: 0.15,
+  },
+  nudgeCard: {
+    marginTop: 8,
+    maxWidth: 320,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderLeftWidth: 3,
+    paddingHorizontal: 11,
+    paddingVertical: 9,
+    gap: 7,
+  },
+  nudgeText: {
+    fontSize: 11.5,
+    lineHeight: 16.5,
+    fontWeight: '500',
+  },
+  nudgeActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 6,
+  },
+  nudgeBtn: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 7,
+  },
+  nudgeBtnText: {
+    fontSize: 11,
+    fontWeight: '600',
   },
 });

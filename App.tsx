@@ -166,6 +166,7 @@ import { LocalFaceIdModal } from './components/LocalFaceIdModal';
 import { PrivacyShieldOverlay } from './components/PrivacyShieldOverlay';
 import { cameraSandboxController } from './services/cameraSandboxService';
 import { faceMeshController } from './services/faceMeshService';
+import { microExpressionController } from './services/microExpressionService';
 import {
   localFaceIdEngine,
   type FaceIdVerificationSnapshot,
@@ -1195,6 +1196,7 @@ export default function App() {
     workspaceHint?: ScreenWorkspaceKind;
   }>({});
   const [isCameraSandboxOpen, setIsCameraSandboxOpen] = useState<boolean>(false);
+  const [cameraModalFocusFatigue, setCameraModalFocusFatigue] = useState<boolean>(false);
   const [isLocalFaceIdOpen, setIsLocalFaceIdOpen] = useState<boolean>(false);
   const [faceIdSnapshot, setFaceIdSnapshot] = useState<FaceIdVerificationSnapshot>(() =>
     localFaceIdEngine.getSnapshot()
@@ -1207,11 +1209,16 @@ export default function App() {
   );
   const [shieldPreviewSec, setShieldPreviewSec] = useState<number | null>(null);
 
-  // Bảo vệ Zero-Leak & đồng bộ Ngày 51 Local Face ID với Face Mesh 478 (1 luồng duy nhất, 0% Cloud)
+  // Bảo vệ Zero-Leak & đồng bộ Ngày 51 Local Face ID + Ngày 52 Micro-Expression/Fatigue (1 luồng duy nhất, 0% Cloud)
   useEffect(() => {
     const detachFaceId = localFaceIdEngine.attachToVisionPipeline(
       faceMeshController,
       cameraSandboxController
+    );
+    const detachMicroExp = microExpressionController.attachToVisionPipeline(
+      faceMeshController,
+      cameraSandboxController,
+      localFaceIdEngine
     );
     const unsubFaceSnap = localFaceIdEngine.subscribeSnapshot((next) => {
       setFaceIdSnapshot(next);
@@ -1228,6 +1235,7 @@ export default function App() {
       .catch(() => {});
 
     const handleBeforeUnload = () => {
+      microExpressionController.wipeMicroExpressionRam('page_unload');
       faceMeshController.disposeFaceMesh('page_unload');
       cameraSandboxController.killCamera('page_unload');
     };
@@ -1240,9 +1248,11 @@ export default function App() {
         window.removeEventListener('beforeunload', handleBeforeUnload);
         window.removeEventListener('pagehide', handleBeforeUnload);
       }
+      detachMicroExp();
       detachFaceId();
       unsubFaceSnap();
       unsubFaceProfile();
+      microExpressionController.wipeMicroExpressionRam('app_unmount');
       faceMeshController.disposeFaceMesh('app_unmount');
       cameraSandboxController.killCamera('app_unmount');
     };
@@ -2412,10 +2422,12 @@ export default function App() {
       const cameraSandboxFastCheck = detectCameraSandboxIntent(text);
       if (cameraSandboxFastCheck && cameraSandboxFastCheck.action === 'OPEN_CAMERA_MODAL') {
         // Tuyệt đối KHÔNG tự bật phần cứng camera từ lệnh chat — chỉ mở Studio ở trạng thái OFF
+        setCameraModalFocusFatigue(Boolean(cameraSandboxFastCheck.focusFatigue));
         setIsCameraSandboxOpen(true);
         return;
       }
       if (cameraSandboxFastCheck && cameraSandboxFastCheck.action === 'KILL_CAMERA_IMMEDIATELY') {
+        microExpressionController.wipeMicroExpressionRam('user_command');
         faceMeshController.disposeFaceMesh('user_command');
         cameraSandboxController.killCamera('user_command');
       }
@@ -3904,7 +3916,7 @@ export default function App() {
               <Text style={[styles.headerTitle, { color: themeMode === 'dark' ? '#FFFFFF' : '#09090B' }]}>Tomorrow</Text>
               <View style={[styles.liveBadge, { backgroundColor: theme.liveBadgeBg }]}>
                 <Dot size={18} color={theme.liveBadgeText} />
-                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.47</Text>
+                <Text style={[styles.liveText, { color: theme.liveBadgeText }]}>Online • v4.48</Text>
               </View>
             </View>
           </View>
@@ -4419,8 +4431,15 @@ export default function App() {
             setScreenCopilotSeed({});
             setIsScreenCopilotOpen(true);
           }}
-          onOpenCameraSandbox={() => setIsCameraSandboxOpen(true)}
+          onOpenCameraSandbox={() => {
+            setCameraModalFocusFatigue(false);
+            setIsCameraSandboxOpen(true);
+          }}
           onOpenLocalFaceId={() => setIsLocalFaceIdOpen(true)}
+          onOpenMicroExpressionFatigue={() => {
+            setCameraModalFocusFatigue(true);
+            setIsCameraSandboxOpen(true);
+          }}
           onTriggerFactCheck={() => {
             setIsCommandPaletteOpen(false);
             const targetId = activePaneIdRef.current || panesRef.current[0]?.id || 'pane-1';
@@ -4744,11 +4763,15 @@ export default function App() {
           }}
         />
 
-        {/* Modal Camera Sandbox Zero-Trust Cục bộ (Ngày 49–50 — Phase 4 • 0% Cloud • 0% Disk) */}
+        {/* Modal Camera Sandbox Zero-Trust Cục bộ (Ngày 49–52 — Phase 4 • 0% Cloud • 0% Disk) */}
         <CameraSandboxModal
           visible={isCameraSandboxOpen}
-          onClose={() => setIsCameraSandboxOpen(false)}
+          onClose={() => {
+            setIsCameraSandboxOpen(false);
+            setCameraModalFocusFatigue(false);
+          }}
           onOpenLocalFaceId={() => setIsLocalFaceIdOpen(true)}
+          focusFatigueSection={cameraModalFocusFatigue}
           theme={theme}
           themeMode={themeMode}
         />

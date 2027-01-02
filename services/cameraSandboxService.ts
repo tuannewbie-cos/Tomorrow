@@ -515,6 +515,12 @@ const BLOCKED_BIOMETRIC_KEYS = new Set([
   'invariantanchors',
   'localfaceidprofile',
   'facedescriptor',
+  'rawblendshapes',
+  'blendshapescores',
+  'eartimeline',
+  'microexpressionhistory',
+  'blinktimestamps',
+  'faceblendshapes',
 ]);
 
 function isLandmarkPointLike(item: unknown): boolean {
@@ -525,6 +531,12 @@ function isLandmarkPointLike(item: unknown): boolean {
     typeof rec.y === 'number' &&
     (rec.z === undefined || typeof rec.z === 'number')
   );
+}
+
+function isBlendshapeItemLike(item: unknown): boolean {
+  if (!item || typeof item !== 'object') return false;
+  const rec = item as Record<string, unknown>;
+  return typeof rec.categoryName === 'string' && typeof rec.score === 'number';
 }
 
 function isBlockedBiometricLandmarkArray(arr: unknown[]): string | null {
@@ -545,6 +557,22 @@ function isBlockedBiometricLandmarkArray(arr: unknown[]): string | null {
   }
   if (matched >= 5) {
     return `biometricLandmarks[${arr.length}]`;
+  }
+  return null;
+}
+
+function isBlockedBlendshapeArray(arr: unknown[]): string | null {
+  if (arr.length < 10) return null;
+  const sampleCount = Math.min(arr.length, 10);
+  let matched = 0;
+  for (let i = 0; i < sampleCount; i++) {
+    const idx = Math.floor((i * arr.length) / sampleCount);
+    if (isBlendshapeItemLike(arr[idx])) {
+      matched += 1;
+    }
+  }
+  if (matched >= 8) {
+    return `biometricBlendshapes[${arr.length}]`;
   }
   return null;
 }
@@ -586,6 +614,11 @@ export function assertZeroCloudCameraPayload(
       const landmarkHit = isBlockedBiometricLandmarkArray(val);
       if (landmarkHit) {
         blockedFields.push(`${fieldPath}(${landmarkHit})`);
+        return;
+      }
+      const blendshapeHit = isBlockedBlendshapeArray(val);
+      if (blendshapeHit) {
+        blockedFields.push(`${fieldPath}(${blendshapeHit})`);
         return;
       }
       if (depth >= MAX_SCAN_DEPTH) return;
@@ -1080,16 +1113,22 @@ export class CameraSandboxController {
       y: 0.5 + Math.floor(idx / 17) * 0.001,
       z: -0.02,
     }));
+    const fakeBlendshapes = Array.from({ length: 12 }, (_, idx) => ({
+      categoryName: `blendshape_${idx}`,
+      score: 0.12 + idx * 0.03,
+    }));
     const fakeLeakyPayload = {
       source: 'camera_sandbox_self_test',
       snapshot: 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0a',
       frameBuffer: new Uint8ClampedArray([120, 140, 160, 255]),
       landmarks: fake478Landmarks,
       invariantAnchors: [1.21, 0.48, 0.31, 0.32],
+      blendshapes: fakeBlendshapes,
+      earTimeline: [0.28, 0.27, 0.14],
     };
     const res = assertZeroCloudCameraPayload(fakeLeakyPayload, this);
     return {
-      passed: res.allowed === false && res.blockedFields.length >= 4,
+      passed: res.allowed === false && res.blockedFields.length >= 6,
       blockedFields: res.blockedFields,
       reason: res.reason,
       testedAt: this.now(),

@@ -19215,8 +19215,813 @@ async function runAllTests() {
     });
   }
 
+  // ==================== BỘ KIỂM THỬ NGÀY 52: MICRO-EXPRESSION, EYE FATIGUE (EAR/PERCLOS) & POSTURE (V4.48) ====================
+  const microExpSvc = loadTsModule(path.resolve(__dirname, 'services/microExpressionService.ts'));
+
+  // TEST 275: Test_Day52_Blendshape_MicroExpression_And_Hysteresis
+  {
+    let fakeNow = 100_000;
+    const engine = microExpSvc.createMicroExpressionEngine({
+      calibrationFrames: 26,
+      now: () => fakeNow,
+    });
+
+    const pushFrames = (count, dtMs, blendshapes, earAvg = 0.29) => {
+      let lastSnap = null;
+      for (let i = 0; i < count; i++) {
+        fakeNow += dtMs;
+        lastSnap = engine.processFrame({
+          timestampMs: fakeNow,
+          faceDetected: true,
+          earAvg,
+          headPose: { yawDeg: 0, pitchDeg: 0, rollDeg: 0 },
+          faceScale: 0.22,
+          blendshapes,
+        });
+      }
+      return lastSnap;
+    };
+
+    // Calibrate 26 neutral open-eye frames
+    pushFrames(26, 70, { browDownLeft: 0.04, browDownRight: 0.04 }, 0.29);
+
+    // 1. Duchenne smile (SMILING_POSITIVE) sustained >= 450ms & >= 3 frames
+    const snapSmile = pushFrames(
+      12,
+      70,
+      {
+        mouthSmileLeft: 0.72,
+        mouthSmileRight: 0.74,
+        cheekSquintLeft: 0.34,
+        cheekSquintRight: 0.32,
+      },
+      0.29
+    );
+
+    // 2. Single-frame extreme noise spike -> must NOT flip stableExpression or trigger micro-flash
+    fakeNow += 70;
+    const snapNoise = engine.processFrame({
+      timestampMs: fakeNow,
+      faceDetected: true,
+      earAvg: 0.29,
+      headPose: { yawDeg: 0, pitchDeg: 0, rollDeg: 0 },
+      faceScale: 0.22,
+      blendshapes: { browDownLeft: 0.95, browDownRight: 0.95, mouthPressLeft: 0.9, mouthPressRight: 0.9 },
+    });
+    const snapAfterNoise = pushFrames(
+      2,
+      70,
+      {
+        mouthSmileLeft: 0.72,
+        mouthSmileRight: 0.74,
+        cheekSquintLeft: 0.34,
+        cheekSquintRight: 0.32,
+      },
+      0.29
+    );
+    const noiseIgnoredOk =
+      snapNoise.stableExpression === 'SMILING_POSITIVE' &&
+      snapAfterNoise.stableExpression === 'SMILING_POSITIVE' &&
+      snapAfterNoise.lastMicroFlash === null;
+
+    // 3. TENSE_STRESSED sustained
+    const snapTense = pushFrames(
+      14,
+      70,
+      {
+        browDownLeft: 0.68,
+        browDownRight: 0.66,
+        mouthPressLeft: 0.55,
+        mouthPressRight: 0.54,
+        eyeSquintLeft: 0.45,
+        eyeSquintRight: 0.45,
+      },
+      0.29
+    );
+
+    // 4. LOW_SOMBER sustained
+    const snapSomber = pushFrames(
+      16,
+      70,
+      {
+        browInnerUp: 0.62,
+        mouthFrownLeft: 0.58,
+        mouthFrownRight: 0.56,
+        mouthSmileLeft: 0.02,
+        mouthSmileRight: 0.02,
+      },
+      0.29
+    );
+
+    // 5. CONFUSED_PUZZLED sustained (asymmetric eyebrows)
+    const snapConfused = pushFrames(
+      16,
+      70,
+      {
+        browOuterUpLeft: 0.68,
+        browOuterUpRight: 0.06,
+      },
+      0.29
+    );
+
+    // Return to NEUTRAL_CALM cleanly
+    const snapNeutral = pushFrames(16, 70, {}, 0.29);
+
+    // 6. Micro-Expression Flash lasting exactly 260ms (4 frames @ 65ms = 195ms active span -> 260ms until return)
+    // Peak raw score >= 0.50, duration 260ms (< 450ms hysteresis) -> captured in lastMicroFlash without flipping stableExpression
+    pushFrames(
+      4,
+      65,
+      {
+        browDownLeft: 0.78,
+        browDownRight: 0.76,
+        mouthPressLeft: 0.70,
+        mouthPressRight: 0.72,
+      },
+      0.29
+    );
+    fakeNow += 65;
+    const snapPostFlash = engine.processFrame({
+      timestampMs: fakeNow,
+      faceDetected: true,
+      earAvg: 0.29,
+      headPose: { yawDeg: 0, pitchDeg: 0, rollDeg: 0 },
+      faceScale: 0.22,
+      blendshapes: {},
+    });
+
+    const flashOk =
+      snapNeutral.stableExpression === 'NEUTRAL_CALM' &&
+      snapPostFlash.stableExpression === 'NEUTRAL_CALM' &&
+      snapPostFlash.lastMicroFlash !== null &&
+      snapPostFlash.lastMicroFlash.label === 'TENSE_STRESSED' &&
+      snapPostFlash.lastMicroFlash.peakScore >= 0.5;
+
+    const passed =
+      snapSmile.stableExpression === 'SMILING_POSITIVE' &&
+      noiseIgnoredOk &&
+      snapTense.stableExpression === 'TENSE_STRESSED' &&
+      snapSomber.stableExpression === 'LOW_SOMBER' &&
+      snapConfused.stableExpression === 'CONFUSED_PUZZLED' &&
+      flashOk;
+
+    results.push({
+      name: 'Test_Day52_Blendshape_MicroExpression_And_Hysteresis',
+      input: '52-Blendshape sequences (SMILING_POSITIVE, TENSE_STRESSED, LOW_SOMBER, CONFUSED_PUZZLED) + 1-frame spike + 260ms micro-flash',
+      mode: 'DAY52_MICRO_EXPRESSION_HYSTERESIS',
+      output: [
+        `smile=${snapSmile.stableExpression}`,
+        `noiseIgnored=${noiseIgnoredOk}`,
+        `tense=${snapTense.stableExpression}`,
+        `somber=${snapSomber.stableExpression}`,
+        `confused=${snapConfused.stableExpression}`,
+        `flash=${snapPostFlash.lastMicroFlash ? `${snapPostFlash.lastMicroFlash.label}(${snapPostFlash.lastMicroFlash.peakScore})` : 'null'}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Bộ phân loại 7 biểu cảm + EMA + Dwell-Time Hysteresis hoạt động mượt: bắt chuẩn SMILING/TENSE/SOMBER/CONFUSED, bỏ qua 1 khung nhiễu đột biến và ghi nhận chính xác tia vi mô 260ms vào lastMicroFlash'
+        : `Thất bại: smile=${snapSmile.stableExpression}, noise=${noiseIgnoredOk}, tense=${snapTense.stableExpression}, somber=${snapSomber.stableExpression}, confused=${snapConfused.stableExpression}, flash=${JSON.stringify(snapPostFlash.lastMicroFlash)}`,
+    });
+  }
+
+  // TEST 276: Test_Day52_Adaptive_EAR_Blink_PERCLOS_And_Microsleep
+  {
+    let fakeNow = 200_000;
+    const engine = microExpSvc.createMicroExpressionEngine({
+      calibrationFrames: 26,
+      now: () => fakeNow,
+    });
+
+    // 1. User with naturally low resting EAR (~0.22) -> adaptive threshold must NOT cause false fatigue
+    let snapCal = null;
+    for (let i = 0; i < 26; i++) {
+      fakeNow += 100;
+      snapCal = engine.processFrame({
+        timestampMs: fakeNow,
+        faceDetected: true,
+        earAvg: 0.22,
+        headPose: { yawDeg: 0, pitchDeg: 0, rollDeg: 0 },
+        faceScale: 0.22,
+        blendshapes: { eyeBlinkLeft: 0.08, eyeBlinkRight: 0.08 },
+      });
+    }
+    const adaptiveBaselineOk =
+      snapCal.status === 'ACTIVE' &&
+      snapCal.earBaseline >= 0.21 &&
+      snapCal.earBaseline <= 0.23 &&
+      snapCal.earClosedThreshold < 0.17 &&
+      snapCal.earClosedThreshold >= 0.125 &&
+      snapCal.fatigueLevel === 'FRESH' &&
+      snapCal.perclos60s === 0;
+
+    // 2. Low blink rate (< 8 BPM after 35s) -> triggers dryEyeStrain
+    // Simulate 35 seconds (70 steps x 500ms) with only 2 valid blinks (each 150ms closed)
+    let snapDry = snapCal;
+    for (let secStep = 0; secStep < 70; secStep++) {
+      if (secStep === 15 || secStep === 45) {
+        // Closed for 150ms -> valid blink
+        fakeNow += 100;
+        engine.processFrame({
+          timestampMs: fakeNow,
+          faceDetected: true,
+          earAvg: 0.10,
+          blendshapes: { eyeBlinkLeft: 0.85, eyeBlinkRight: 0.85 },
+        });
+        fakeNow += 150;
+        snapDry = engine.processFrame({
+          timestampMs: fakeNow,
+          faceDetected: true,
+          earAvg: 0.22,
+          blendshapes: { eyeBlinkLeft: 0.06, eyeBlinkRight: 0.06 },
+        });
+        fakeNow += 250;
+        snapDry = engine.processFrame({
+          timestampMs: fakeNow,
+          faceDetected: true,
+          earAvg: 0.22,
+          blendshapes: { eyeBlinkLeft: 0.06, eyeBlinkRight: 0.06 },
+        });
+      } else {
+        fakeNow += 500;
+        snapDry = engine.processFrame({
+          timestampMs: fakeNow,
+          faceDetected: true,
+          earAvg: 0.22,
+          blendshapes: { eyeBlinkLeft: 0.06, eyeBlinkRight: 0.06 },
+        });
+      }
+    }
+    const dryEyeOk =
+      snapDry.trackedDurationSec >= 30 &&
+      snapDry.blinkRateBpm < 8 &&
+      snapDry.dryEyeStrain === true;
+
+    // 3. Heavy eye closures pushing PERCLOS 60s >= 0.22 -> fatigueLevel === 'TIRED'
+    // Feed 36s of alternating 420ms closed / 580ms open (~42% closed in 36s -> ~25% over 60s window >= 0.22)
+    let snapPerclos = snapDry;
+    for (let cycle = 0; cycle < 36; cycle++) {
+      fakeNow += 420;
+      engine.processFrame({
+        timestampMs: fakeNow,
+        faceDetected: true,
+        earAvg: 0.10,
+        blendshapes: { eyeBlinkLeft: 0.82, eyeBlinkRight: 0.82 },
+      });
+      fakeNow += 580;
+      snapPerclos = engine.processFrame({
+        timestampMs: fakeNow,
+        faceDetected: true,
+        earAvg: 0.22,
+        blendshapes: { eyeBlinkLeft: 0.08, eyeBlinkRight: 0.08 },
+      });
+    }
+    const perclosTiredOk =
+      snapPerclos.perclos60s >= 0.22 &&
+      (snapPerclos.fatigueLevel === 'TIRED' || snapPerclos.fatigueLevel === 'CRITICAL_REST');
+
+    // 4. Continuous eye closure for 1.4s with slight head nod -> microsleepCount >= 1 & CRITICAL_REST
+    let snapMicrosleep = snapPerclos;
+    for (let k = 0; k < 8; k++) {
+      fakeNow += 200;
+      snapMicrosleep = engine.processFrame({
+        timestampMs: fakeNow,
+        faceDetected: true,
+        earAvg: 0.09,
+        headPose: { yawDeg: 0, pitchDeg: -14, rollDeg: 0 },
+        blendshapes: { eyeBlinkLeft: 0.92, eyeBlinkRight: 0.92 },
+      });
+    }
+    const microsleepOk =
+      snapMicrosleep.microsleepCount >= 1 &&
+      snapMicrosleep.fatigueLevel === 'CRITICAL_REST' &&
+      snapMicrosleep.fatigueScore >= 85;
+
+    const passed = adaptiveBaselineOk && dryEyeOk && perclosTiredOk && microsleepOk;
+
+    results.push({
+      name: 'Test_Day52_Adaptive_EAR_Blink_PERCLOS_And_Microsleep',
+      input: 'Adaptive EAR baseline=0.22 -> <8 BPM (35s dryEyeStrain) -> PERCLOS>=0.22 (TIRED) -> 1.4s closure (microsleep + CRITICAL_REST)',
+      mode: 'DAY52_ADAPTIVE_EAR_PERCLOS_MICROSLEEP',
+      output: [
+        `earBase=${snapCal.earBaseline}(thr=${snapCal.earClosedThreshold})`,
+        `dryEye=${snapDry.dryEyeStrain}(bpm=${snapDry.blinkRateBpm})`,
+        `perclos=${snapPerclos.perclos60s}(lvl=${snapPerclos.fatigueLevel})`,
+        `microsleep=${snapMicrosleep.microsleepCount}(score=${snapMicrosleep.fatigueScore},${snapMicrosleep.fatigueLevel})`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Chuẩn hóa EAR cá nhân 0.22 (ngưỡng ${snapCal.earClosedThreshold}) không báo mỏi giả; phát hiện đúng khô mắt (${snapDry.blinkRateBpm} BPM), PERCLOS ${Math.round(snapPerclos.perclos60s * 100)}% (${snapPerclos.fatigueLevel}) và chợp mắt 1.4s (${snapMicrosleep.fatigueScore}/100 ${snapMicrosleep.fatigueLevel})`
+        : `Thất bại: base=${adaptiveBaselineOk}, dry=${dryEyeOk}(${snapDry.blinkRateBpm}), perclos=${perclosTiredOk}(${snapPerclos.perclos60s},${snapPerclos.fatigueLevel}), microsleep=${microsleepOk}(${snapMicrosleep.microsleepCount},${snapMicrosleep.fatigueScore})`,
+    });
+  }
+
+  // TEST 277: Test_Day52_Yawn_Vs_Laugh_And_Posture_Ergonomics
+  {
+    let fakeNow = 300_000;
+    const engine = microExpSvc.createMicroExpressionEngine({
+      calibrationFrames: 26,
+      now: () => fakeNow,
+    });
+
+    // Calibrate 26 baseline frames (faceScale = 0.22)
+    for (let i = 0; i < 26; i++) {
+      fakeNow += 100;
+      engine.processFrame({
+        timestampMs: fakeNow,
+        faceDetected: true,
+        earAvg: 0.28,
+        headPose: { yawDeg: 0, pitchDeg: 0, rollDeg: 0 },
+        faceScale: 0.22,
+        blendshapes: {},
+      });
+    }
+
+    // 1. Real yawn: jawOpen 0.72 + mouthSmile 0.08 continuously for 1.8s -> yawnsLast10Min === 1
+    let snapYawn1 = null;
+    for (let i = 0; i < 10; i++) {
+      fakeNow += 200; // 1.8s span from first to 10th frame
+      snapYawn1 = engine.processFrame({
+        timestampMs: fakeNow,
+        faceDetected: true,
+        earAvg: 0.26,
+        faceScale: 0.22,
+        blendshapes: { jawOpen: 0.72, mouthSmileLeft: 0.08, mouthSmileRight: 0.08 },
+      });
+    }
+    // Close mouth briefly then open again within 5s refractory cooldown -> must NOT double-count
+    fakeNow += 300;
+    engine.processFrame({
+      timestampMs: fakeNow,
+      faceDetected: true,
+      earAvg: 0.28,
+      faceScale: 0.22,
+      blendshapes: { jawOpen: 0.05 },
+    });
+    let snapCooldown = null;
+    for (let i = 0; i < 8; i++) {
+      fakeNow += 200; // within 5s cooldown
+      snapCooldown = engine.processFrame({
+        timestampMs: fakeNow,
+        faceDetected: true,
+        earAvg: 0.26,
+        faceScale: 0.22,
+        blendshapes: { jawOpen: 0.74, mouthSmileLeft: 0.05, mouthSmileRight: 0.05 },
+      });
+    }
+    const yawnAndCooldownOk =
+      snapYawn1.yawnsLast10Min === 1 && snapCooldown.yawnsLast10Min === 1;
+
+    // Wait past 5s cooldown cleanly
+    fakeNow += 6_000;
+    engine.processFrame({
+      timestampMs: fakeNow,
+      faceDetected: true,
+      earAvg: 0.28,
+      faceScale: 0.22,
+      blendshapes: {},
+    });
+
+    // 2. Big laugh: jawOpen 0.68 + mouthSmile 0.75 for 2s -> MUST NOT increase yawnsLast10Min
+    let snapLaugh = null;
+    for (let i = 0; i < 11; i++) {
+      fakeNow += 200;
+      snapLaugh = engine.processFrame({
+        timestampMs: fakeNow,
+        faceDetected: true,
+        earAvg: 0.27,
+        faceScale: 0.22,
+        blendshapes: { jawOpen: 0.68, mouthSmileLeft: 0.75, mouthSmileRight: 0.75 },
+      });
+    }
+    const laughNotYawnOk = snapLaugh.yawnsLast10Min === 1;
+
+    // 3. Posture TOO_CLOSE: faceScale = 0.22 * 1.4 = 0.308 continuously for 16s
+    let snapClose = null;
+    for (let i = 0; i < 17; i++) {
+      fakeNow += 1000;
+      snapClose = engine.processFrame({
+        timestampMs: fakeNow,
+        faceDetected: true,
+        earAvg: 0.28,
+        headPose: { yawDeg: 0, pitchDeg: 0, rollDeg: 0 },
+        faceScale: 0.22 * 1.4,
+        blendshapes: {},
+      });
+    }
+    const tooCloseOk = snapClose.postureStatus === 'TOO_CLOSE';
+
+    // Recover posture to GOOD for 4s
+    let snapRecover = null;
+    for (let i = 0; i < 5; i++) {
+      fakeNow += 1000;
+      snapRecover = engine.processFrame({
+        timestampMs: fakeNow,
+        faceDetected: true,
+        earAvg: 0.28,
+        headPose: { yawDeg: 0, pitchDeg: 0, rollDeg: 0 },
+        faceScale: 0.22,
+        blendshapes: {},
+      });
+    }
+
+    // 4. Posture POSTURE_SLOUCH: roll = 20° continuously for 22s
+    let snapSlouch = null;
+    for (let i = 0; i < 23; i++) {
+      fakeNow += 1000;
+      snapSlouch = engine.processFrame({
+        timestampMs: fakeNow,
+        faceDetected: true,
+        earAvg: 0.28,
+        headPose: { yawDeg: 0, pitchDeg: 0, rollDeg: 20 },
+        faceScale: 0.22,
+        blendshapes: {},
+      });
+    }
+    const slouchOk =
+      snapRecover.postureStatus === 'GOOD' && snapSlouch.postureStatus === 'POSTURE_SLOUCH';
+
+    const passed = yawnAndCooldownOk && laughNotYawnOk && tooCloseOk && slouchOk;
+
+    results.push({
+      name: 'Test_Day52_Yawn_Vs_Laugh_And_Posture_Ergonomics',
+      input: 'Yawn (jawOpen=0.72, smile=0.08, 1.8s + 5s cooldown) vs Laugh (jawOpen=0.68, smile=0.75, 2s) + TOO_CLOSE (1.4x, 16s) + POSTURE_SLOUCH (roll=20°, 22s)',
+      mode: 'DAY52_YAWN_LAUGH_POSTURE',
+      output: [
+        `yawn=${snapYawn1.yawnsLast10Min}`,
+        `afterCooldown=${snapCooldown.yawnsLast10Min}`,
+        `afterLaugh=${snapLaugh.yawnsLast10Min}`,
+        `close=${snapClose.postureStatus}`,
+        `slouch=${snapSlouch.postureStatus}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Phân biệt Ngáp vs Cười chính xác 100% (ngáp tăng 1 + khóa hồi 5s, cười lớn không đếm nhầm ngáp) và bắt chuẩn cả TOO_CLOSE (16s) lẫn POSTURE_SLOUCH (22s)'
+        : `Thất bại: yawn=${yawnAndCooldownOk}, laugh=${laughNotYawnOk}, close=${tooCloseOk}(${snapClose.postureStatus}), slouch=${slouchOk}(${snapSlouch.postureStatus})`,
+    });
+  }
+
+  // TEST 278: Test_Day52_PrivacyShield_Shutter_And_KillSwitch_Wipe
+  {
+    let fakeNow = 400_000;
+    const engine = microExpSvc.createMicroExpressionEngine({
+      calibrationFrames: 10,
+      now: () => fakeNow,
+    });
+
+    const seedActiveFatigueState = () => {
+      // Calibrate 10 frames
+      for (let i = 0; i < 10; i++) {
+        fakeNow += 100;
+        engine.processFrame({
+          timestampMs: fakeNow,
+          faceDetected: true,
+          earAvg: 0.28,
+          faceScale: 0.22,
+          blendshapes: {},
+        });
+      }
+      // Trigger a yawn + microsleep so fatigueScore > 0, yawnsLast10Min > 0, activeNudge != null
+      for (let i = 0; i < 9; i++) {
+        fakeNow += 200;
+        engine.processFrame({
+          timestampMs: fakeNow,
+          faceDetected: true,
+          earAvg: 0.27,
+          faceScale: 0.22,
+          blendshapes: { jawOpen: 0.72, mouthSmileLeft: 0.04, mouthSmileRight: 0.04 },
+        });
+      }
+      let snap = null;
+      for (let i = 0; i < 8; i++) {
+        fakeNow += 200;
+        snap = engine.processFrame({
+          timestampMs: fakeNow,
+          faceDetected: true,
+          earAvg: 0.09,
+          headPose: { yawDeg: 0, pitchDeg: -14, rollDeg: 0 },
+          faceScale: 0.22,
+          blendshapes: { eyeBlinkLeft: 0.92, eyeBlinkRight: 0.92 },
+        });
+      }
+      return snap;
+    };
+
+    // (a) Privacy Shield lock states: UNKNOWN_LOCKED / SHOULDER_SURFING / MANUAL_LOCKED (Cmd+Shift+L)
+    const seededA = seedActiveFatigueState();
+    const seededOkA = seededA.fatigueScore > 0 && seededA.yawnsLast10Min > 0 && seededA.activeNudge !== null;
+
+    const afterUnknown = engine.handlePrivacyShieldState('UNKNOWN_LOCKED');
+    const afterShoulder = engine.handlePrivacyShieldState('SHOULDER_SURFING');
+    const afterManualLock = engine.handlePrivacyShieldState('MANUAL_LOCKED');
+    // Feed a frame while Privacy Shield is active -> must stay PAUSED_PRIVACY_SHIELD and block nudges 100%
+    fakeNow += 200;
+    const blockedDuringShield = engine.processFrame({
+      timestampMs: fakeNow,
+      faceDetected: true,
+      earAvg: 0.08,
+      blendshapes: { eyeBlinkLeft: 0.95, eyeBlinkRight: 0.95 },
+    });
+    const shieldWipeOk =
+      seededOkA &&
+      afterUnknown.status === 'PAUSED_PRIVACY_SHIELD' &&
+      afterUnknown.fatigueScore === 0 &&
+      afterUnknown.yawnsLast10Min === 0 &&
+      afterUnknown.activeNudge === null &&
+      afterShoulder.status === 'PAUSED_PRIVACY_SHIELD' &&
+      afterManualLock.status === 'PAUSED_PRIVACY_SHIELD' &&
+      blockedDuringShield.status === 'PAUSED_PRIVACY_SHIELD' &&
+      blockedDuringShield.activeNudge === null;
+
+    // Unlock and re-seed for (b) PAUSED_SHUTTER
+    engine.handlePrivacyShieldState('OWNER_VERIFIED');
+    const seededB = seedActiveFatigueState();
+    const afterShutter = engine.setShutterPaused();
+    const shutterWipeOk =
+      seededB.fatigueScore > 0 &&
+      afterShutter.status === 'PAUSED_SHUTTER' &&
+      afterShutter.fatigueScore === 0 &&
+      afterShutter.yawnsLast10Min === 0 &&
+      afterShutter.activeNudge === null &&
+      afterShutter.lastMicroFlash === null;
+
+    // Re-open & re-seed for (c) Kill Switch (Cmd+Shift+X)
+    engine.wipeMicroExpressionRam('camera_resumed', 'IDLE');
+    const seededC = seedActiveFatigueState();
+    const afterKill = engine.wipeMicroExpressionRam('hardware_kill_switch', 'IDLE');
+    const killWipeOk =
+      seededC.fatigueScore > 0 &&
+      afterKill.status === 'IDLE' &&
+      afterKill.fatigueScore === 0 &&
+      afterKill.yawnsLast10Min === 0 &&
+      afterKill.microsleepCount === 0 &&
+      afterKill.activeNudge === null &&
+      afterKill.bytesSentToCloud === 0 &&
+      afterKill.bytesPersistedToDisk === 0;
+
+    const passed = shieldWipeOk && shutterWipeOk && killWipeOk;
+
+    results.push({
+      name: 'Test_Day52_PrivacyShield_Shutter_And_KillSwitch_Wipe',
+      input: 'Active fatigue+yawn+nudge -> Privacy Shield (UNKNOWN_LOCKED/SHOULDER_SURFING/MANUAL_LOCKED) -> PAUSED_SHUTTER -> killCamera (Cmd+Shift+X)',
+      mode: 'DAY52_PRIVACY_SHUTTER_KILL_WIPE',
+      output: [
+        `shieldWipe=${shieldWipeOk}`,
+        `shutterWipe=${shutterWipeOk}`,
+        `killWipe=${killWipeOk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? 'Liên động bảo mật tuyệt đối: cả Privacy Shield (UNKNOWN_LOCKED/SHOULDER_SURFING/MANUAL_LOCKED), PAUSED_SHUTTER và Kill Switch đều xóa trắng đệm RAM, đưa fatigueScore=0, activeNudge=null và chặn 100% nudge'
+        : `Thất bại: shield=${shieldWipeOk}, shutter=${shutterWipeOk}, kill=${killWipeOk}`,
+    });
+  }
+
+  // TEST 279: Test_Day52_Nudge_Cooldown_Tone_And_ZeroCloud_Firewall
+  {
+    const baseSnap = {
+      status: 'ACTIVE',
+      nudgesEnabled: true,
+      fatigueScore: 70,
+      fatigueLevel: 'TIRED',
+      perclos60s: 0.24,
+      dryEyeStrain: true,
+      microsleepCount: 0,
+      yawnsLast10Min: 3,
+      postureStatus: 'TOO_CLOSE',
+    };
+
+    const t0 = 500_000;
+    const n1 = microExpSvc.evaluateFatigueNudge(baseSnap, { nowMs: t0 });
+    // Within 15-min cooldown (900_000ms) for same category -> suppressed
+    const nCooldownBlocked = microExpSvc.evaluateFatigueNudge(
+      { ...baseSnap, yawnsLast10Min: 0, dryEyeStrain: false, postureStatus: 'GOOD' },
+      {
+        nowMs: t0 + 10 * 60_000,
+        lastNudgeByCategory: { DROWSY_PERCLOS: t0 },
+      }
+    );
+    // After 15-min cooldown -> fires again
+    const nAfterCooldown = microExpSvc.evaluateFatigueNudge(
+      { ...baseSnap, yawnsLast10Min: 0, dryEyeStrain: false, postureStatus: 'GOOD' },
+      {
+        nowMs: t0 + 15 * 60_000 + 1000,
+        lastNudgeByCategory: { DROWSY_PERCLOS: t0 },
+      }
+    );
+    // Disabled toggle -> null
+    const nDisabled = microExpSvc.evaluateFatigueNudge(
+      { ...baseSnap, nudgesEnabled: false },
+      { nowMs: t0 }
+    );
+
+    // Check tone across all 5 nudge categories -> ZERO "bro"
+    const allCategoryNudges = [
+      microExpSvc.evaluateFatigueNudge(
+        { ...baseSnap, microsleepCount: 1, fatigueScore: 92, fatigueLevel: 'CRITICAL_REST' },
+        { nowMs: t0, microsleepTriggeredNow: true }
+      ),
+      microExpSvc.evaluateFatigueNudge(
+        { ...baseSnap, microsleepCount: 0, perclos60s: 0.25, fatigueScore: 70 },
+        { nowMs: t0 }
+      ),
+      microExpSvc.evaluateFatigueNudge(
+        { ...baseSnap, perclos60s: 0.05, fatigueScore: 30, fatigueLevel: 'FRESH', yawnsLast10Min: 3 },
+        { nowMs: t0 }
+      ),
+      microExpSvc.evaluateFatigueNudge(
+        { ...baseSnap, perclos60s: 0.05, fatigueScore: 20, fatigueLevel: 'FRESH', yawnsLast10Min: 0, dryEyeStrain: true },
+        { nowMs: t0 }
+      ),
+      microExpSvc.evaluateFatigueNudge(
+        { ...baseSnap, perclos60s: 0.05, fatigueScore: 15, fatigueLevel: 'FRESH', yawnsLast10Min: 0, dryEyeStrain: false, postureStatus: 'POSTURE_SLOUCH' },
+        { nowMs: t0 }
+      ),
+    ];
+    const zeroBroToneOk =
+      allCategoryNudges.every((ev) => ev !== null && typeof ev.message === 'string' && ev.message.length > 15) &&
+      allCategoryNudges.every((ev) => !/\bbro\b/i.test(ev.message));
+
+    // Zero-Cloud Firewall checks for Day 52 Blendshape arrays & raw biometric fatigue keys
+    const fakeBlendshapesArr = Array.from({ length: 12 }, (_, idx) => ({
+      categoryName: `eyeBlink_${idx}`,
+      score: 0.25,
+    }));
+    const fwBlendshapeArr = cameraSandboxSvc.assertZeroCloudCameraPayload(
+      { blendshapes: fakeBlendshapesArr },
+      null
+    );
+    const fwRawKeys = cameraSandboxSvc.assertZeroCloudCameraPayload(
+      {
+        rawBlendshapes: [{ name: 'jawOpen', score: 0.7 }],
+        blendshapeScores: { jawOpen: 0.7 },
+        earTimeline: [0.28, 0.22, 0.14],
+        microExpressionHistory: ['TENSE_STRESSED'],
+        blinkTimestamps: [1000, 3200],
+      },
+      null
+    );
+    const firewallOk =
+      fwBlendshapeArr.allowed === false &&
+      fwRawKeys.allowed === false &&
+      fwRawKeys.blockedFields.length >= 5;
+
+    const snapRam = microExpSvc.createMicroExpressionEngine().getSnapshot();
+    const zeroCloudDiskCountersOk =
+      snapRam.bytesSentToCloud === 0 && snapRam.bytesPersistedToDisk === 0;
+
+    const passed =
+      n1 !== null &&
+      nCooldownBlocked === null &&
+      nAfterCooldown !== null &&
+      nDisabled === null &&
+      zeroBroToneOk &&
+      firewallOk &&
+      zeroCloudDiskCountersOk;
+
+    results.push({
+      name: 'Test_Day52_Nudge_Cooldown_Tone_And_ZeroCloud_Firewall',
+      input: 'evaluateFatigueNudge (15m cooldown, nudgesEnabled=false, 0% "bro") + assertZeroCloudCameraPayload(blendshapes[], rawBlendshapes, earTimeline, blinkTimestamps)',
+      mode: 'DAY52_NUDGE_COOLDOWN_ZERO_CLOUD',
+      output: [
+        `cooldownOk=${nCooldownBlocked === null && nAfterCooldown !== null}`,
+        `disabledNull=${nDisabled === null}`,
+        `zeroBro=${zeroBroToneOk}`,
+        `fwBlocked=${fwRawKeys.blockedFields.length}`,
+        `cloud/disk=${snapRam.bytesSentToCloud}/${snapRam.bytesPersistedToDisk}`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Nhắc nhở 0-token tuân thủ cooldown 15 phút, tắt sạch khi nudgesEnabled=false, 0% từ "bro" trên cả 5 nhóm; tường lửa chặn cứng mảng blendshapes[] & ${fwRawKeys.blockedFields.length} khóa sinh trắc biểu cảm (0 B cloud / 0 B disk)`
+        : `Thất bại: n1=${Boolean(n1)}, cd=${nCooldownBlocked === null}/${Boolean(nAfterCooldown)}, dis=${nDisabled === null}, tone=${zeroBroToneOk}, fw=${firewallOk}`,
+    });
+  }
+
+  // TEST 280: Test_Day52_Invariants_Storage_Slots_Prompt_And_Regression
+  {
+    const prevCount = results.length;
+    const prevAllPassed = results.every((r) => r.passed);
+
+    const sysWords = (aiService.SYSTEM_INSTRUCTION || '').trim().split(/\s+/).filter(Boolean).length;
+    const promptBudgetOk = sysWords > 0 && sysWords < 450;
+
+    const immutableKeys = backupService.IMMUTABLE_STORAGE_KEYS || [];
+    const exact5Keys =
+      immutableKeys.length === 5 &&
+      [
+        'CHAT_SESSIONS_V2',
+        'USER_MEMORY_PROFILE_V1',
+        'TOMORROW_THEME_MODE',
+        'TOMORROW_QUOTA_STATS_V1',
+        'TOMORROW_NOTEBOOKS_V1',
+      ].every((k) => immutableKeys.includes(k));
+
+    const apiFiles = fs
+      .readdirSync(path.join(__dirname, 'api'))
+      .filter((f) => f.endsWith('.js') && !f.startsWith('_'));
+    const coreApiPresent = ['proxy.js', 'search.js', 'news.js', 'market.js'].every((f) =>
+      apiFiles.includes(f)
+    );
+    const apiSlotsLocked = apiFiles.length <= 5 && coreApiPresent;
+
+    // Verify microExpressionService has 0 disk storage calls & 0 bytes in Backup JSON
+    const microSrc = fs.readFileSync(
+      path.join(__dirname, 'services/microExpressionService.ts'),
+      'utf8'
+    );
+    const zeroDiskSourceOk =
+      !microSrc.includes('AsyncStorage') &&
+      !microSrc.includes('localStorage') &&
+      !microSrc.includes('sessionStorage');
+
+    const backupSnap = await backupService.exportTomorrowBackup();
+    const backupStr = JSON.stringify(backupSnap);
+    const zeroBackupLeakOk =
+      !backupStr.includes('earTimeline') &&
+      !backupStr.includes('perclos60s') &&
+      !backupStr.includes('microExpressionHistory') &&
+      !backupStr.includes('rawBlendshapes');
+
+    // Verify /fatigue, /expression, /moodcam NEVER auto-start webcam
+    const cmdFatigue = cameraSandboxRouter.detectCameraSandboxIntent('/fatigue');
+    const cmdExpression = cameraSandboxRouter.detectCameraSandboxIntent('/expression');
+    const cmdMoodcam = cameraSandboxRouter.detectCameraSandboxIntent('/moodcam');
+    const noAutoCamOk =
+      cmdFatigue !== null &&
+      cmdFatigue.action === 'OPEN_CAMERA_MODAL' &&
+      cmdFatigue.autoStartHardware === false &&
+      cmdFatigue.focusFatigue === true &&
+      cmdExpression !== null &&
+      cmdExpression.autoStartHardware === false &&
+      cmdMoodcam !== null &&
+      cmdMoodcam.autoStartHardware === false;
+
+    const appSource = fs.readFileSync(path.join(__dirname, 'App.tsx'), 'utf8');
+    const indicatorSource = fs.readFileSync(
+      path.join(__dirname, 'components/CameraPrivacyIndicator.tsx'),
+      'utf8'
+    );
+    const paletteSource = fs.readFileSync(
+      path.join(__dirname, 'components/CommandPalette.tsx'),
+      'utf8'
+    );
+    const panelSource = fs.readFileSync(
+      path.join(__dirname, 'components/MicroExpressionTelemetryPanel.tsx'),
+      'utf8'
+    );
+    const modalSource = fs.readFileSync(
+      path.join(__dirname, 'components/CameraSandboxModal.tsx'),
+      'utf8'
+    );
+
+    const uiWiredOk =
+      /Online • v4\.(?:4[8-9]|[5-9]\d)/.test(appSource) &&
+      appSource.includes('microExpressionController') &&
+      modalSource.includes('MicroExpressionTelemetryPanel') &&
+      panelSource.includes('RAM-only • 0 B cloud • 0 B ổ đĩa') &&
+      panelSource.includes('#D97706') &&
+      indicatorSource.includes('return null') &&
+      indicatorSource.includes('Ẩn 20p') &&
+      paletteSource.includes('act-micro-expression-fatigue') &&
+      !paletteSource.includes('API hôm nay:');
+
+    const passed =
+      prevAllPassed &&
+      promptBudgetOk &&
+      exact5Keys &&
+      apiSlotsLocked &&
+      zeroDiskSourceOk &&
+      zeroBackupLeakOk &&
+      noAutoCamOk &&
+      uiWiredOk;
+
+    results.push({
+      name: 'Test_Day52_Invariants_Storage_Slots_Prompt_And_Regression',
+      input: `5 AsyncStorage keys + 0B Vault/Backup + ./api/ locked (${apiFiles.length}/12) + SYSTEM_INSTRUCTION<450w + /fatigue no-auto-cam + Regression ${prevCount}/${prevCount}`,
+      mode: 'DAY52_INVARIANTS_AND_REGRESSION',
+      output: [
+        `sysWords=${sysWords}(<450)`,
+        `exact5Keys=${exact5Keys}`,
+        `apiSlots=${apiFiles.length}/12`,
+        `zeroDisk=${zeroDiskSourceOk && zeroBackupLeakOk}`,
+        `noAutoCam=${noAutoCamOk}`,
+        `uiWired=${uiWiredOk}`,
+        `regression=${prevAllPassed}(${prevCount}/${prevCount})`,
+      ],
+      score: passed ? 10 : 0,
+      passed,
+      details: passed
+        ? `Hoàn hảo Ngày 52 (v4.48): đúng 5 khóa AsyncStorage bất biến, 0 B ghi Vault/Backup, ./api/ giữ nguyên ${apiFiles.length}/12 slots, SYSTEM_INSTRUCTION=${sysWords} từ (<450), /fatigue & Cmd+K không tự bật webcam, UI chuẩn DESIGN.md & hồi quy ${prevCount}/${prevCount} PASS 100%`
+        : `Thất bại: prev=${prevAllPassed}(${prevCount}), sys=${sysWords}, keys=${exact5Keys}, api=${apiFiles.length}, disk=${zeroDiskSourceOk}/${zeroBackupLeakOk}, noAuto=${noAutoCamOk}, ui=${uiWiredOk}`,
+    });
+  }
+
 // ==================== BÁO CÁO BẢNG TỔNG KẾT VÀ GHI FILE JSON ====================
-console.log(`\n📊 BẢNG ĐIỂM KIỂM THỬ ${results.length} SCENARIOS (TOMORROW V4.47 — ONLINE • V4.47 — DAY 51 PHASE 4 VISION LAB: LOCAL FACE ID & AUTO PRIVACY SHIELD):`);
+console.log(`\n📊 BẢNG ĐIỂM KIỂM THỬ ${results.length} SCENARIOS (TOMORROW V4.48 — ONLINE • V4.48 — DAY 52 PHASE 4 VISION LAB: MICRO-EXPRESSION, EYE FATIGUE & POSTURE ENGINE):`);
 console.log('-'.repeat(75));
 results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
@@ -19629,10 +20434,20 @@ console.log('='.repeat(75));
 
 console.log('\n📊 BẢNG ĐIỂM 6 KỊCH BẢN NGÀY 51 (PHASE 4 VISION LAB SECURITY: LOCAL FACE ID & PRIVACY SHIELD — V4.47):');
 console.log('='.repeat(75));
-const day51Results = results.slice(268);
+const day51Results = results.slice(268, 274);
 day51Results.forEach((r, idx) => {
   const icon = r.passed ? '✅' : '❌';
   console.log(`${icon} [DAY51  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
+  console.log(`   Chi tiết: ${r.details}`);
+});
+console.log('='.repeat(75));
+
+console.log('\n📊 BẢNG ĐIỂM 6 KỊCH BẢN NGÀY 52 (PHASE 4 VISION LAB: MICRO-EXPRESSION, EYE FATIGUE & POSTURE — V4.48):');
+console.log('='.repeat(75));
+const day52Results = results.slice(274);
+day52Results.forEach((r, idx) => {
+  const icon = r.passed ? '✅' : '❌';
+  console.log(`${icon} [DAY52  ${String(idx + 1).padStart(1, ' ')}] ${r.name.padEnd(48)} | Điểm: ${r.score}/10`);
   console.log(`   Chi tiết: ${r.details}`);
 });
 console.log('='.repeat(75));
@@ -19646,9 +20461,9 @@ console.log('='.repeat(75));
 
 // Ghi file training_results.json
 const reportData = {
-  version: 'v4.47',
+  version: 'v4.48',
   timestamp: new Date().toISOString(),
-  architecture: 'Tomorrow v4.47 — Day 51 Phase 4 Vision Lab Security: Local Face ID 24D Geometric Descriptor (Scale/Shift/Roll Invariant, 0% Cloud, 0 bytes image, <=1400B Vault/RAM_ONLY), 3-Pose Enrollment, Hysteresis + Shoulder-Surfing + Away Auto-Lock + 25-Frame Static Liveness + Shutter/KillSwitch POST_KILL_SWITCH_HOLD, Auto Privacy Shield Policy & Ember Monochrome Overlay + Cmd+Shift+L, Vault/Backup Isolation, 6 Day 51 Tests',
+  architecture: 'Tomorrow v4.48 — Day 52 Phase 4 Vision Lab: On-RAM 52-Blendshape 7-Expression Classifier (EMA + 450ms Hysteresis + 180-500ms Micro-Expression Flash), Adaptive Personal EAR Baseline + Blink BPM/Dry-Eye + PERCLOS 60s + Microsleep + Yawn-vs-Laugh + Posture Ergonomics, Privacy Shield / Shutter / Kill-Switch Instant RAM Wipe, Calm 0-Token Nudge Engine, Zero-Cloud Blendshape Firewall, Ember Monochrome Telemetry Panel, /fatigue & Cmd+K, 6 Day 52 Tests',
   totalScore,
   maxScore,
   allPassed,
@@ -19693,6 +20508,7 @@ const reportData = {
   day49Scenarios: day49Results,
   day50Scenarios: day50Results,
   day51Scenarios: day51Results,
+  day52Scenarios: day52Results,
   liveEvaluations: liveEvaluations.length > 0 ? liveEvaluations : undefined,
 };
 
